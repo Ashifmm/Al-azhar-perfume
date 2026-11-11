@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Search, ShoppingBag, Menu, X, ArrowRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { LuxuryImage } from './LuxuryImage';
 import brandLogo from '../assets/images/file_00000000c25c72069f91852668cddd92.png';
 
-export const Navbar: React.FC = () => {
+export const Navbar: React.FC = React.memo(() => {
   const {
     perfumes,
     storeSettings,
@@ -16,20 +16,32 @@ export const Navbar: React.FC = () => {
     formatINR
   } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [bannerVisible, setBannerVisible] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [isScrolled, setIsScrolled] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
-  const filteredSearch = searchQuery.trim()
-    ? perfumes.filter(
-        (p) =>
-          p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.subtitle.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.family.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          p.keyNotes.some((n) => n.toLowerCase().includes(searchQuery.toLowerCase()))
-      )
-    : perfumes.slice(0, 4);
+  useEffect(() => {
+    const handleScroll = () => {
+      const scrolled = window.scrollY > 12;
+      setIsScrolled((prev) => (prev !== scrolled ? scrolled : prev));
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    handleScroll();
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const filteredSearch = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return perfumes.slice(0, 4);
+    return perfumes.filter(
+      (p) =>
+        p.name.toLowerCase().includes(q) ||
+        p.subtitle.toLowerCase().includes(q) ||
+        p.family.toLowerCase().includes(q) ||
+        p.keyNotes.some((n) => n.toLowerCase().includes(q))
+    );
+  }, [perfumes, searchQuery]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,7 +51,6 @@ export const Navbar: React.FC = () => {
     }
   };
 
-  // Purely customer-facing navigation links (Admin removed from main navbar)
   const navLinks = [
     { label: 'Collection', path: '/shop' },
     { label: 'Oudh Reserve', path: '/shop?family=Woody+Oudh' },
@@ -50,109 +61,94 @@ export const Navbar: React.FC = () => {
 
   return (
     <>
-      <div className="sticky top-0 z-40 w-full">
-        {/* Slim dismissible announcement bar (<= 36px height) */}
-        {bannerVisible && (
-          <div className="bg-[#F8F5EE] border-b border-[#E6DCB8] text-[#1A1513] h-9 px-4 flex items-center justify-between text-xs">
-            <div className="w-5 hidden sm:block" />
-            <p className="truncate text-center tracking-wide text-[#524E48]">
-              Complimentary Insured Royal Express Delivery Above{' '}
-              <span className="font-mono-tabular font-semibold text-[#1A1513]">
-                {formatINR(storeSettings.free_shipping_threshold)}
-              </span>{' '}
-              · Privilege Code{' '}
-              <span className="font-mono-tabular text-[#9A752C] font-semibold">WELCOME10</span> or{' '}
-              <span className="font-mono-tabular text-[#9A752C] font-semibold">ROYAL200</span>
-            </p>
+      {/* Floating Navbar with Smooth Frosted Backdrop Blur on Scroll */}
+      <header
+        className={`sticky top-0 z-40 w-full transition-all duration-300 border-b ${
+          isScrolled
+            ? 'backdrop-blur-md bg-white/80 border-[#C5A059]/45 luxury-shadow'
+            : 'backdrop-blur-sm bg-white/92 border-[#E6DCB8]'
+        }`}
+      >
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-8">
+          {/* Zone 1: Brand Logo + Royal Wordmark */}
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <button
-              onClick={() => setBannerVisible(false)}
-              aria-label="Dismiss announcement"
-              className="text-[#524E48] hover:text-[#1A1513] p-1 transition-colors shrink-0 cursor-pointer"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open menu"
+              className="lg:hidden p-2 -ml-2 text-[#1A1513] hover:text-[#C5A059] transition-colors cursor-pointer"
             >
-              <X className="w-3.5 h-3.5" />
+              <Menu className="w-5 h-5" />
             </button>
-          </div>
-        )}
-
-        {/* 3-Zone Top Bar Contract */}
-        <header className="bg-white/95 backdrop-blur-md border-b border-[#E6DCB8] luxury-shadow">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-18 sm:h-22 flex items-center justify-between gap-8">
-            {/* Zone 1: Brand Logo + Single-line Wordmark */}
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Open menu"
-                className="lg:hidden p-2 -ml-2 text-[#1A1513] hover:text-[#C5A059] transition-colors cursor-pointer"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <Link
-                to="/"
-                className="flex items-center gap-3.5 group shrink-0"
-              >
-                <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-md overflow-hidden border border-[#C5A059] bg-[#0B0B0B] flex items-center justify-center shrink-0 shadow-xs group-hover:border-[#D4AF37] transition-colors">
-                  <img
-                    src={brandLogo}
-                    alt={storeSettings.store_name}
-                    className="w-full h-full object-contain p-0.5"
-                  />
-                </div>
-                <span className="font-serif-luxury text-lg sm:text-2xl font-bold tracking-[0.14em] text-[#1A1513] whitespace-nowrap shrink-0">
+            <Link to="/" className="flex items-center gap-2.5 sm:gap-3.5 group shrink-0">
+              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-md overflow-hidden border border-[#C5A059] bg-[#0B0B0B] flex items-center justify-center shrink-0 shadow-xs group-hover:border-[#D4AF37] transition-colors">
+                <img
+                  src={brandLogo}
+                  alt={storeSettings.store_name}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="w-full h-full object-contain p-0.5"
+                />
+              </div>
+              <div className="flex flex-col">
+                <span className="font-serif-luxury text-base sm:text-xl font-bold tracking-[0.14em] text-[#1A1513] whitespace-nowrap leading-none">
                   {storeSettings.store_name}
                 </span>
-              </Link>
-            </div>
-
-            {/* Zone 2: 5 concise single-line customer navigation links */}
-            <nav className="hidden lg:flex items-center gap-8 text-sm font-medium text-[#524E48]">
-              {navLinks.map((link) => {
-                const isActive =
-                  location.pathname + location.search === link.path ||
-                  (link.path === '/shop' && location.pathname === '/shop' && !location.search);
-                return (
-                  <Link
-                    key={link.label}
-                    to={link.path}
-                    className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                      isActive
-                        ? 'text-[#1A1513] border-[#C5A059] font-semibold'
-                        : 'border-transparent hover:text-[#1A1513] hover:border-[#C5A059]/50'
-                    }`}
-                  >
-                    {link.label}
-                  </Link>
-                );
-              })}
-            </nav>
-
-            {/* Zone 3: Primary Action Zone */}
-            <div className="flex items-center gap-3 shrink-0">
-              <button
-                onClick={() => setIsSearchOpen(true)}
-                aria-label="Search fragrances"
-                className="p-2.5 text-[#1A1513] hover:text-[#C5A059] transition-colors cursor-pointer"
-              >
-                <Search className="w-5 h-5" />
-              </button>
-
-              <button
-                onClick={() => setIsCartOpen(true)}
-                className="flex items-center gap-2.5 px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white rounded text-xs font-semibold tracking-wider uppercase transition-colors whitespace-nowrap shrink-0 cursor-pointer luxury-shadow"
-              >
-                <ShoppingBag className="w-4 h-4 text-white" />
-                <span>Royal Bag</span>
-                <span className="font-mono-tabular">({totalItems})</span>
-              </button>
-            </div>
+                <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.22em] text-[#9A752C] font-medium mt-0.5 hidden xs:block sm:block">
+                  Haute Parfumerie Orientale
+                </span>
+              </div>
+            </Link>
           </div>
-        </header>
-      </div>
+
+          {/* Zone 2: Customer Navigation Links */}
+          <nav className="hidden lg:flex items-center gap-8 text-sm font-medium text-[#524E48]">
+            {navLinks.map((link) => {
+              const isActive =
+                location.pathname + location.search === link.path ||
+                (link.path === '/shop' && location.pathname === '/shop' && !location.search);
+              return (
+                <Link
+                  key={link.label}
+                  to={link.path}
+                  className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                    isActive
+                      ? 'text-[#1A1513] border-[#C5A059] font-semibold'
+                      : 'border-transparent hover:text-[#1A1513] hover:border-[#C5A059]/50'
+                  }`}
+                >
+                  {link.label}
+                </Link>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: Search & Royal Bag Trigger */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <button
+              onClick={() => setIsSearchOpen(true)}
+              aria-label="Search fragrances"
+              className="p-2 text-[#1A1513] hover:text-[#C5A059] transition-colors cursor-pointer"
+            >
+              <Search className="w-5 h-5" />
+            </button>
+
+            <button
+              onClick={() => setIsCartOpen(true)}
+              className="flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 gold-foil-btn text-white rounded text-xs font-semibold tracking-wider uppercase transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4 text-white" />
+              <span className="hidden sm:inline">Royal Bag</span>
+              <span className="font-mono-tabular">({totalItems})</span>
+            </button>
+          </div>
+        </div>
+      </header>
 
       {/* Mobile Navigation Drawer */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-[#1A1513]/40 backdrop-blur-xs"
+            className="fixed inset-0 bg-[#1A1513]/45 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className="relative w-80 max-w-[85vw] bg-[#FAF9F6] border-r border-[#E6DCB8] h-full flex flex-col justify-between p-6 z-10 luxury-shadow-lg">
@@ -167,12 +163,18 @@ export const Navbar: React.FC = () => {
                     <img
                       src={brandLogo}
                       alt={storeSettings.store_name}
+                      decoding="async"
                       className="w-full h-full object-contain p-0.5"
                     />
                   </div>
-                  <span className="font-serif-luxury text-base font-bold tracking-[0.12em] text-[#1A1513]">
-                    {storeSettings.store_name}
-                  </span>
+                  <div>
+                    <span className="font-serif-luxury text-base font-bold tracking-[0.12em] text-[#1A1513] block leading-tight">
+                      {storeSettings.store_name}
+                    </span>
+                    <span className="text-[9px] uppercase tracking-[0.2em] text-[#9A752C] block">
+                      Haute Parfumerie Orientale
+                    </span>
+                  </div>
                 </Link>
                 <button
                   onClick={() => setMobileMenuOpen(false)}
@@ -208,15 +210,15 @@ export const Navbar: React.FC = () => {
 
             <div className="pt-6 border-t border-[#E6DCB8] space-y-3">
               <p className="text-xs text-[#524E48]">
-                Haute Arabian Parfumerie · Free Insured Express Delivery Above{' '}
+                Complimentary Insured Express Delivery Above{' '}
                 {formatINR(storeSettings.free_shipping_threshold)}
               </p>
               <Link
                 to="/shop"
                 onClick={() => setMobileMenuOpen(false)}
-                className="w-full py-3 px-4 bg-[#C5A059] text-white font-semibold text-xs tracking-wider uppercase text-center rounded block hover:bg-[#B38E46] transition-colors"
+                className="w-full py-3 px-4 gold-foil-btn text-white font-semibold text-xs tracking-wider uppercase text-center rounded block transition-all"
               >
-                Explore Fragrances
+                Explore Flacons
               </Link>
             </div>
           </aside>
@@ -283,7 +285,7 @@ export const Navbar: React.FC = () => {
                       className="flex items-center gap-3.5 p-2.5 rounded bg-[#F8F5EE] hover:bg-[#F3EFE4] border border-[#E6DCB8] transition-colors"
                     >
                       <div className="w-14 h-14 rounded overflow-hidden shrink-0 bg-white border border-[#E6DCB8]">
-                        <LuxuryImage src={item.images[0]} alt={item.name} />
+                        <LuxuryImage src={item.images[0]} alt={item.name} sizes="64px" />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="font-serif-luxury text-base font-semibold text-[#1A1513] truncate">
@@ -306,4 +308,4 @@ export const Navbar: React.FC = () => {
       )}
     </>
   );
-};
+});

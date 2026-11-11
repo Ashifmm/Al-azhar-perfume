@@ -99,19 +99,24 @@ export const ProductDetailPage: React.FC = () => {
         {/* Contiguous Purchase Module */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           {/* Left Column: Multi-Image Gallery */}
-          <div className="lg:col-span-6 lg:sticky lg:top-28 space-y-4">
+          <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-4">
             <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] luxury-shadow">
               <LuxuryImage
                 src={perfume.images[activeImageIdx] || perfume.images[0]}
                 alt={`${perfume.name} — View ${activeImageIdx + 1}`}
+                priority
+                sizes="(max-width: 1024px) 95vw, 600px"
                 className="w-full h-full object-cover transition-all duration-300"
               />
-              <div className="absolute top-4 left-4 bg-white/90 backdrop-blur-xs border border-[#C5A059] px-3 py-1 text-xs font-semibold text-[#1A1513]">
+              <div className="absolute top-4 left-4 z-10 bg-white/90 backdrop-blur-xs border border-[#C5A059] px-3 py-1 text-xs font-semibold text-[#1A1513]">
                 {perfume.arabicTitle}
               </div>
-              <div className="absolute bottom-4 right-4 bg-white/90 backdrop-blur-xs border border-[#E6DCB8] px-3 py-1 text-[11px] font-mono-tabular text-[#1A1513]">
+              <div className="absolute bottom-3 left-3 z-10 bg-white/85 backdrop-blur-xs border border-[#E6DCB8] px-2.5 py-1 text-[11px] font-mono-tabular text-[#1A1513]">
                 SKU: {currentVariant.sku}
               </div>
+              <span className="pointer-events-none absolute bottom-3 right-3 z-10 px-2.5 py-1 rounded-xs backdrop-blur-sm bg-white/75 border border-[#C5A059]/85 text-[10px] font-serif-luxury font-bold tracking-[0.16em] uppercase text-[#1A1513] shadow-2xs whitespace-nowrap">
+                AL AZHAR PERFUMES
+              </span>
             </div>
 
             {/* Thumbnail Strip */}
@@ -127,7 +132,11 @@ export const ProductDetailPage: React.FC = () => {
                       : 'border-[#E6DCB8] opacity-70 hover:opacity-100'
                   }`}
                 >
-                  <LuxuryImage src={imgUrl} alt={`${perfume.name} thumbnail ${idx + 1}`} />
+                  <LuxuryImage
+                    src={imgUrl}
+                    alt={`${perfume.name} thumbnail ${idx + 1}`}
+                    sizes="140px"
+                  />
                 </button>
               ))}
             </div>

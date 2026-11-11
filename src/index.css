@@ -12,6 +12,13 @@
     background-color: #FAF9F6;
     color: #1A1513;
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: hidden;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
   }
 
   h1, h2, h3, h4, .font-serif-luxury {
@@ -37,7 +44,31 @@
 }
 
 .luxury-shadow-lg {
-  box-shadow: 0 16px 40px -12px rgba(197, 160, 89, 0.2);
+  box-shadow: 0 16px 40px -12px rgba(197, 160, 89, 0.22);
+}
+
+.gold-foil-btn {
+  background: linear-gradient(135deg, #D4AF37 0%, #C5A059 50%, #9A752C 100%);
+  box-shadow: 0 8px 24px -6px rgba(197, 160, 89, 0.35);
+}
+
+.gold-foil-btn:hover {
+  background: linear-gradient(135deg, #C5A059 0%, #B38E46 50%, #8A6623 100%);
+}
+
+@keyframes subtlePulseGlow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.04);
+  }
+}
+
+.animate-royal-glow {
+  animation: subtlePulseGlow 6s ease-in-out infinite;
 }
 
 /* Subtle custom scrollbar for Royal White & Gold aesthetic */

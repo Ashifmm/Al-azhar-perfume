@@ -53,6 +53,7 @@ export const CatalogPage: React.FC = () => {
   useEffect(() => {
     const familyParam = searchParams.get('family') as FragranceFamily | null;
     const tierParam = searchParams.get('tier') as CollectionTier | null;
+    const noteParam = searchParams.get('note');
     const queryParam = searchParams.get('q');
 
     if (familyParam && FAMILIES.includes(familyParam)) {
@@ -65,6 +66,12 @@ export const CatalogPage: React.FC = () => {
       setSelectedTier(tierParam);
     } else {
       setSelectedTier('ALL');
+    }
+
+    if (noteParam && NOTES.includes(noteParam as any)) {
+      setSelectedNote(noteParam);
+    } else {
+      setSelectedNote('ALL');
     }
 
     if (queryParam) {

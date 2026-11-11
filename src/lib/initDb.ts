@@ -152,8 +152,8 @@ export async function initializeAndSeedDatabase(
 ): Promise<InitDatabaseResult> {
   // 1. Ensure Local Vault is always populated immediately so the UI never waits or blanks out
   try {
-    if (!localStorage.getItem('al_azhar_local_perfumes_v2')) {
-      localStorage.setItem('al_azhar_local_perfumes_v2', JSON.stringify(SEED_PERFUMES));
+    if (!localStorage.getItem('al_azhar_local_perfumes_v3')) {
+      localStorage.setItem('al_azhar_local_perfumes_v3', JSON.stringify(SEED_PERFUMES));
     }
     if (!localStorage.getItem('al_azhar_local_coupons_v2')) {
       localStorage.setItem('al_azhar_local_coupons_v2', JSON.stringify(DEFAULT_COUPONS));

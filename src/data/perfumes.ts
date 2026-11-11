@@ -1,4 +1,10 @@
 import { Perfume, CustomerTestimonial, StoreSettings, CouponRecord } from '../types/perfume';
+import heroArabianOudhAsset from '../assets/images/hero_arabian_oudh_1794381140642.jpg';
+import heritageDistilleryAsset from '../assets/images/heritage_distillery_craft_1794381145860.jpg';
+import productSultanAsset from '../assets/images/product_sultan_al_oudh_1794381141652.jpg';
+import productAmberAsset from '../assets/images/product_royal_amber_noir_1794381143427.jpg';
+import productRoseAsset from '../assets/images/product_imperial_rose_musk_1794381144312.jpg';
+import productDehnAsset from '../assets/images/product_dehn_al_oudh_1794381146191.jpg';
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: 1,
@@ -51,13 +57,69 @@ export const DEFAULT_COUPONS: CouponRecord[] = [
   }
 ];
 
-export const HERO_IMAGE = '/src/assets/images/hero_arabian_oudh_1794381140642.jpg';
-export const HERITAGE_IMAGE = '/src/assets/images/heritage_distillery_craft_1794381145860.jpg';
+// Verified High-Resolution Luxury Perfume Flacon Unsplash CDN Links
+export const UNSPLASH_PERFUME_FLACONS = {
+  sultan: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=900&q=82',
+  amber: 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=900&q=82',
+  rose: 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=900&q=82',
+  dehn: 'https://images.unsplash.com/photo-1588405748880-12d1d2a59f75?auto=format&fit=crop&w=900&q=82',
+  musk: 'https://images.unsplash.com/photo-1615634260167-c8cdede054de?auto=format&fit=crop&w=900&q=82',
+  saffron: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=900&q=82'
+} as const;
 
-const IMG_SULTAN = '/src/assets/images/product_sultan_al_oudh_1794381141652.jpg';
-const IMG_AMBER = '/src/assets/images/product_royal_amber_noir_1794381143427.jpg';
-const IMG_ROSE = '/src/assets/images/product_imperial_rose_musk_1794381144312.jpg';
-const IMG_DEHN = '/src/assets/images/product_dehn_al_oudh_1794381146191.jpg';
+export const UNSPLASH_FALLBACK_LIST: string[] = [
+  UNSPLASH_PERFUME_FLACONS.sultan,
+  UNSPLASH_PERFUME_FLACONS.amber,
+  UNSPLASH_PERFUME_FLACONS.rose,
+  UNSPLASH_PERFUME_FLACONS.dehn,
+  UNSPLASH_PERFUME_FLACONS.musk,
+  UNSPLASH_PERFUME_FLACONS.saffron
+];
+
+export const HERO_IMAGE = heroArabianOudhAsset || UNSPLASH_PERFUME_FLACONS.sultan;
+export const HERITAGE_IMAGE = heritageDistilleryAsset || UNSPLASH_PERFUME_FLACONS.saffron;
+
+const IMG_SULTAN = productSultanAsset || UNSPLASH_PERFUME_FLACONS.sultan;
+const IMG_AMBER = productAmberAsset || UNSPLASH_PERFUME_FLACONS.amber;
+const IMG_ROSE = productRoseAsset || UNSPLASH_PERFUME_FLACONS.rose;
+const IMG_DEHN = productDehnAsset || UNSPLASH_PERFUME_FLACONS.dehn;
+
+const LEGACY_ASSET_PATH_MAP: Record<string, string> = {
+  '/src/assets/images/hero_arabian_oudh_1794381140642.jpg': HERO_IMAGE,
+  '/src/assets/images/heritage_distillery_craft_1794381145860.jpg': HERITAGE_IMAGE,
+  '/src/assets/images/product_sultan_al_oudh_1794381141652.jpg': IMG_SULTAN,
+  '/src/assets/images/product_royal_amber_noir_1794381143427.jpg': IMG_AMBER,
+  '/src/assets/images/product_imperial_rose_musk_1794381144312.jpg': IMG_ROSE,
+  '/src/assets/images/product_dehn_al_oudh_1794381146191.jpg': IMG_DEHN
+};
+
+export function resolvePerfumeImageUrl(rawUrl?: string, fallbackSeed = 0): string {
+  if (!rawUrl || typeof rawUrl !== 'string') {
+    return UNSPLASH_FALLBACK_LIST[Math.abs(fallbackSeed) % UNSPLASH_FALLBACK_LIST.length];
+  }
+  const trimmed = rawUrl.trim();
+  if (LEGACY_ASSET_PATH_MAP[trimmed]) {
+    return LEGACY_ASSET_PATH_MAP[trimmed];
+  }
+  if (trimmed.includes('product_sultan_al_oudh')) return IMG_SULTAN;
+  if (trimmed.includes('product_royal_amber_noir')) return IMG_AMBER;
+  if (trimmed.includes('product_imperial_rose_musk')) return IMG_ROSE;
+  if (trimmed.includes('product_dehn_al_oudh')) return IMG_DEHN;
+  if (trimmed.includes('hero_arabian_oudh')) return HERO_IMAGE;
+  if (trimmed.includes('heritage_distillery_craft')) return HERITAGE_IMAGE;
+  return trimmed;
+}
+
+export function getUnsplashFallbackByUrl(rawUrl?: string): string {
+  if (!rawUrl) return UNSPLASH_PERFUME_FLACONS.sultan;
+  const lower = rawUrl.toLowerCase();
+  if (lower.includes('amber')) return UNSPLASH_PERFUME_FLACONS.amber;
+  if (lower.includes('rose')) return UNSPLASH_PERFUME_FLACONS.rose;
+  if (lower.includes('dehn')) return UNSPLASH_PERFUME_FLACONS.dehn;
+  if (lower.includes('musk')) return UNSPLASH_PERFUME_FLACONS.musk;
+  if (lower.includes('heritage')) return UNSPLASH_PERFUME_FLACONS.saffron;
+  return UNSPLASH_PERFUME_FLACONS.sultan;
+}
 
 export const PERFUMES: Perfume[] = [
   {

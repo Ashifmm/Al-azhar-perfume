@@ -17,7 +17,8 @@ import {
   PERFUMES as SEED_PERFUMES,
   DEFAULT_COUPONS,
   DEFAULT_STORE_SETTINGS,
-  HERO_IMAGE
+  HERO_IMAGE,
+  resolvePerfumeImageUrl
 } from '../data/perfumes';
 import { supabase } from '../lib/supabase';
 import {
@@ -153,8 +154,8 @@ interface StoreContextType {
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
-const CART_STORAGE_KEY = 'al_azhar_royal_cart_v2';
-const LOCAL_PERFUMES_KEY = 'al_azhar_local_perfumes_v2';
+const CART_STORAGE_KEY = 'al_azhar_royal_cart_v3';
+const LOCAL_PERFUMES_KEY = 'al_azhar_local_perfumes_v3';
 const LOCAL_ORDERS_KEY = 'al_azhar_local_orders_v2';
 const LOCAL_COUPONS_KEY = 'al_azhar_local_coupons_v2';
 const LOCAL_SETTINGS_KEY = 'al_azhar_local_settings_v2';
@@ -165,7 +166,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const saved = localStorage.getItem(LOCAL_PERFUMES_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.map((p: Perfume, idx: number) => ({
+            ...p,
+            images: Array.isArray(p.images) && p.images.length > 0
+              ? p.images.map((img, i) => resolvePerfumeImageUrl(img, idx + i))
+              : [resolvePerfumeImageUrl(undefined, idx)]
+          }));
+        }
       }
       return SEED_PERFUMES;
     } catch {
@@ -352,7 +360,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const prodImages = imagesRows
       .filter((img) => img.product_id === prod.id)
       .sort((a, b) => (a.is_primary === b.is_primary ? (a.display_order || 0) - (b.display_order || 0) : a.is_primary ? -1 : 1))
-      .map((img) => img.image_url)
+      .map((img, idx) => resolvePerfumeImageUrl(img.image_url, idx))
       .filter(Boolean);
 
     const allNoteStrings = [...topArr, ...heartArr, ...baseArr].join(' ').toLowerCase();
