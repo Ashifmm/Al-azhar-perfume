@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -21,7 +21,29 @@ import { useStore } from '../context/StoreContext';
 import { ProductCard } from '../components/ProductCard';
 import { LuxuryImage } from '../components/LuxuryImage';
 import { RevealOnScroll } from '../components/RevealOnScroll';
-import brandLogo from '../assets/images/file_00000000c25c72069f91852668cddd92.png';
+import { BrandCrest } from '../components/BrandCrest';
+
+interface GoldParticle {
+  id: number;
+  left: string;
+  top: string;
+  size: number;
+  delay: string;
+  duration: string;
+}
+
+const GOLD_DUST_PARTICLES: GoldParticle[] = [
+  { id: 1, left: '12%', top: '72%', size: 4, delay: '0s', duration: '6.5s' },
+  { id: 2, left: '22%', top: '48%', size: 3, delay: '1.2s', duration: '7.4s' },
+  { id: 3, left: '31%', top: '78%', size: 5, delay: '2.4s', duration: '8.1s' },
+  { id: 4, left: '44%', top: '64%', size: 3, delay: '0.7s', duration: '6.8s' },
+  { id: 5, left: '56%', top: '76%', size: 4, delay: '1.9s', duration: '7.2s' },
+  { id: 6, left: '68%', top: '52%', size: 5, delay: '3.1s', duration: '8.4s' },
+  { id: 7, left: '79%', top: '70%', size: 3, delay: '0.4s', duration: '6.9s' },
+  { id: 8, left: '88%', top: '58%', size: 4, delay: '2.1s', duration: '7.7s' },
+  { id: 9, left: '18%', top: '34%', size: 3, delay: '2.8s', duration: '7.1s' },
+  { id: 10, left: '82%', top: '32%', size: 4, delay: '1.5s', duration: '7.9s' }
+];
 
 interface OlfactoryNoteShowcaseItem {
   id: string;
@@ -144,6 +166,32 @@ export const HomePage: React.FC = () => {
     'All' | 'Top Note' | 'Heart Note' | 'Base Note'
   >('All');
 
+  // Interactive 3D Hover-Tilt / Parallax state for the floating crystal flacon
+  const [tilt, setTilt] = useState<{ rx: number; ry: number; gx: number; gy: number }>({
+    rx: 0,
+    ry: 0,
+    gx: 50,
+    gy: 50
+  });
+
+  const handleFlaconPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    const ry = (x - 0.5) * 16;
+    const rx = (0.5 - y) * 14;
+    setTilt({
+      rx,
+      ry,
+      gx: Math.round(x * 100),
+      gy: Math.round(y * 100)
+    });
+  }, []);
+
+  const handleFlaconPointerLeave = useCallback(() => {
+    setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 });
+  }, []);
+
   const displayedPerfumes = useMemo(
     () =>
       activeCollection === 'All'
@@ -163,94 +211,240 @@ export const HomePage: React.FC = () => {
   const heroWhatsAppUrl = useMemo(
     () =>
       `https://wa.me/${getFormattedWhatsAppNumber()}?text=${encodeURIComponent(
-        `Salam & Greetings ${storeSettings.store_name}, I would like to explore your Royal Oudh, Musk & Amber flacons.`
+        `Salam & Greetings ${storeSettings.store_name} Concierge, I would like a bespoke consultation on your Royal Oudh, Musk & Amber flacons.`
       )}`,
     [getFormattedWhatsAppNumber, storeSettings.store_name]
   );
 
+  const featuredFlaconImage = useMemo(
+    () =>
+      resolvePerfumeImageUrl(
+        '/src/assets/images/product_sultan_al_oudh_1794381141652.jpg'
+      ),
+    []
+  );
+
   return (
     <div className="bg-[#FAF9F6] text-[#1A1513]">
-      {/* Section 1: Distraction-Free Mobile-First Luxury Hero Canvas */}
-      <section className="relative min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-5rem)] flex items-center justify-center border-b border-[#E6DCB8] bg-gradient-to-b from-white via-[#FAF9F6] to-[#F8F5EE] overflow-hidden px-4 sm:px-8 py-12 sm:py-16">
-        {/* Ambient Royal Gold Glow Accents */}
+      {/* Section 1: Dynamic Interactive Hero Masterpiece */}
+      <section className="relative min-h-[calc(100svh-4rem)] sm:min-h-[calc(100svh-5rem)] flex items-center justify-center border-b border-[#E6DCB8] bg-gradient-to-b from-[#FFFFFF] via-[#FAF9F6] to-[#F5EFE2] overflow-hidden px-4 sm:px-8 py-10 sm:py-14">
+        {/* 1. Breathing Ambient Champagne & Pearl Lighting + Soft Golden Light Rays */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[290px] h-[290px] sm:w-[460px] sm:h-[460px] rounded-full bg-gradient-to-tr from-[#D4AF37]/20 via-[#C5A059]/12 to-transparent blur-3xl animate-royal-glow"
+          className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[540px] h-[540px] sm:w-[760px] sm:h-[760px] rounded-full animate-ambient-breathe"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(212,175,55,0.20) 0%, rgba(197,160,89,0.09) 42%, transparent 72%)'
+          }}
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-4 sm:inset-8 border border-[#E6DCB8]/70 rounded-xl"
+          className="pointer-events-none absolute top-1/3 -left-24 w-[360px] h-[360px] rounded-full animate-gold-mist blur-3xl"
+          style={{
+            background: 'radial-gradient(circle, rgba(212,175,55,0.16) 0%, transparent 70%)'
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-8 -right-24 w-[400px] h-[400px] rounded-full animate-gold-mist blur-3xl"
+          style={{
+            animationDelay: '-5.5s',
+            background: 'radial-gradient(circle, rgba(197,160,89,0.18) 0%, transparent 70%)'
+          }}
         />
 
-        <motion.div
-          initial={{ opacity: 0, y: 14, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 w-full max-w-2xl mx-auto flex flex-col items-center text-center"
+        {/* Diagonal Champagne Sunbeams (Pure SVG, GPU-friendly) */}
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 w-full h-full opacity-35"
+          preserveAspectRatio="none"
+          viewBox="0 0 1440 900"
         >
-          {/* Centered Official Brand Logo with Subtle Royal Gold Glow */}
-          <div className="relative mb-7 sm:mb-8">
+          <defs>
+            <linearGradient id="champagneRay1" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#D4AF37" stopOpacity="0.22" />
+              <stop offset="50%" stopColor="#F3E5AB" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#FAF9F6" stopOpacity="0" />
+            </linearGradient>
+            <linearGradient id="champagneRay2" x1="100%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#C5A059" stopOpacity="0.18" />
+              <stop offset="60%" stopColor="#F3E5AB" stopOpacity="0.06" />
+              <stop offset="100%" stopColor="#FAF9F6" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <polygon points="180,0 520,0 1120,900 720,900" fill="url(#champagneRay1)" />
+          <polygon points="1260,0 940,0 320,900 680,900" fill="url(#champagneRay2)" />
+        </svg>
+
+        {/* Animated Floating Gold Dust Particles */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          {GOLD_DUST_PARTICLES.map((p) => (
+            <span
+              key={p.id}
+              className="absolute rounded-full animate-gold-particle"
+              style={{
+                left: p.left,
+                top: p.top,
+                width: `${p.size}px`,
+                height: `${p.size}px`,
+                animationDelay: p.delay,
+                animationDuration: p.duration,
+                background:
+                  'radial-gradient(circle, #FFF4C8 0%, #D4AF37 55%, rgba(197,160,89,0) 100%)',
+                boxShadow: '0 0 10px 2px rgba(212, 175, 55, 0.45)'
+              }}
+            />
+          ))}
+        </div>
+
+        {/* Hairline Royal Gold Inner Architectural Frame */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-3 sm:inset-6 border border-[#E6DCB8]/80 rounded-2xl"
+        />
+
+        {/* Central Executive Composition */}
+        <div className="relative z-10 w-full max-w-4xl mx-auto flex flex-col items-center text-center">
+          {/* TOP: Seamless Levitating Brand Crest with Radial Gold Halo (Zero Black Box) */}
+          <div className="relative mb-3 sm:mb-4 flex items-center justify-center">
             <div
               aria-hidden="true"
-              className="absolute -inset-3 rounded-2xl bg-gradient-to-b from-[#D4AF37]/35 via-[#C5A059]/20 to-transparent blur-xl"
+              className="pointer-events-none absolute w-44 h-44 sm:w-56 sm:h-56 rounded-full"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(212,175,55,0.20) 0%, rgba(197,160,89,0.08) 48%, transparent 70%)'
+              }}
             />
-            <div className="relative w-36 h-36 sm:w-44 sm:h-44 rounded-2xl overflow-hidden bg-[#0B0B0B] border-2 border-[#C5A059] shadow-[0_18px_45px_-10px_rgba(197,160,89,0.42)] flex items-center justify-center p-1.5">
-              <img
-                src={brandLogo}
-                alt="AL AZHAR PERFUMES Official Crest"
-                fetchPriority="high"
-                decoding="async"
-                className="w-full h-full object-contain"
-              />
-            </div>
+            <BrandCrest
+              alt="AL AZHAR PERFUMES Official Royal Crest"
+              floating
+              showHalo
+              priority
+              className="w-28 h-28 sm:w-36 sm:h-36"
+            />
           </div>
 
-          {/* Subtitle: Haute Parfumerie Orientale */}
-          <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.32em] text-[#9A752C] mb-2.5">
-            Haute Parfumerie Orientale
-          </p>
-
-          {/* High-Contrast Royal Serif Brand Title */}
-          <h1
-            className="font-serif-luxury font-bold text-[#1A1513] tracking-[0.08em] leading-[1.05] uppercase"
-            style={{ fontSize: 'clamp(2.25rem, 6vw, 4.25rem)' }}
+          {/* MIDDLE: Metallic Shimmer Gold Title + Filigree "Haute Parfumerie Orientale" Tag */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+            className="space-y-2.5 sm:space-y-3"
           >
-            AL AZHAR PERFUMES
-          </h1>
+            <h1
+              className="font-serif-luxury font-bold uppercase tracking-[0.25em] leading-[1.08] gold-shimmer-title pl-[0.25em]"
+              style={{ fontSize: 'clamp(1.85rem, 5.2vw, 3.85rem)' }}
+            >
+              AL AZHAR PERFUMES
+            </h1>
 
-          {/* Delicate Gold Hairline Ornamental Divider */}
-          <div className="my-5 sm:my-6 flex items-center justify-center gap-3 w-48 sm:w-64">
-            <span className="h-px flex-1 bg-gradient-to-r from-transparent via-[#C5A059] to-[#D4AF37]" />
-            <span className="w-1.5 h-1.5 rotate-45 bg-[#C5A059]" />
-            <span className="h-px flex-1 bg-gradient-to-l from-transparent via-[#C5A059] to-[#D4AF37]" />
-          </div>
+            {/* Delicate Gold Filigree Divider & Tag (— ❖ Haute Parfumerie Orientale ❖ —) */}
+            <div className="flex items-center justify-center gap-3 sm:gap-4 text-[#9A752C]">
+              <span className="h-px w-10 sm:w-20 bg-gradient-to-r from-transparent via-[#C5A059] to-[#D4AF37]" />
+              <span className="text-xs sm:text-sm text-[#C5A059]" aria-hidden="true">
+                ❖
+              </span>
+              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.32em] text-[#7A591E]">
+                Haute Parfumerie Orientale
+              </span>
+              <span className="text-xs sm:text-sm text-[#C5A059]" aria-hidden="true">
+                ❖
+              </span>
+              <span className="h-px w-10 sm:w-20 bg-gradient-to-l from-transparent via-[#C5A059] to-[#D4AF37]" />
+            </div>
+          </motion.div>
 
-          {/* Concise Single-Sentence Royal Tagline */}
-          <p className="text-sm sm:text-base text-[#524E48] max-w-md leading-relaxed mb-8">
-            Sovereign Arabian Extraits de Parfum &amp; aged Dehn Al Oudh reserves, handcrafted in crystal flacons for an unforgettable 18-hour trail.
-          </p>
+          {/* INTERACTIVE 3D-STYLED FLOATING CRYSTAL FLACON SHOWCASE */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: 14 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+            className="my-6 sm:my-8 flex flex-col items-center"
+            style={{ perspective: '1100px' }}
+          >
+            <div
+              onPointerMove={handleFlaconPointerMove}
+              onPointerLeave={handleFlaconPointerLeave}
+              style={{
+                transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
+                transformStyle: 'preserve-3d'
+              }}
+              className="group relative w-64 sm:w-80 rounded-2xl p-3 bg-gradient-to-b from-white/95 via-[#FAF9F6]/90 to-[#F3ECE0]/90 border border-[#C5A059]/75 shadow-[0_22px_50px_-12px_rgba(180,136,45,0.32)] transition-transform duration-200 ease-out cursor-pointer animate-flacon-float"
+            >
+              {/* Interactive Specular Glint Overlay */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 rounded-2xl opacity-60 transition-opacity duration-200 z-20"
+                style={{
+                  background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,248,220,0.55) 0%, transparent 60%)`
+                }}
+              />
 
-          {/* Two Minimalist Gold-Foil CTAs */}
-          <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 sm:gap-4">
+              {/* Flacon Visual Stage */}
+              <Link
+                to="/product/sultan-al-oudh"
+                className="block relative aspect-[4/3] w-full rounded-xl overflow-hidden border border-[#E6DCB8]"
+              >
+                <LuxuryImage
+                  src={featuredFlaconImage}
+                  alt="Sultan Al Oudh 3D Royal Crystal Flacon"
+                  priority
+                  showBrandPlaque
+                  sizes="(max-width: 640px) 260px, 320px"
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#1A1513]/75 via-transparent to-transparent pointer-events-none" />
+
+                <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#FFF2C2] to-[#C5A059] text-[#1A1513] text-[9.5px] font-bold uppercase tracking-widest shadow-xs">
+                  Crown Flacon · 38% Extrait
+                </span>
+
+                <div className="absolute bottom-2.5 left-3 z-10 text-left">
+                  <p className="font-serif-luxury text-base sm:text-lg font-bold text-white leading-tight">
+                    Sultan Al Oudh
+                  </p>
+                  <p className="text-[10px] text-[#F3E5AB] tracking-wider uppercase">
+                    Aged Cambodian Agarwood &amp; Saffron
+                  </p>
+                </div>
+              </Link>
+            </div>
+
+            {/* Elliptical 3D Pedestal Shadow Beneath Floating Flacon */}
+            <div
+              aria-hidden="true"
+              className="mt-2.5 w-44 sm:w-56 h-3 rounded-full bg-[#C5A059]/25 blur-md"
+            />
+          </motion.div>
+
+          {/* BOTTOM CTAs: Two Refined Executive Buttons */}
+          <motion.div
+            initial={{ opacity: 0, y: 12 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 sm:gap-4"
+          >
+            {/* 1. Primary: Polished Royal Gold Pill Button with Subtle Gold Glow Pulse */}
             <Link
               to="/shop"
-              className="px-8 py-4 gold-foil-btn text-white font-semibold text-xs tracking-[0.18em] uppercase rounded flex items-center justify-center gap-2.5 transition-all whitespace-nowrap shrink-0"
+              className="px-8 py-4 rounded-full gold-pill-pulse text-white font-semibold text-xs tracking-[0.2em] uppercase flex items-center justify-center gap-2.5 transition-all whitespace-nowrap shrink-0"
             >
-              <span>Explore Flacons</span>
+              <span>Explore Royal Flacons</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
 
+            {/* 2. Secondary: Crystal White Glass Button with Hairline Gold Border */}
             <a
               href={heroWhatsAppUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-8 py-4 bg-white/90 hover:bg-[#F8F5EE] border border-[#C5A059] text-[#1A1513] font-semibold text-xs tracking-[0.18em] uppercase rounded flex items-center justify-center gap-2.5 transition-all whitespace-nowrap shrink-0 luxury-shadow"
+              className="px-8 py-4 rounded-full backdrop-blur-md bg-white/85 hover:bg-white border border-[#C5A059] text-[#1A1513] font-semibold text-xs tracking-[0.18em] uppercase flex items-center justify-center gap-2.5 transition-all whitespace-nowrap shrink-0 luxury-shadow"
             >
               <MessageCircle className="w-4 h-4 text-[#9A752C]" />
-              <span>Order on WhatsApp</span>
+              <span>Bespoke Concierge / WhatsApp</span>
             </a>
-          </div>
-        </motion.div>
+          </motion.div>
+        </div>
       </section>
 
       {/* Section 2: Bestsellers & Royal Editions Showcase */}
@@ -297,7 +491,7 @@ export const HomePage: React.FC = () => {
           <RevealOnScroll className="mt-11 text-center">
             <Link
               to="/shop"
-              className="inline-flex items-center gap-2.5 px-8 py-3.5 bg-white hover:bg-[#F8F5EE] border border-[#C5A059] text-[#1A1513] text-xs font-semibold tracking-wider uppercase rounded transition-colors luxury-shadow"
+              className="inline-flex items-center gap-2.5 px-8 py-3.5 rounded-full bg-white hover:bg-[#F8F5EE] border border-[#C5A059] text-[#1A1513] text-xs font-semibold tracking-wider uppercase transition-colors luxury-shadow"
             >
               <span>View Complete Collection</span>
               <ArrowRight className="w-4 h-4 text-[#9A752C]" />

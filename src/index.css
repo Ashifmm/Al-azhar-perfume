@@ -47,28 +47,153 @@
   box-shadow: 0 16px 40px -12px rgba(197, 160, 89, 0.22);
 }
 
+/* 1. Gentle 3-Second Vertical Levitation for Brand Crest */
+@keyframes float {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0);
+  }
+  50% {
+    transform: translate3d(0, -9px, 0);
+  }
+}
+
+.animate-crest-float {
+  animation: float 3s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Secondary slower float for 3D Crystal Flacon */
+@keyframes flaconFloat {
+  0%, 100% {
+    transform: translate3d(0, 0px, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -11px, 0) rotate(0.8deg);
+  }
+}
+
+.animate-flacon-float {
+  animation: flaconFloat 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* 2. Shimmer Metallic Gold Typography (4-second light sweep reflection) */
+@keyframes goldTextShimmer {
+  0% {
+    background-position: 200% center;
+  }
+  100% {
+    background-position: -200% center;
+  }
+}
+
+.gold-shimmer-title {
+  background: linear-gradient(
+    110deg,
+    #6B4C1B 0%,
+    #9A752C 18%,
+    #C5A059 34%,
+    #D4AF37 44%,
+    #FFF6D6 50%,
+    #D4AF37 56%,
+    #B38E46 68%,
+    #8A6522 85%,
+    #6B4C1B 100%
+  );
+  background-size: 220% auto;
+  color: transparent;
+  -webkit-background-clip: text;
+  background-clip: text;
+  animation: goldTextShimmer 4s linear infinite;
+  will-change: background-position;
+}
+
+/* 3. Breathing Ambient Lighting & Golden Mist Orbs */
+@keyframes ambientBreathe {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.97);
+  }
+  50% {
+    opacity: 0.95;
+    transform: scale(1.06);
+  }
+}
+
+.animate-ambient-breathe {
+  animation: ambientBreathe 5.5s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes goldMistDrift {
+  0% {
+    transform: translate3d(-4%, 2%, 0) scale(1);
+    opacity: 0.35;
+  }
+  50% {
+    transform: translate3d(4%, -3%, 0) scale(1.08);
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(-4%, 2%, 0) scale(1);
+    opacity: 0.35;
+  }
+}
+
+.animate-gold-mist {
+  animation: goldMistDrift 11s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* Floating Gold Dust Particles (GPU-accelerated) */
+@keyframes goldParticleRise {
+  0% {
+    transform: translate3d(0, 18px, 0) scale(0.75);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.75;
+  }
+  70% {
+    opacity: 0.65;
+  }
+  100% {
+    transform: translate3d(14px, -54px, 0) scale(1.15);
+    opacity: 0;
+  }
+}
+
+.animate-gold-particle {
+  animation: goldParticleRise 7s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+/* 4. Primary Polished Royal Gold Pill Button with Subtle Gold Glow Pulse */
+@keyframes goldBtnPulse {
+  0%, 100% {
+    box-shadow: 0 8px 26px -4px rgba(197, 160, 89, 0.42), 0 0 0 0 rgba(212, 175, 55, 0.28);
+  }
+  50% {
+    box-shadow: 0 12px 34px -4px rgba(212, 175, 55, 0.62), 0 0 22px 3px rgba(212, 175, 55, 0.22);
+  }
+}
+
 .gold-foil-btn {
   background: linear-gradient(135deg, #D4AF37 0%, #C5A059 50%, #9A752C 100%);
-  box-shadow: 0 8px 24px -6px rgba(197, 160, 89, 0.35);
+  box-shadow: 0 8px 24px -6px rgba(197, 160, 89, 0.38);
 }
 
 .gold-foil-btn:hover {
-  background: linear-gradient(135deg, #C5A059 0%, #B38E46 50%, #8A6623 100%);
+  background: linear-gradient(135deg, #E2BE4B 0%, #C5A059 50%, #8A6623 100%);
 }
 
-@keyframes subtlePulseGlow {
-  0%, 100% {
-    opacity: 0.45;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.72;
-    transform: scale(1.04);
-  }
+.gold-pill-pulse {
+  background: linear-gradient(135deg, #DFB943 0%, #C5A059 48%, #9A752C 100%);
+  animation: goldBtnPulse 3.2s ease-in-out infinite;
 }
 
-.animate-royal-glow {
-  animation: subtlePulseGlow 6s ease-in-out infinite;
+.gold-pill-pulse:hover {
+  background: linear-gradient(135deg, #E8C558 0%, #CCA760 48%, #8E6A24 100%);
 }
 
 /* Subtle custom scrollbar for Royal White & Gold aesthetic */

@@ -2,7 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCircle, Mail, MapPin, Phone, Instagram, Lock } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import brandLogo from '../assets/images/file_00000000c25c72069f91852668cddd92.png';
+import { BrandCrest } from './BrandCrest';
 
 export const Footer: React.FC = () => {
   const { storeSettings, getFormattedWhatsAppNumber } = useStore();
@@ -18,19 +18,16 @@ export const Footer: React.FC = () => {
           {/* Column 1: Official Brand Logo & Identity */}
           <div className="space-y-4">
             <Link to="/" className="flex items-center gap-3.5 group">
-              <div className="w-14 h-14 rounded-md overflow-hidden border border-[#C5A059] bg-[#0B0B0B] flex items-center justify-center shrink-0 shadow-xs">
-                <img
-                  src={brandLogo}
-                  alt={storeSettings.store_name}
-                  className="w-full h-full object-contain p-0.5"
-                />
-              </div>
+              <BrandCrest
+                alt={storeSettings.store_name}
+                className="w-14 h-14 shrink-0"
+              />
               <div>
                 <span className="font-serif-luxury text-xl font-bold tracking-[0.14em] text-[#1A1513] block">
                   {storeSettings.store_name}
                 </span>
                 <span className="text-[11px] uppercase tracking-widest text-[#9A752C] font-semibold">
-                  Haute Arabian Parfumerie
+                  Haute Parfumerie Orientale
                 </span>
               </div>
             </Link>

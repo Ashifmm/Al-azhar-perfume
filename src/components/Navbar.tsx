@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Search, ShoppingBag, Menu, X, ArrowRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { LuxuryImage } from './LuxuryImage';
-import brandLogo from '../assets/images/file_00000000c25c72069f91852668cddd92.png';
+import { BrandCrest } from './BrandCrest';
 
 export const Navbar: React.FC = React.memo(() => {
   const {
@@ -70,7 +70,7 @@ export const Navbar: React.FC = React.memo(() => {
         }`}
       >
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-16 sm:h-20 flex items-center justify-between gap-4 sm:gap-8">
-          {/* Zone 1: Brand Logo + Royal Wordmark */}
+          {/* Zone 1: Brand Crest + Royal Wordmark */}
           <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <button
               onClick={() => setMobileMenuOpen(true)}
@@ -79,16 +79,12 @@ export const Navbar: React.FC = React.memo(() => {
             >
               <Menu className="w-5 h-5" />
             </button>
-            <Link to="/" className="flex items-center gap-2.5 sm:gap-3.5 group shrink-0">
-              <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-md overflow-hidden border border-[#C5A059] bg-[#0B0B0B] flex items-center justify-center shrink-0 shadow-xs group-hover:border-[#D4AF37] transition-colors">
-                <img
-                  src={brandLogo}
-                  alt={storeSettings.store_name}
-                  fetchPriority="high"
-                  decoding="async"
-                  className="w-full h-full object-contain p-0.5"
-                />
-              </div>
+            <Link to="/" className="flex items-center gap-2.5 sm:gap-3 group shrink-0">
+              <BrandCrest
+                alt={storeSettings.store_name}
+                priority
+                className="w-11 h-11 sm:w-13 sm:h-13 shrink-0 group-hover:scale-105 transition-transform duration-300"
+              />
               <div className="flex flex-col">
                 <span className="font-serif-luxury text-base sm:text-xl font-bold tracking-[0.14em] text-[#1A1513] whitespace-nowrap leading-none">
                   {storeSettings.store_name}
@@ -159,14 +155,10 @@ export const Navbar: React.FC = React.memo(() => {
                   onClick={() => setMobileMenuOpen(false)}
                   className="flex items-center gap-3"
                 >
-                  <div className="w-11 h-11 rounded-md overflow-hidden border border-[#C5A059] bg-[#0B0B0B] flex items-center justify-center shrink-0">
-                    <img
-                      src={brandLogo}
-                      alt={storeSettings.store_name}
-                      decoding="async"
-                      className="w-full h-full object-contain p-0.5"
-                    />
-                  </div>
+                  <BrandCrest
+                    alt={storeSettings.store_name}
+                    className="w-11 h-11 shrink-0"
+                  />
                   <div>
                     <span className="font-serif-luxury text-base font-bold tracking-[0.12em] text-[#1A1513] block leading-tight">
                       {storeSettings.store_name}
