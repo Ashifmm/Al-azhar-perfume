@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Search, ShoppingBag, Menu, X, ArrowRight, Shield } from 'lucide-react';
+import { Search, ShoppingBag, Menu, X, ArrowRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { LuxuryImage } from './LuxuryImage';
+import brandLogo from '../assets/images/file_00000000c25c72069f91852668cddd92.png';
 
 export const Navbar: React.FC = () => {
   const {
@@ -38,12 +39,13 @@ export const Navbar: React.FC = () => {
     }
   };
 
+  // Purely customer-facing navigation links (Admin removed from main navbar)
   const navLinks = [
     { label: 'Collection', path: '/shop' },
     { label: 'Oudh Reserve', path: '/shop?family=Woody+Oudh' },
     { label: 'Royal Editions', path: '/shop?tier=Royal+Editions' },
     { label: 'Heritage', path: '/about' },
-    { label: 'Admin Portal', path: '/admin' }
+    { label: 'Concierge', path: '/contact' }
   ];
 
   return (
@@ -73,9 +75,9 @@ export const Navbar: React.FC = () => {
         )}
 
         {/* 3-Zone Top Bar Contract */}
-        <header className="bg-white/90 backdrop-blur-md border-b border-[#E6DCB8] luxury-shadow">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-16 sm:h-20 flex items-center justify-between gap-8">
-            {/* Zone 1: Single-line Brand Wordmark */}
+        <header className="bg-white/95 backdrop-blur-md border-b border-[#E6DCB8] luxury-shadow">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-8 h-18 sm:h-22 flex items-center justify-between gap-8">
+            {/* Zone 1: Brand Logo + Single-line Wordmark */}
             <div className="flex items-center gap-3 shrink-0">
               <button
                 onClick={() => setMobileMenuOpen(true)}
@@ -86,19 +88,27 @@ export const Navbar: React.FC = () => {
               </button>
               <Link
                 to="/"
-                className="font-serif-luxury text-xl sm:text-2xl font-bold tracking-[0.14em] text-[#1A1513] whitespace-nowrap shrink-0"
+                className="flex items-center gap-3.5 group shrink-0"
               >
-                {storeSettings.store_name}
+                <div className="w-11 h-11 sm:w-13 sm:h-13 rounded-md overflow-hidden border border-[#C5A059] bg-[#0B0B0B] flex items-center justify-center shrink-0 shadow-xs group-hover:border-[#D4AF37] transition-colors">
+                  <img
+                    src={brandLogo}
+                    alt={storeSettings.store_name}
+                    className="w-full h-full object-contain p-0.5"
+                  />
+                </div>
+                <span className="font-serif-luxury text-lg sm:text-2xl font-bold tracking-[0.14em] text-[#1A1513] whitespace-nowrap shrink-0">
+                  {storeSettings.store_name}
+                </span>
               </Link>
             </div>
 
-            {/* Zone 2: 5 concise single-line text navigation links */}
+            {/* Zone 2: 5 concise single-line customer navigation links */}
             <nav className="hidden lg:flex items-center gap-8 text-sm font-medium text-[#524E48]">
               {navLinks.map((link) => {
                 const isActive =
                   location.pathname + location.search === link.path ||
-                  (link.path === '/shop' && location.pathname === '/shop' && !location.search) ||
-                  (link.path === '/admin' && location.pathname.startsWith('/admin'));
+                  (link.path === '/shop' && location.pathname === '/shop' && !location.search);
                 return (
                   <Link
                     key={link.label}
@@ -147,10 +157,23 @@ export const Navbar: React.FC = () => {
           />
           <aside className="relative w-80 max-w-[85vw] bg-[#FAF9F6] border-r border-[#E6DCB8] h-full flex flex-col justify-between p-6 z-10 luxury-shadow-lg">
             <div>
-              <div className="flex items-center justify-between pb-6 border-b border-[#E6DCB8]">
-                <span className="font-serif-luxury text-lg font-bold tracking-[0.12em] text-[#1A1513]">
-                  {storeSettings.store_name}
-                </span>
+              <div className="flex items-center justify-between pb-5 border-b border-[#E6DCB8]">
+                <Link
+                  to="/"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3"
+                >
+                  <div className="w-11 h-11 rounded-md overflow-hidden border border-[#C5A059] bg-[#0B0B0B] flex items-center justify-center shrink-0">
+                    <img
+                      src={brandLogo}
+                      alt={storeSettings.store_name}
+                      className="w-full h-full object-contain p-0.5"
+                    />
+                  </div>
+                  <span className="font-serif-luxury text-base font-bold tracking-[0.12em] text-[#1A1513]">
+                    {storeSettings.store_name}
+                  </span>
+                </Link>
                 <button
                   onClick={() => setMobileMenuOpen(false)}
                   aria-label="Close menu"
@@ -173,14 +196,6 @@ export const Navbar: React.FC = () => {
                   </Link>
                 ))}
                 <Link
-                  to="/contact"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="py-3 px-2 text-base font-medium text-[#1A1513] hover:text-[#C5A059] border-b border-[#E6DCB8]/60 flex items-center justify-between transition-colors"
-                >
-                  <span>Private Concierge</span>
-                  <ArrowRight className="w-4 h-4 text-[#C5A059]" />
-                </Link>
-                <Link
                   to="/faq"
                   onClick={() => setMobileMenuOpen(false)}
                   className="py-3 px-2 text-base font-medium text-[#1A1513] hover:text-[#C5A059] border-b border-[#E6DCB8]/60 flex items-center justify-between transition-colors"
@@ -192,20 +207,16 @@ export const Navbar: React.FC = () => {
             </div>
 
             <div className="pt-6 border-t border-[#E6DCB8] space-y-3">
-              <Link
-                to="/admin"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center gap-2 text-xs font-medium text-[#9A752C] hover:underline"
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>Executive Admin Dashboard</span>
-              </Link>
+              <p className="text-xs text-[#524E48]">
+                Haute Arabian Parfumerie · Free Insured Express Delivery Above{' '}
+                {formatINR(storeSettings.free_shipping_threshold)}
+              </p>
               <Link
                 to="/shop"
                 onClick={() => setMobileMenuOpen(false)}
                 className="w-full py-3 px-4 bg-[#C5A059] text-white font-semibold text-xs tracking-wider uppercase text-center rounded block hover:bg-[#B38E46] transition-colors"
               >
-                Explore All Fragrances
+                Explore Fragrances
               </Link>
             </div>
           </aside>

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { Shield, Lock, Mail, ArrowRight, KeyRound, CheckCircle2 } from 'lucide-react';
+import { Lock, Mail, ArrowRight, KeyRound, CheckCircle2 } from 'lucide-react';
 import { supabase, SUPABASE_PROJECT_ID } from '../lib/supabase';
+import brandLogo from '../assets/images/file_00000000c25c72069f91852668cddd92.png';
 
 export const ADMIN_SESSION_STORAGE_KEY = 'al_azhar_admin_auth_session_v1';
 
@@ -91,9 +92,13 @@ export const AdminLoginPage: React.FC = () => {
   return (
     <div className="bg-[#FAF9F6] min-h-[82vh] flex items-center justify-center px-4 py-12 text-[#1A1513]">
       <div className="w-full max-w-md bg-white border border-[#E6DCB8] rounded-lg p-8 space-y-6 luxury-shadow-lg">
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-full bg-[#F8F5EE] border border-[#C5A059] flex items-center justify-center mx-auto text-[#9A752C]">
-            <Shield className="w-6 h-6" />
+        <div className="text-center space-y-2.5">
+          <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#0B0B0B] border border-[#C5A059] flex items-center justify-center mx-auto shadow-xs">
+            <img
+              src={brandLogo}
+              alt="AL AZHAR PERFUMES"
+              className="w-full h-full object-cover"
+            />
           </div>
           <p className="text-xs font-semibold uppercase tracking-widest text-[#9A752C]">
             AL AZHAR PERFUMES · Executive Suite

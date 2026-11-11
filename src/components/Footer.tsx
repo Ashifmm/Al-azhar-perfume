@@ -1,7 +1,8 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { MessageCircle, Mail, MapPin, Phone, Instagram, Shield } from 'lucide-react';
+import { MessageCircle, Mail, MapPin, Phone, Instagram, Lock } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import brandLogo from '../assets/images/file_00000000c25c72069f91852668cddd92.png';
 
 export const Footer: React.FC = () => {
   const { storeSettings, getFormattedWhatsAppNumber } = useStore();
@@ -11,19 +12,30 @@ export const Footer: React.FC = () => {
   )}`;
 
   return (
-    <footer className="bg-[#F8F5EE] border-t border-[#E6DCB8] text-[#524E48]">
+    <footer className="bg-[#F8F5EE] border-t border-[#E6DCB8] text-[#524E48] relative">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-16">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10">
-          {/* Column 1: Brand Identity */}
+          {/* Column 1: Official Brand Logo & Identity */}
           <div className="space-y-4">
-            <Link
-              to="/"
-              className="font-serif-luxury text-2xl font-bold tracking-[0.14em] text-[#1A1513] block"
-            >
-              {storeSettings.store_name}
+            <Link to="/" className="flex items-center gap-3.5 group">
+              <div className="w-14 h-14 rounded-md overflow-hidden border border-[#C5A059] bg-[#0B0B0B] flex items-center justify-center shrink-0 shadow-xs">
+                <img
+                  src={brandLogo}
+                  alt={storeSettings.store_name}
+                  className="w-full h-full object-contain p-0.5"
+                />
+              </div>
+              <div>
+                <span className="font-serif-luxury text-xl font-bold tracking-[0.14em] text-[#1A1513] block">
+                  {storeSettings.store_name}
+                </span>
+                <span className="text-[11px] uppercase tracking-widest text-[#9A752C] font-semibold">
+                  Haute Arabian Parfumerie
+                </span>
+              </div>
             </Link>
             <p className="text-sm leading-relaxed text-[#524E48]">
-              Haute French-Arabian Parfumerie dedicated to small-batch Extraits de Parfum, vintage Dehn Al Oudh reserves, and first-harvest Taif Damask rose distillations.
+              Crafting small-batch Extraits de Parfum, pure non-alcoholic Dehn Al Oudh reserves, and first-harvest Taif Damask rose distillations in heirloom crystal flacons.
             </p>
             <div className="pt-1 flex items-center gap-3">
               <a
@@ -72,7 +84,7 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* Column 3: Maison & Policies */}
+          {/* Column 3: Maison, Policies & Discrete Management Link */}
           <div>
             <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513] mb-4">
               The Maison & Policies
@@ -99,9 +111,8 @@ export const Footer: React.FC = () => {
                 </Link>
               </li>
               <li>
-                <Link to="/admin" className="inline-flex items-center gap-1.5 text-[#9A752C] font-medium hover:underline">
-                  <Shield className="w-3.5 h-3.5" />
-                  <span>Executive Admin Portal</span>
+                <Link to="/policies/privacy" className="hover:text-[#9A752C] transition-colors">
+                  Privacy Policy & Terms
                 </Link>
               </li>
             </ul>
@@ -137,12 +148,13 @@ export const Footer: React.FC = () => {
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold tracking-wider uppercase transition-colors luxury-shadow"
               >
                 <MessageCircle className="w-4 h-4" />
-                <span>Order on WhatsApp</span>
+                <span>Order via WhatsApp</span>
               </a>
             </div>
           </div>
         </div>
 
+        {/* Bottom Copyright & Discrete Management Access */}
         <div className="mt-12 pt-8 border-t border-[#E6DCB8] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#524E48]">
           <p>© {new Date().getFullYear()} {storeSettings.store_name}. All Rights Reserved.</p>
           <div className="flex flex-wrap items-center gap-4">
@@ -151,9 +163,28 @@ export const Footer: React.FC = () => {
             <span>Free Shipping Above ₹{storeSettings.free_shipping_threshold}</span>
             <span>·</span>
             <span>Cash on Delivery Across India</span>
+            <span>·</span>
+            <Link
+              to="/admin"
+              className="inline-flex items-center gap-1 text-[#524E48]/75 hover:text-[#9A752C] transition-colors"
+              title="Management Portal"
+            >
+              <Lock className="w-3 h-3" />
+              <span>Management</span>
+            </Link>
           </div>
         </div>
       </div>
+
+      {/* Subtle Floating Bottom-Right Management Icon */}
+      <Link
+        to="/admin"
+        aria-label="Management Portal"
+        title="Management Portal"
+        className="fixed bottom-4 right-4 z-30 w-9 h-9 rounded-full bg-white/90 hover:bg-[#F8F5EE] border border-[#E6DCB8] hover:border-[#C5A059] text-[#524E48] hover:text-[#9A752C] flex items-center justify-center shadow-sm transition-all opacity-75 hover:opacity-100"
+      >
+        <Lock className="w-3.5 h-3.5" />
+      </Link>
     </footer>
   );
 };

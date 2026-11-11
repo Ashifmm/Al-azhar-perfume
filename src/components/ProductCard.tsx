@@ -27,6 +27,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({ perfume }) => {
     setTimeout(() => setJustAdded(false), 1400);
   };
 
+  const primaryBadgeLabel = perfume.isBestseller
+    ? 'Bestseller'
+    : perfume.concentration === 'Pure Dehn Al Oudh'
+    ? 'Pure Attar / Oudh'
+    : 'Pure Attar / EDP';
+
   return (
     <article className="group bg-white border border-[#E6DCB8] hover:border-[#C5A059] rounded-lg overflow-hidden flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 luxury-shadow">
       <div>
@@ -41,9 +47,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ perfume }) => {
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
           />
 
-          {/* Single subtle metallic gold text tag on image corner */}
-          <span className="absolute top-3 left-3 text-[11px] font-semibold tracking-wider uppercase text-[#1A1513] bg-white/90 backdrop-blur-xs px-2.5 py-1 border border-[#D4AF37]/50">
-            {perfume.collectionTier}
+          {/* Gold-foil style badge on image corner */}
+          <span className="absolute top-3 left-3 text-[11px] font-semibold tracking-wider uppercase text-[#1A1513] bg-gradient-to-r from-[#F8F5EE] via-[#EFE3C2] to-[#E5CE90] px-2.5 py-1 border border-[#C5A059] shadow-2xs">
+            {primaryBadgeLabel}
           </span>
         </Link>
 
@@ -72,7 +78,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ perfume }) => {
             Notes: {perfume.keyNotes.join(' · ')}
           </p>
 
-          {/* Interactive Size Variant Switcher */}
+          {/* Interactive Size Variant Switcher (30ml, 50ml, 100ml) */}
           <div className="mt-4 flex items-center gap-1.5 p-1 bg-[#F8F5EE] rounded border border-[#E6DCB8]">
             {perfume.variants.map((v) => (
               <button
@@ -92,7 +98,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ perfume }) => {
         </div>
       </div>
 
-      {/* Price & Add to Bag Footer */}
+      {/* Instant Price, Stock Display & Add to Bag Footer */}
       <div className="px-5 pb-5 pt-3 flex items-center justify-between gap-3 border-t border-[#E6DCB8]/60 bg-[#FAF9F6]/60">
         <div>
           <div className="flex items-baseline gap-2">
@@ -105,8 +111,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({ perfume }) => {
               </span>
             )}
           </div>
-          <span className="text-[11px] text-[#524E48] block">
-            Incl. all taxes
+          <span className="text-[11px] font-mono-tabular text-emerald-800 font-medium block">
+            In Stock ({currentVariant.stockQuantity} left) · {currentVariant.size}
           </span>
         </div>
 
