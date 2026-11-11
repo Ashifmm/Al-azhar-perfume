@@ -6,19 +6,16 @@ import {
   Package,
   TicketPercent,
   Settings,
-  Database,
   LogOut,
   Plus,
   Trash2,
   Edit3,
   Upload,
   Check,
-  Copy,
-  RefreshCw,
   MessageCircle,
   ExternalLink,
   X,
-  CheckCircle2
+  ShieldCheck
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -29,11 +26,11 @@ import {
   SizeVariant,
   StoreSettings
 } from '../types/perfume';
-import { supabase, SUPABASE_SQL_SCHEMA, SUPABASE_PROJECT_ID } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 import { ADMIN_SESSION_STORAGE_KEY } from './AdminLoginPage';
 import { LuxuryImage } from '../components/LuxuryImage';
 
-type AdminTab = 'overview' | 'perfumes' | 'orders' | 'coupons' | 'settings' | 'sql';
+type AdminTab = 'overview' | 'perfumes' | 'orders' | 'coupons' | 'settings';
 
 const FAMILIES: FragranceFamily[] = [
   'Woody Oudh',
@@ -62,9 +59,7 @@ export const AdminDashboardPage: React.FC = () => {
     orders,
     coupons,
     storeSettings,
-    dbHealth,
     formatINR,
-    runDatabaseInitialization,
     savePerfumeAdmin,
     deletePerfumeAdmin,
     togglePerfumeFlagAdmin,
@@ -72,15 +67,13 @@ export const AdminDashboardPage: React.FC = () => {
     saveCouponAdmin,
     toggleCouponAdmin,
     deleteCouponAdmin,
-    saveStoreSettingsAdmin,
-    seedInitialCatalogToSupabase
+    saveStoreSettingsAdmin
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
-  const [adminEmail, setAdminEmail] = useState<string>('alazharperfumes.in@gmail.com');
+  const [adminEmail, setAdminEmail] = useState<string>('');
+  const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
-  const [isSyncing, setIsSyncing] = useState(false);
-  const [copiedSql, setCopiedSql] = useState(false);
 
   // Perfume Editor Modal State
   const [isPerfumeModalOpen, setIsPerfumeModalOpen] = useState(false);
@@ -116,25 +109,19 @@ export const AdminDashboardPage: React.FC = () => {
     setSettingsForm(storeSettings);
   }, [storeSettings]);
 
-  // Verify Admin Auth Guard
+  // Standard Session Check: Redirect to /admin/login if unauthenticated
   useEffect(() => {
     const verifyAuth = async () => {
       const { data } = await supabase.auth.getSession();
-      const localToken = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
-      if (!data.session && !localToken) {
+      if (!data.session) {
+        localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
         navigate('/admin/login');
         return;
       }
-      if (data.session?.user?.email) {
+      if (data.session.user?.email) {
         setAdminEmail(data.session.user.email);
-      } else if (localToken) {
-        try {
-          const parsed = JSON.parse(localToken);
-          if (parsed.email) setAdminEmail(parsed.email);
-        } catch {
-          // ignore
-        }
       }
+      setAuthChecked(true);
     };
     verifyAuth();
   }, [navigate]);
@@ -253,7 +240,7 @@ export const AdminDashboardPage: React.FC = () => {
         reader.onload = () => {
           if (typeof reader.result === 'string') {
             setPImages((prev) => [reader.result as string, ...prev]);
-            showToast('Image added via preview Data URL.');
+            showToast('Image added to product gallery.');
           }
         };
         reader.readAsDataURL(file);
@@ -263,7 +250,7 @@ export const AdminDashboardPage: React.FC = () => {
           .getPublicUrl(filePath);
         if (pubUrl?.publicUrl) {
           setPImages((prev) => [pubUrl.publicUrl, ...prev]);
-          showToast('Image uploaded to Supabase Storage bucket "product-images"!');
+          showToast('Image uploaded successfully.');
         }
       }
     } finally {
@@ -359,22 +346,6 @@ export const AdminDashboardPage: React.FC = () => {
     showToast(res.message);
   };
 
-  const handleInitializeAndSeed = async () => {
-    setIsSyncing(true);
-    try {
-      const res = await seedInitialCatalogToSupabase();
-      showToast(res.message);
-    } finally {
-      setIsSyncing(false);
-    }
-  };
-
-  const handleCopySql = () => {
-    navigator.clipboard.writeText(SUPABASE_SQL_SCHEMA);
-    setCopiedSql(true);
-    setTimeout(() => setCopiedSql(false), 2500);
-  };
-
   // Dashboard Metrics
   const totalSalesAmount = orders
     .filter((o) => o.orderStatus !== 'Cancelled')
@@ -385,38 +356,32 @@ export const AdminDashboardPage: React.FC = () => {
     (o) => o.orderStatus === 'Pending' || o.orderStatus === 'Processing'
   ).length;
 
+  if (!authChecked) {
+    return (
+      <div className="bg-[#FAF9F6] min-h-[75vh] flex items-center justify-center text-xs uppercase tracking-widest text-[#9A752C]">
+        Verifying Executive Session...
+      </div>
+    );
+  }
+
   return (
     <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-8 lg:py-12">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8 space-y-8">
         {/* Top Executive Bar */}
         <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 luxury-shadow">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#9A752C] uppercase tracking-widest">
-              <span>Executive Command Suite</span>
-              <span>·</span>
-              <span className="font-mono-tabular">Supabase ID: {SUPABASE_PROJECT_ID}</span>
-            </div>
+            <p className="text-xs font-semibold text-[#9A752C] uppercase tracking-widest">
+              Executive Command Suite
+            </p>
             <h1 className="font-serif-luxury text-3xl font-bold text-[#1A1513] mt-1">
               {storeSettings.store_name} — Admin Portal
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={handleInitializeAndSeed}
-              disabled={isSyncing}
-              className="px-4 py-2 bg-[#C5A059] hover:bg-[#B38E46] text-white rounded text-xs font-semibold flex items-center gap-1.5 cursor-pointer luxury-shadow"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} />
-              <span>
-                {isSyncing ? 'Initializing & Seeding...' : 'Initialize Database & Seed Tables'}
-              </span>
-            </button>
-
             <Link
               to="/shop"
-              className="px-3.5 py-2 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#E6DCB8] rounded text-xs font-semibold text-[#1A1513] flex items-center gap-1.5"
+              className="px-4 py-2 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#E6DCB8] rounded text-xs font-semibold text-[#1A1513] flex items-center gap-1.5 transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5 text-[#9A752C]" />
               <span>View Storefront</span>
@@ -425,10 +390,10 @@ export const AdminDashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={handleSignOut}
-              className="px-3.5 py-2 bg-white hover:bg-red-50 border border-[#E6DCB8] rounded text-xs font-semibold text-red-700 flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 bg-white hover:bg-red-50 border border-[#E6DCB8] rounded text-xs font-semibold text-red-700 flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Sign Out ({adminEmail.split('@')[0]})</span>
+              <span>Sign Out{adminEmail ? ` (${adminEmail.split('@')[0]})` : ''}</span>
             </button>
           </div>
         </div>
@@ -445,15 +410,14 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         )}
 
-        {/* Navigation Tabs */}
+        {/* Active Operational Navigation Tabs Only */}
         <div className="flex items-center gap-1.5 p-1.5 bg-white border border-[#E6DCB8] rounded-lg overflow-x-auto luxury-shadow">
           {[
             { id: 'overview', label: 'Overview', icon: LayoutDashboard },
             { id: 'perfumes', label: `Perfumes (${allPerfumesAdmin.length})`, icon: Sparkles },
             { id: 'orders', label: `Orders (${orders.length})`, icon: Package },
             { id: 'coupons', label: `Coupons (${coupons.length})`, icon: TicketPercent },
-            { id: 'settings', label: 'Store Settings', icon: Settings },
-            { id: 'sql', label: 'Database Setup & Tables', icon: Database }
+            { id: 'settings', label: 'Store Settings', icon: Settings }
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -502,13 +466,13 @@ export const AdminDashboardPage: React.FC = () => {
                   {totalOrdersCount}
                 </p>
                 <p className="text-xs text-[#524E48] mt-1">
-                  COD & Razorpay combined
+                  COD &amp; Razorpay combined
                 </p>
               </div>
 
               <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 luxury-shadow">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#524E48]">
-                  Live Perfumes
+                  Active Perfumes
                 </p>
                 <p className="font-mono-tabular text-3xl font-bold text-[#1A1513] mt-2">
                   {livePerfumesCount}
@@ -528,36 +492,6 @@ export const AdminDashboardPage: React.FC = () => {
                 <p className="text-xs text-[#524E48] mt-1">
                   Awaiting dispatch confirmation
                 </p>
-              </div>
-            </div>
-
-            {/* Auto-Init & Hybrid Vault Status Banner */}
-            <div className="bg-[#F8F5EE] border border-[#C5A059] rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div>
-                <h2 className="font-serif-luxury text-xl font-bold text-[#1A1513]">
-                  Automated Database & Seed Engine ({allPerfumesAdmin.length} Perfumes Ready)
-                </h2>
-                <p className="text-xs text-[#524E48] mt-1">
-                  {dbHealth?.summaryMessage ||
-                    'All products, 30ml/50ml/100ml variants, coupons, and orders are active with automatic Cloud + Local Vault resilience.'}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-3 shrink-0">
-                <button
-                  type="button"
-                  onClick={handleInitializeAndSeed}
-                  disabled={isSyncing}
-                  className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded cursor-pointer luxury-shadow"
-                >
-                  {isSyncing ? 'Initializing...' : 'Initialize Database & Seed Tables'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setActiveTab('sql')}
-                  className="px-4 py-2.5 bg-white hover:bg-[#FAF9F6] border border-[#C5A059] text-[#1A1513] font-semibold text-xs uppercase tracking-wider rounded cursor-pointer"
-                >
-                  Inspect Table Diagnostics
-                </button>
               </div>
             </div>
 
@@ -643,7 +577,7 @@ export const AdminDashboardPage: React.FC = () => {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-[#E6DCB8] rounded-lg p-6 luxury-shadow">
               <div>
                 <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                  Perfume Vault & Variant Inventory
+                  Perfume Vault &amp; Variant Inventory
                 </h2>
                 <p className="text-xs text-[#524E48] mt-1">
                   Manage fragrance profiles, Top/Heart/Base olfactory notes, and 30ml / 50ml / 100ml pricing.
@@ -786,7 +720,7 @@ export const AdminDashboardPage: React.FC = () => {
           <div className="space-y-6">
             <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 luxury-shadow">
               <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                Order Fulfillment & Dispatch Ledger
+                Order Fulfillment &amp; Dispatch Ledger
               </h2>
               <p className="text-xs text-[#524E48] mt-1">
                 Update order status from Pending → Processing → Shipped → Delivered or Cancelled.
@@ -1046,208 +980,137 @@ export const AdminDashboardPage: React.FC = () => {
         {/* TAB 5: STORE SETTINGS PANEL */}
         {/* =================================================================== */}
         {activeTab === 'settings' && (
-          <form
-            onSubmit={handleSaveSettings}
-            className="max-w-2xl bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-5 luxury-shadow"
-          >
-            <div className="pb-3 border-b border-[#E6DCB8]">
-              <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                Global Storefront & Concierge Settings
-              </h2>
-              <p className="text-xs text-[#524E48] mt-1">
-                Changes update your storefront header, footer, WhatsApp checkout target, and free shipping progress bar immediately.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#524E48] mb-1">
-                  Store Name
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={settingsForm.store_name}
-                  onChange={(e) =>
-                    setSettingsForm({ ...settingsForm, store_name: e.target.value })
-                  }
-                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#524E48] mb-1">
-                  WhatsApp Order Number (10-digit)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={settingsForm.whatsapp_number}
-                  onChange={(e) =>
-                    setSettingsForm({ ...settingsForm, whatsapp_number: e.target.value })
-                  }
-                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#524E48] mb-1">
-                  Official Contact Email
-                </label>
-                <input
-                  type="email"
-                  required
-                  value={settingsForm.contact_email}
-                  onChange={(e) =>
-                    setSettingsForm({ ...settingsForm, contact_email: e.target.value })
-                  }
-                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513]"
-                />
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-medium text-[#524E48] mb-1">
-                  Instagram Profile URL
-                </label>
-                <input
-                  type="url"
-                  required
-                  value={settingsForm.instagram_url}
-                  onChange={(e) =>
-                    setSettingsForm({ ...settingsForm, instagram_url: e.target.value })
-                  }
-                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#524E48] mb-1">
-                  Free Shipping Threshold (₹)
-                </label>
-                <input
-                  type="number"
-                  required
-                  value={settingsForm.free_shipping_threshold}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      free_shipping_threshold: Number(e.target.value)
-                    })
-                  }
-                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-[#524E48] mb-1">
-                  Standard Shipping Charge (₹)
-                </label>
-                <input
-                  type="number"
-                  required
-                  value={settingsForm.shipping_charge}
-                  onChange={(e) =>
-                    setSettingsForm({
-                      ...settingsForm,
-                      shipping_charge: Number(e.target.value)
-                    })
-                  }
-                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513]"
-                />
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              className="px-6 py-3.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded cursor-pointer luxury-shadow"
+          <div className="max-w-2xl space-y-6">
+            <form
+              onSubmit={handleSaveSettings}
+              className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-5 luxury-shadow"
             >
-              Save Store Settings
-            </button>
-          </form>
-        )}
+              <div className="pb-3 border-b border-[#E6DCB8]">
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  Global Storefront &amp; Concierge Settings
+                </h2>
+                <p className="text-xs text-[#524E48] mt-1">
+                  Changes update your storefront header, footer, WhatsApp checkout target, and free shipping progress bar immediately.
+                </p>
+              </div>
 
-        {/* =================================================================== */}
-        {/* TAB 6: DATABASE SETUP, 8-TABLE DIAGNOSTICS & AUTO-SEEDER */}
-        {/* =================================================================== */}
-        {activeTab === 'sql' && (
-          <div className="space-y-6">
-            {/* Automated Initializer & 8-Table Live Diagnostics */}
-            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 space-y-5 luxury-shadow">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E6DCB8]">
-                <div>
-                  <p className="text-xs font-semibold text-[#9A752C] uppercase tracking-widest">
-                    Automated Database Initializer · Project {SUPABASE_PROJECT_ID}
-                  </p>
-                  <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] mt-1">
-                    8-Table Health & Seeding Status
-                  </h2>
-                  <p className="text-xs text-[#524E48] mt-1">
-                    {dbHealth?.summaryMessage}
-                  </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Store Name
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={settingsForm.store_name}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, store_name: e.target.value })
+                    }
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513]"
+                  />
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => runDatabaseInitialization(true)}
-                  disabled={isSyncing}
-                  className="px-5 py-3 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 shrink-0 cursor-pointer luxury-shadow"
-                >
-                  <RefreshCw className={`w-4 h-4 ${isSyncing ? 'animate-spin' : ''}`} />
-                  <span>
-                    {isSyncing
-                      ? 'Verifying & Seeding...'
-                      : '1-Click Initialize Database & Seed Tables'}
-                  </span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-                {dbHealth?.tables.map((t) => (
-                  <div
-                    key={t.table}
-                    className="p-4 rounded bg-[#FAF9F6] border border-[#E6DCB8] flex flex-col justify-between gap-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono-tabular text-xs font-bold text-[#1A1513]">
-                        {t.table}
-                      </span>
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                    </div>
-                    <p className="text-[11px] text-[#9A752C] font-semibold">
-                      {t.existsInCloud ? 'Supabase Cloud Table Active' : 'Auto-Vault Active (Zero-Crash)'}
-                    </p>
-                    <p className="text-[11px] text-[#524E48] font-mono-tabular">
-                      Records Ready: {t.rowCount}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Optional SQL Script Copy Box */}
-            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 space-y-4 luxury-shadow">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-[#E6DCB8]">
                 <div>
-                  <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513]">
-                    Optional: Raw SQL Schema Reference
-                  </h3>
-                  <p className="text-xs text-[#524E48] mt-0.5">
-                    The app already runs with full data automatically. If you ever wish to inspect or run the raw DDL in Supabase SQL Editor, copy below:
-                  </p>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    WhatsApp Order Number (10-digit)
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={settingsForm.whatsapp_number}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, whatsapp_number: e.target.value })
+                    }
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513]"
+                  />
                 </div>
-                <button
-                  type="button"
-                  onClick={handleCopySql}
-                  className="px-4 py-2.5 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-[#1A1513] font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 shrink-0 cursor-pointer"
-                >
-                  {copiedSql ? <Check className="w-4 h-4 text-emerald-700" /> : <Copy className="w-4 h-4 text-[#9A752C]" />}
-                  <span>{copiedSql ? 'Copied SQL Script!' : 'Copy SQL Reference'}</span>
-                </button>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Official Contact Email
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={settingsForm.contact_email}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, contact_email: e.target.value })
+                    }
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Instagram Profile URL
+                  </label>
+                  <input
+                    type="url"
+                    required
+                    value={settingsForm.instagram_url}
+                    onChange={(e) =>
+                      setSettingsForm({ ...settingsForm, instagram_url: e.target.value })
+                    }
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Free Shipping Threshold (₹)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={settingsForm.free_shipping_threshold}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        free_shipping_threshold: Number(e.target.value)
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Standard Shipping Charge (₹)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    value={settingsForm.shipping_charge}
+                    onChange={(e) =>
+                      setSettingsForm({
+                        ...settingsForm,
+                        shipping_charge: Number(e.target.value)
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513]"
+                  />
+                </div>
               </div>
 
-              <pre className="p-4 rounded bg-[#1A1513] text-[#F8F5EE] font-mono-tabular text-xs overflow-x-auto max-h-[420px] leading-relaxed">
-                {SUPABASE_SQL_SCHEMA}
-              </pre>
+              <button
+                type="submit"
+                className="px-6 py-3.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded cursor-pointer luxury-shadow"
+              >
+                Save Store Settings
+              </button>
+            </form>
+
+            {/* User Access Control Security Sub-Section */}
+            <div className="bg-[#F8F5EE] border border-[#E6DCB8] rounded-lg p-6 flex items-start gap-3.5 luxury-shadow">
+              <ShieldCheck className="w-5 h-5 text-[#9A752C] shrink-0 mt-0.5" />
+              <div>
+                <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
+                  User Access Control
+                </h3>
+                <p className="text-xs text-[#524E48] mt-1 leading-relaxed">
+                  Admin accounts are managed securely via Supabase Console under Authentication &gt; Users.
+                </p>
+              </div>
             </div>
           </div>
         )}
@@ -1361,7 +1224,7 @@ export const AdminDashboardPage: React.FC = () => {
 
                 <div className="sm:col-span-2">
                   <label className="block text-xs font-medium text-[#524E48] mb-1">
-                    Luxury Description & Story
+                    Luxury Description &amp; Story
                   </label>
                   <textarea
                     rows={3}
@@ -1479,7 +1342,7 @@ export const AdminDashboardPage: React.FC = () => {
               <div className="p-4 rounded bg-[#FAF9F6] border border-[#E6DCB8] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
-                    Product Imagery (Supabase Storage Bucket: product-images)
+                    Product Imagery
                   </h3>
                   <label className="px-3.5 py-1.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer">
                     <Upload className="w-3.5 h-3.5" />
@@ -1574,7 +1437,7 @@ export const AdminDashboardPage: React.FC = () => {
                   type="submit"
                   className="px-6 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer luxury-shadow"
                 >
-                  Save Perfume & Sync Variants
+                  Save Perfume &amp; Sync Variants
                 </button>
               </div>
             </form>
