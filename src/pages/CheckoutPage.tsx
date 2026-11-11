@@ -1,0 +1,588 @@
+import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  ShieldCheck,
+  CheckCircle2,
+  Truck,
+  CreditCard,
+  Banknote,
+  ArrowLeft,
+  MessageCircle
+} from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import { INDIAN_STATES } from '../data/perfumes';
+import { ShippingAddress, ConfirmedOrder, PaymentMethodType } from '../types/perfume';
+import { LuxuryImage } from '../components/LuxuryImage';
+
+export const CheckoutPage: React.FC = () => {
+  const {
+    cart,
+    subtotal,
+    discountAmount,
+    couponCode,
+    couponError,
+    applyCoupon,
+    removeCoupon,
+    shippingFee,
+    totalAmount,
+    placeOrder,
+    lastOrder,
+    formatINR,
+    buildWhatsAppOrderConfirmUrl
+  } = useStore();
+
+  const [address, setAddress] = useState<ShippingAddress>({
+    fullName: '',
+    phone: '',
+    email: '',
+    addressLine1: '',
+    landmark: '',
+    pinCode: '',
+    city: '',
+    state: 'Maharashtra'
+  });
+
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('COD');
+  const [couponInput, setCouponInput] = useState('');
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [confirmedOrderState, setConfirmedOrderState] = useState<ConfirmedOrder | null>(lastOrder);
+
+  const handleInputChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
+  ) => {
+    const { name, value } = e.target;
+    setAddress((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleApplyCoupon = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const ok = await applyCoupon(couponInput);
+    if (ok) {
+      setCouponInput('');
+    }
+  };
+
+  const handleSubmitOrder = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+
+    if (!address.fullName.trim() || address.fullName.trim().length < 2) {
+      setFormError('Please enter your full name for delivery verification.');
+      return;
+    }
+    const cleanedPhone = address.phone.replace(/\D/g, '');
+    if (cleanedPhone.length < 10) {
+      setFormError('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
+    if (!address.addressLine1.trim()) {
+      setFormError('Please enter your complete street address and building details.');
+      return;
+    }
+    const cleanedPin = address.pinCode.replace(/\D/g, '');
+    if (cleanedPin.length !== 6) {
+      setFormError('Please enter a valid 6-digit Indian Postal PIN code.');
+      return;
+    }
+    if (!address.city.trim()) {
+      setFormError('Please enter your city or district.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    try {
+      const order = await placeOrder(
+        {
+          ...address,
+          phone: cleanedPhone.slice(-10),
+          pinCode: cleanedPin
+        },
+        paymentMethod
+      );
+      setConfirmedOrderState(order);
+      window.scrollTo(0, 0);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Order Success Confirmation View
+  if (confirmedOrderState && cart.length === 0) {
+    const waConfirmUrl = buildWhatsAppOrderConfirmUrl(confirmedOrderState);
+
+    return (
+      <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-14 px-4 sm:px-8">
+        <div className="max-w-2xl mx-auto bg-white border border-[#C5A059] rounded-lg p-8 sm:p-10 space-y-6 luxury-shadow-lg">
+          <div className="flex items-center gap-3 text-[#9A752C]">
+            <CheckCircle2 className="w-8 h-8 shrink-0 text-emerald-700" />
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#9A752C]">
+                Royal Dispatch Confirmed
+              </p>
+              <h1 className="font-serif-luxury text-3xl font-bold text-[#1A1513]">
+                Order {confirmedOrderState.orderNumber} — Preparing Shipment
+              </h1>
+            </div>
+          </div>
+
+          <p className="text-sm text-[#524E48] leading-relaxed">
+            Thank you, <strong className="text-[#1A1513]">{confirmedOrderState.customerName}</strong>. Your order has been recorded in our database and your flacons are being prepared for dispatch to{' '}
+            <strong className="text-[#1A1513]">
+              {confirmedOrderState.city} ({confirmedOrderState.pincode})
+            </strong>.
+          </p>
+
+          {/* Order Metadata Summary */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 p-4 rounded bg-[#F8F5EE] border border-[#E6DCB8] text-xs">
+            <div>
+              <span className="text-[#524E48] block">Order ID</span>
+              <span className="font-mono-tabular font-bold text-[#9A752C]">
+                {confirmedOrderState.orderNumber}
+              </span>
+            </div>
+            <div>
+              <span className="text-[#524E48] block">Payment Mode</span>
+              <span className="font-semibold text-[#1A1513]">
+                {confirmedOrderState.paymentMethod === 'COD'
+                  ? 'Cash on Delivery (COD)'
+                  : 'Razorpay Online'}
+              </span>
+            </div>
+            <div>
+              <span className="text-[#524E48] block">Total Amount</span>
+              <span className="font-mono-tabular font-bold text-[#1A1513]">
+                {formatINR(confirmedOrderState.totalAmount)}
+              </span>
+            </div>
+          </div>
+
+          {/* Itemized Receipt */}
+          <div className="space-y-3 pt-2">
+            <h2 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
+              Itemized Vault Receipt
+            </h2>
+            <div className="divide-y divide-[#E6DCB8] border-t border-b border-[#E6DCB8]">
+              {confirmedOrderState.orderItems.map((item, idx) => (
+                <div
+                  key={idx}
+                  className="py-3 flex items-center justify-between text-xs"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-[#1A1513]">
+                      {item.productTitle} ({item.sizeMl}ml) × {item.quantity}
+                    </p>
+                    {item.sku && (
+                      <p className="text-[#524E48] font-mono-tabular">
+                        SKU: {item.sku}
+                      </p>
+                    )}
+                  </div>
+                  <span className="font-mono-tabular text-[#9A752C] font-bold">
+                    {formatINR(item.price * item.quantity)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Delivery Address */}
+          <div className="text-xs text-[#524E48] space-y-1">
+            <p className="text-[#9A752C] uppercase tracking-wider font-semibold">
+              Shipping Destination
+            </p>
+            <p className="text-[#1A1513] font-medium">
+              {confirmedOrderState.shippingAddress}
+            </p>
+            <p>
+              {confirmedOrderState.city}, {confirmedOrderState.state} —{' '}
+              <span className="font-mono-tabular">{confirmedOrderState.pincode}</span>
+            </p>
+            <p className="font-mono-tabular">Mobile: +91 {confirmedOrderState.phone}</p>
+          </div>
+
+          {/* 1-Click Confirm Order on WhatsApp */}
+          <div className="pt-4 flex flex-wrap items-center gap-4">
+            <a
+              href={waConfirmUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-6 py-3.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 transition-colors luxury-shadow"
+            >
+              <MessageCircle className="w-4 h-4" />
+              <span>Confirm Order on WhatsApp (+91 7017652090)</span>
+            </a>
+            <Link
+              to="/shop"
+              className="px-6 py-3.5 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded transition-colors"
+            >
+              Continue Exploring Vault
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Empty cart state if user visits /checkout directly with no items
+  if (cart.length === 0) {
+    return (
+      <div className="bg-[#FAF9F6] min-h-[70vh] text-[#1A1513] flex flex-col items-center justify-center p-8 text-center">
+        <h1 className="font-serif-luxury text-3xl font-bold text-[#1A1513] mb-2">
+          Your Royal Bag is Empty
+        </h1>
+        <p className="text-sm text-[#524E48] max-w-md mb-6">
+          Select an Extrait de Parfum or Pure Dehn Al Oudh reserve before proceeding to checkout.
+        </p>
+        <Link
+          to="/shop"
+          className="px-7 py-3 bg-[#C5A059] text-white font-semibold text-xs uppercase tracking-wider rounded hover:bg-[#B38E46] transition-colors luxury-shadow"
+        >
+          Browse Collection
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-10 lg:py-14">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+        <div className="mb-8">
+          <Link
+            to="/shop"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-[#524E48] hover:text-[#9A752C] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Return to Fragrance Vault</span>
+          </Link>
+          <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#1A1513] mt-2">
+            Royal Concierge Checkout
+          </h1>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          {/* Left Column: Indian Address & Payment Form */}
+          <form onSubmit={handleSubmitOrder} className="lg:col-span-7 space-y-8">
+            {formError && (
+              <div className="p-4 rounded bg-red-50 border border-red-300 text-xs text-red-800 font-medium">
+                {formError}
+              </div>
+            )}
+
+            {/* Step 1: Patron Contact & Indian Shipping Address */}
+            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-5 luxury-shadow">
+              <div className="flex items-center justify-between pb-3 border-b border-[#E6DCB8]">
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  01. Delivery Destination (India)
+                </h2>
+                <span className="text-xs font-semibold text-[#9A752C] flex items-center gap-1.5">
+                  <Truck className="w-4 h-4" />
+                  Insured White-Glove Courier
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Patron Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    name="fullName"
+                    required
+                    value={address.fullName}
+                    onChange={handleInputChange}
+                    placeholder="e.g. Nawabzada Tariq Khan"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513] placeholder-[#524E48]/50 focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Mobile Number (+91) *
+                  </label>
+                  <div className="flex">
+                    <span className="inline-flex items-center px-3 bg-[#F8F5EE] border border-r-0 border-[#E6DCB8] rounded-l text-xs font-mono-tabular font-semibold text-[#9A752C]">
+                      +91
+                    </span>
+                    <input
+                      type="tel"
+                      name="phone"
+                      required
+                      maxLength={10}
+                      value={address.phone}
+                      onChange={handleInputChange}
+                      placeholder="7017652090"
+                      className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded-r px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] placeholder-[#524E48]/50 focus:outline-none focus:border-[#C5A059]"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Email Address (For Invoice)
+                  </label>
+                  <input
+                    type="email"
+                    name="email"
+                    value={address.email}
+                    onChange={handleInputChange}
+                    placeholder="patron@domain.com"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513] placeholder-[#524E48]/50 focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    House / Flat No., Building Name & Street Address *
+                  </label>
+                  <input
+                    type="text"
+                    name="addressLine1"
+                    required
+                    value={address.addressLine1}
+                    onChange={handleInputChange}
+                    placeholder="e.g. Villa 14, Carmichael Road, Malabar Hill"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513] placeholder-[#524E48]/50 focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Landmark (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    name="landmark"
+                    value={address.landmark}
+                    onChange={handleInputChange}
+                    placeholder="Near Taj Mahal Palace"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513] placeholder-[#524E48]/50 focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    6-Digit PIN Code *
+                  </label>
+                  <input
+                    type="text"
+                    name="pinCode"
+                    required
+                    maxLength={6}
+                    value={address.pinCode}
+                    onChange={handleInputChange}
+                    placeholder="400001"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] placeholder-[#524E48]/50 focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    City / District *
+                  </label>
+                  <input
+                    type="text"
+                    name="city"
+                    required
+                    value={address.city}
+                    onChange={handleInputChange}
+                    placeholder="Mumbai"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513] placeholder-[#524E48]/50 focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    State / Union Territory *
+                  </label>
+                  <select
+                    name="state"
+                    value={address.state}
+                    onChange={handleInputChange}
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  >
+                    {INDIAN_STATES.map((st) => (
+                      <option key={st} value={st}>
+                        {st}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Step 2: Payment Method Selection */}
+            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-5 luxury-shadow">
+              <div className="pb-3 border-b border-[#E6DCB8]">
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  02. Payment Preference
+                </h2>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('COD')}
+                  className={`p-4 rounded border text-left transition-all cursor-pointer ${
+                    paymentMethod === 'COD'
+                      ? 'bg-[#F8F5EE] border-[#C5A059] ring-1 ring-[#C5A059]/40'
+                      : 'bg-[#FAF9F6] border-[#E6DCB8] hover:border-[#C5A059]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-sm font-semibold text-[#1A1513] flex items-center gap-2">
+                      <Banknote className="w-4 h-4 text-[#9A752C]" />
+                      Cash on Delivery (COD)
+                    </span>
+                    <span className="text-[11px] font-semibold text-emerald-700">No Extra Fee</span>
+                  </div>
+                  <p className="text-xs text-[#524E48]">
+                    Pay in cash or via UPI at your doorstep upon receiving your sealed coffret.
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setPaymentMethod('Razorpay')}
+                  className={`p-4 rounded border text-left transition-all cursor-pointer ${
+                    paymentMethod === 'Razorpay'
+                      ? 'bg-[#F8F5EE] border-[#C5A059] ring-1 ring-[#C5A059]/40'
+                      : 'bg-[#FAF9F6] border-[#E6DCB8] hover:border-[#C5A059]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-sm font-semibold text-[#1A1513] flex items-center gap-2">
+                      <CreditCard className="w-4 h-4 text-[#9A752C]" />
+                      Razorpay Online
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#9A752C]">Priority Dispatch</span>
+                  </div>
+                  <p className="text-xs text-[#524E48]">
+                    UPI (GPay, PhonePe), Visa/Mastercard/Amex, & NetBanking.
+                  </p>
+                </button>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="w-full py-4 px-6 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded transition-colors cursor-pointer luxury-shadow"
+              >
+                {isSubmitting
+                  ? 'Recording Order in Vault...'
+                  : paymentMethod === 'COD'
+                  ? `Confirm Cash on Delivery Order · ${formatINR(totalAmount)}`
+                  : `Complete Secure Razorpay Order · ${formatINR(totalAmount)}`}
+              </button>
+            </div>
+          </form>
+
+          {/* Right Column: Order Summary & Privilege Code */}
+          <aside className="lg:col-span-5 bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-6 lg:sticky lg:top-28 luxury-shadow">
+            <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] pb-3 border-b border-[#E6DCB8]">
+              Order Summary ({cart.reduce((a, b) => a + b.quantity, 0)} Flacons)
+            </h2>
+
+            <div className="space-y-4 max-h-80 overflow-y-auto pr-1">
+              {cart.map((item) => (
+                <div
+                  key={`${item.perfume.id}-${item.selectedSize}`}
+                  className="flex items-center gap-3.5"
+                >
+                  <div className="w-16 h-16 rounded overflow-hidden bg-[#F8F5EE] shrink-0 border border-[#E6DCB8]">
+                    <LuxuryImage src={item.perfume.images[0]} alt={item.perfume.name} />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-serif-luxury text-base font-bold text-[#1A1513] truncate">
+                      {item.perfume.name}
+                    </p>
+                    <p className="text-xs text-[#524E48]">
+                      {item.selectedSize} · Qty: {item.quantity} ·{' '}
+                      <span className="font-mono-tabular">{item.variant.sku}</span>
+                    </p>
+                  </div>
+                  <span className="font-mono-tabular text-sm text-[#1A1513] font-bold">
+                    {formatINR(item.variant.price * item.quantity)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* Coupon Code Box */}
+            <div className="pt-4 border-t border-[#E6DCB8]">
+              {couponCode ? (
+                <div className="flex items-center justify-between px-3.5 py-2.5 rounded bg-[#F8F5EE] border border-[#C5A059] text-xs">
+                  <span className="text-[#9A752C] font-semibold">
+                    Code <strong className="font-mono-tabular">{couponCode}</strong> Applied
+                  </span>
+                  <button
+                    type="button"
+                    onClick={removeCoupon}
+                    className="text-[#524E48] hover:text-[#1A1513] underline cursor-pointer"
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                  <input
+                    type="text"
+                    value={couponInput}
+                    onChange={(e) => setCouponInput(e.target.value)}
+                    placeholder="Coupon code (WELCOME10, ROYAL200)"
+                    className="flex-1 bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3 py-2 text-xs text-[#1A1513] placeholder-[#524E48]/60 focus:outline-none focus:border-[#C5A059]"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-[#F8F5EE] border border-[#C5A059] text-[#9A752C] text-xs font-semibold rounded hover:bg-[#EFE9DA] transition-colors cursor-pointer"
+                  >
+                    Apply
+                  </button>
+                </form>
+              )}
+              {couponError && (
+                <p className="text-[11px] text-red-700 mt-1.5">{couponError}</p>
+              )}
+            </div>
+
+            {/* Pricing Breakdown */}
+            <div className="space-y-2 text-xs pt-4 border-t border-[#E6DCB8]">
+              <div className="flex justify-between text-[#524E48]">
+                <span>Subtotal</span>
+                <span className="font-mono-tabular font-medium text-[#1A1513]">
+                  {formatINR(subtotal)}
+                </span>
+              </div>
+              {discountAmount > 0 && (
+                <div className="flex justify-between text-[#9A752C] font-medium">
+                  <span>Privilege Discount ({couponCode})</span>
+                  <span className="font-mono-tabular">-{formatINR(discountAmount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-[#524E48]">
+                <span>Insured White-Glove Shipping</span>
+                <span className="font-mono-tabular font-medium text-[#1A1513]">
+                  {shippingFee === 0 ? 'Complimentary' : formatINR(shippingFee)}
+                </span>
+              </div>
+              <div className="flex justify-between text-base font-bold text-[#1A1513] pt-3 border-t border-[#E6DCB8]">
+                <span>Total Amount</span>
+                <span className="font-mono-tabular text-lg text-[#9A752C]">
+                  {formatINR(totalAmount)}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded bg-[#F8F5EE] border border-[#E6DCB8] flex items-center gap-2.5 text-xs text-[#524E48]">
+              <ShieldCheck className="w-5 h-5 text-[#C5A059] shrink-0" />
+              <span>
+                Every order includes two complimentary 2ml Extrait sample vials from our Royal Reserve.
+              </span>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </div>
+  );
+};
