@@ -121,54 +121,69 @@ const OLFACTORY_NOTES_SHOWCASE: OlfactoryNoteShowcaseItem[] = [
   }
 ];
 
-const PERFUME_SUBCATEGORY_CARDS: {
-  subCategory: PerfumeSubCategory;
-  arabic: string;
-  description: string;
-  signatureNote: string;
+const CIRCULAR_CATEGORIES: {
+  id: string;
+  title: string;
+  perfumeName: string;
+  sizeMl: number;
+  mainCategory: 'Perfume' | 'Attar';
   targetUrl: string;
 }[] = [
   {
-    subCategory: 'Woody & Oudh',
-    arabic: 'العود الخشبي المعتق',
-    description: '20-year aged Cambodian Koh Kong & Upper Assam agarwood distilled in copper alembics.',
-    signatureNote: 'Aged Agarwood · Mysore Santal',
+    id: 'cat-perfumes',
+    title: 'Perfumes',
+    perfumeName: 'Imperial Oud',
+    sizeMl: 50,
+    mainCategory: 'Perfume',
+    targetUrl: '/shop?category=Perfume'
+  },
+  {
+    id: 'cat-attars',
+    title: 'Attars',
+    perfumeName: 'Ruh Khus Royal',
+    sizeMl: 6,
+    mainCategory: 'Attar',
+    targetUrl: '/shop?category=Attar'
+  },
+  {
+    id: 'cat-woody-oudh',
+    title: 'Woody & Oudh',
+    perfumeName: 'Majestic Oud',
+    sizeMl: 100,
+    mainCategory: 'Perfume',
     targetUrl: '/shop?category=Perfume&subCategory=Woody+%26+Oudh'
   },
   {
-    subCategory: 'Fresh & Aquatic',
-    arabic: 'نسيم البحر والحمضيات',
-    description: 'Crystalline Mediterranean sea spray, Calabrian bergamot, and mineral ambergris.',
-    signatureNote: 'Marine Accord · Bergamot · Ambroxan',
-    targetUrl: '/shop?category=Perfume&subCategory=Fresh+%26+Aquatic'
-  },
-  {
-    subCategory: 'Amber & Oriental',
-    arabic: 'العنبر الشرقي الملكي',
-    description: 'Sacred Omani Hojari frankincense melted into golden labdanum and Kashmiri saffron.',
-    signatureNote: 'Baltic Amber · Saffron · Tobacco',
+    id: 'cat-amber-oriental',
+    title: 'Amber & Oriental',
+    perfumeName: "Sheikh's Reserve",
+    sizeMl: 50,
+    mainCategory: 'Perfume',
     targetUrl: '/shop?category=Perfume&subCategory=Amber+%26+Oriental'
   },
   {
-    subCategory: 'Floral & Musky',
-    arabic: 'ورد الطائف والمسك الأبيض',
-    description: 'First-harvest high-altitude Taif damask roses steeped in pure Tahara white musk.',
-    signatureNote: 'Taif Rose Otto · Tahara White Musk',
+    id: 'cat-floral-musky',
+    title: 'Floral & Musky',
+    perfumeName: 'Rose Resala',
+    sizeMl: 20,
+    mainCategory: 'Perfume',
     targetUrl: '/shop?category=Perfume&subCategory=Floral+%26+Musky'
   },
   {
-    subCategory: 'Sweet & Gourmand',
-    arabic: 'الفانيليا الملكية والكاكاو',
-    description: 'Aged Madagascar vanilla caviar, roasted tonka bean, and dark artisanal praline.',
-    signatureNote: 'Bourbon Vanilla · Roasted Tonka',
-    targetUrl: '/shop?category=Perfume&subCategory=Sweet+%26+Gourmand'
+    id: 'cat-fresh-aquatic',
+    title: 'Fresh & Aquatic',
+    perfumeName: 'Aqua Sultan',
+    sizeMl: 50,
+    mainCategory: 'Perfume',
+    targetUrl: '/shop?category=Perfume&subCategory=Fresh+%26+Aquatic'
   },
   {
-    subCategory: 'Royal Reserves',
-    arabic: 'الإصدارات الملكية الخاصة',
-    description: 'Collector reserve flacons crafted with our highest concentration of rare botanical oils.',
-    signatureNote: 'Crown Reserve · Private Vault',
-    targetUrl: '/shop?category=Perfume&tier=Royal+Editions'
+    id: 'cat-royal-reserves',
+    title: 'Royal Reserves',
+    perfumeName: "Millionaire's Gold",
+    sizeMl: 100,
+    mainCategory: 'Perfume',
+    targetUrl: '/shop?category=Perfume&subCategory=Royal+Reserves'
   }
 ];
 
@@ -216,22 +231,49 @@ export const HomePage: React.FC = () => {
     [perfumes]
   );
 
+  // Admin-curated Perfumes pinned to Homepage (sorted by homepageOrder)
+  const homepagePinnedPerfumes = useMemo(() => {
+    const pinned = onlyPerfumes
+      .filter((p) => p.showOnHomepage !== false)
+      .sort((a, b) => (a.homepageOrder ?? 999) - (b.homepageOrder ?? 999));
+    return pinned.length > 0 ? pinned : onlyPerfumes;
+  }, [onlyPerfumes]);
+
+  // Admin-curated Attars pinned to Homepage (sorted by homepageOrder)
+  const homepagePinnedAttars = useMemo(() => {
+    const pinned = onlyAttars
+      .filter((a) => a.showOnHomepage !== false)
+      .sort((a, b) => (a.homepageOrder ?? 999) - (b.homepageOrder ?? 999));
+    return pinned.length > 0 ? pinned : onlyAttars;
+  }, [onlyAttars]);
+
   const displayedPerfumes = useMemo(() => {
     if (activeCollection === 'All') {
-      const bestsellers = onlyPerfumes.filter((p) => p.isBestseller);
-      return (bestsellers.length >= 6 ? bestsellers : onlyPerfumes).slice(0, 6);
+      return homepagePinnedPerfumes.slice(0, 9);
     }
-    return onlyPerfumes.filter((p) => p.collectionTier === activeCollection).slice(0, 6);
-  }, [onlyPerfumes, activeCollection]);
+    const filtered = homepagePinnedPerfumes.filter((p) => {
+      if (activeCollection === 'Bestsellers') {
+        return p.homepageBadge === 'Bestseller' || p.isBestseller || p.collectionTier === 'Bestsellers';
+      }
+      if (activeCollection === 'Royal Editions') {
+        return p.homepageBadge === 'Royal Pick' || p.collectionTier === 'Royal Editions';
+      }
+      if (activeCollection === 'New Arrivals') {
+        return p.homepageBadge === 'New Arrival' || p.collectionTier === 'New Arrivals';
+      }
+      return p.collectionTier === activeCollection;
+    });
+    return (filtered.length > 0 ? filtered : homepagePinnedPerfumes).slice(0, 9);
+  }, [homepagePinnedPerfumes, activeCollection]);
 
   const displayedAttars = useMemo(() => {
     if (activeAttarSubCat === 'All') {
-      return onlyAttars.slice(0, 6);
+      return homepagePinnedAttars.slice(0, 6);
     }
-    return onlyAttars
+    return homepagePinnedAttars
       .filter((a) => (a.subCategory || a.family) === activeAttarSubCat)
       .slice(0, 6);
-  }, [onlyAttars, activeAttarSubCat]);
+  }, [homepagePinnedAttars, activeAttarSubCat]);
 
   const displayedNotes = useMemo(
     () =>
@@ -471,192 +513,47 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Section 2: SHOP BY CATEGORY — Two Bold Primary Showcase Cards + Perfume Sub-Category Filter Pills */}
-      <section className="py-14 lg:py-20 border-b border-[#E6DCB8] bg-white">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+      {/* Section 2: SHOP BY CATEGORY — Horizontal Circular Luxury Category Row */}
+      <section className="py-10 lg:py-14 border-b border-[#E6DCB8] bg-white">
+        <div className="max-w-[1280px] mx-auto">
           <RevealOnScroll>
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-9">
-              <div>
-                <p className="text-xs font-semibold text-[#9A752C] tracking-widest uppercase">
-                  Royal Classification
-                </p>
-                <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#1A1513] mt-1">
-                  Shop by Category
-                </h2>
-              </div>
-              <p className="text-xs sm:text-sm text-[#524E48] max-w-md">
-                Choose between our high-projection French-Arabian Extraits de Parfum or 100% non-alcoholic heritage Roll-On Attars.
+            <div className="px-4 sm:px-8 text-center mb-7">
+              <p className="text-[11px] font-semibold text-[#9A752C] tracking-[0.26em] uppercase">
+                Royal Olfactory Collections
               </p>
-            </div>
-          </RevealOnScroll>
-
-          {/* Two Bold Primary Category Cards */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 sm:gap-8">
-            {/* Card 1: Haute Parfumerie (Perfumes) */}
-            <RevealOnScroll delay={0}>
-              <div className="group h-full rounded-xl overflow-hidden bg-gradient-to-br from-[#FAF9F6] via-white to-[#F4EFE4] border-2 border-[#C5A059] p-6 sm:p-8 flex flex-col justify-between gap-6 luxury-shadow-lg">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 items-center">
-                  <div className="sm:col-span-5 aspect-[4/3] sm:aspect-square rounded-lg overflow-hidden border border-[#E6DCB8] bg-[#F8F5EE] shrink-0">
-                    <PerfumeBottleDisplay
-                      perfumeName="Imperial Oud"
-                      sizeMl={50}
-                      mainCategory="Perfume"
-                      className="w-full h-full group-hover:scale-105 transition-transform duration-700"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-7 space-y-3">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F8F5EE] border border-[#C5A059] text-[10.5px] font-bold uppercase tracking-widest text-[#9A752C]">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>Main Category · Spray Flacons</span>
-                    </div>
-
-                    <h3 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1A1513]">
-                      Haute Parfumerie (Perfumes)
-                    </h3>
-
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
-                      Explore {onlyPerfumes.length}+ Extrait de Parfum Creations
-                    </p>
-
-                    <p className="text-xs sm:text-sm text-[#524E48] leading-relaxed">
-                      34%–38% pure fragrance oil concentration presented in custom-crested 20ml, 50ml, and 100ml crystal spray flacons.
-                    </p>
-
-                    <div className="pt-1">
-                      <Link
-                        to="/shop?category=Perfume"
-                        className="inline-flex items-center gap-2 px-6 py-3 rounded-full gold-foil-btn text-white text-xs font-semibold uppercase tracking-wider transition-all"
-                      >
-                        <span>Shop All Perfumes ({onlyPerfumes.length})</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Interactive Perfume Sub-Category Filter Pills Directly Inside the Perfumes Card */}
-                <div className="pt-5 border-t border-[#E6DCB8]">
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C] mb-3">
-                    Jump to Perfume Sub-Category (1-Click Filter):
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {PERFUME_SUBCATEGORY_CARDS.map((sub) => (
-                      <Link
-                        key={sub.subCategory}
-                        to={sub.targetUrl}
-                        className="px-3.5 py-2 rounded-full bg-white hover:bg-[#F8F5EE] border border-[#E6DCB8] hover:border-[#C5A059] text-xs font-semibold text-[#1A1513] hover:text-[#9A752C] inline-flex items-center gap-1.5 transition-all shadow-2xs"
-                      >
-                        <span>{sub.subCategory}</span>
-                        <ArrowRight className="w-3 h-3 text-[#C5A059]" />
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </RevealOnScroll>
-
-            {/* Card 2: Pure Royal Attars */}
-            <RevealOnScroll delay={0.08}>
-              <div className="group h-full rounded-xl overflow-hidden bg-gradient-to-br from-[#FAF9F6] via-white to-[#F4EFE4] border-2 border-[#C5A059] p-6 sm:p-8 flex flex-col justify-between gap-6 luxury-shadow-lg">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 items-center">
-                  <div className="sm:col-span-5 aspect-[4/3] sm:aspect-square rounded-lg overflow-hidden border border-[#E6DCB8] bg-[#F8F5EE] shrink-0">
-                    <PerfumeBottleDisplay
-                      perfumeName="Ruh Khus Royal"
-                      sizeMl={6}
-                      sizeLabel="6ml"
-                      mainCategory="Attar"
-                      className="w-full h-full group-hover:scale-105 transition-transform duration-700"
-                    />
-                  </div>
-
-                  <div className="sm:col-span-7 space-y-3">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F8F5EE] border border-[#C5A059] text-[10.5px] font-bold uppercase tracking-widest text-[#9A752C]">
-                      <Droplets className="w-3.5 h-3.5" />
-                      <span>Main Category · 100% Alcohol-Free</span>
-                    </div>
-
-                    <h3 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1A1513]">
-                      Pure Royal Attars
-                    </h3>
-
-                    <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
-                      Alcohol-Free Concentrated Heritage Oils
-                    </p>
-
-                    <p className="text-xs sm:text-sm text-[#524E48] leading-relaxed">
-                      Hydro-distilled in copper Deg-Bhapka alembics into aged Mysore sandalwood. Available in traditional 3ml, 6ml, and 12ml crystal roll-on tolas.
-                    </p>
-
-                    <div className="pt-1">
-                      <Link
-                        to="/shop?category=Attar"
-                        className="inline-flex items-center gap-2 px-6 py-3 rounded-full gold-foil-btn text-white text-xs font-semibold uppercase tracking-wider transition-all"
-                      >
-                        <span>Shop Royal Attars ({onlyAttars.length})</span>
-                        <ArrowRight className="w-4 h-4" />
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Interactive Attar Sub-Category Filter Pills Directly Inside the Attars Card */}
-                <div className="pt-5 border-t border-[#E6DCB8]">
-                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C] mb-3">
-                    Jump to Attar Sub-Category (1-Click Filter):
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {ATTAR_SUBCATEGORIES.map((sub) => (
-                      <Link
-                        key={sub}
-                        to={`/shop?category=Attar&subCategory=${encodeURIComponent(sub)}`}
-                        className="px-3.5 py-2 rounded-full bg-white hover:bg-[#F8F5EE] border border-[#E6DCB8] hover:border-[#C5A059] text-xs font-semibold text-[#1A1513] hover:text-[#9A752C] inline-flex items-center gap-1.5 transition-all shadow-2xs"
-                      >
-                        <span>{sub}</span>
-                        <ArrowRight className="w-3 h-3 text-[#C5A059]" />
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </RevealOnScroll>
-          </div>
-
-          {/* Perfume Sub-Categories Architectural Cards Grid */}
-          <RevealOnScroll className="mt-10 pt-8 border-t border-[#E6DCB8]">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-widest text-[#9A752C]">
-                  Haute Parfumerie Sub-Categories
-                </p>
-                <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                  Explore Perfumes by Olfactory Family
-                </h3>
-              </div>
-              <Link
-                to="/shop?category=Perfume"
-                className="text-xs font-semibold text-[#9A752C] hover:underline inline-flex items-center gap-1"
-              >
-                <span>View All {onlyPerfumes.length} Perfumes</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1B1816] mt-1">
+                Shop by Category
+              </h2>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {PERFUME_SUBCATEGORY_CARDS.map((item) => (
+            {/* Horizontal scrollable row on mobile, centered 7-item showcase on desktop */}
+            <div className="overflow-x-auto no-scrollbar flex items-start lg:justify-center gap-5 sm:gap-6 lg:gap-8 px-4 sm:px-8 pb-2">
+              {CIRCULAR_CATEGORIES.map((cat) => (
                 <Link
-                  key={item.subCategory}
-                  to={item.targetUrl}
-                  className="p-4 rounded-lg bg-[#FAF9F6] border border-[#E6DCB8] hover:border-[#C5A059] flex items-center justify-between gap-3 transition-all group luxury-shadow"
+                  key={cat.id}
+                  to={cat.targetUrl}
+                  className="group flex flex-col items-center shrink-0 w-[92px] sm:w-[106px] lg:w-[134px] text-center focus:outline-none"
                 >
-                  <div>
-                    <p className="text-[11px] text-[#9A752C] font-serif-luxury">{item.arabic}</p>
-                    <p className="font-serif-luxury text-xl font-bold text-[#1A1513] group-hover:text-[#9A752C] transition-colors">
-                      {item.subCategory}
-                    </p>
-                    <p className="text-xs text-[#524E48] mt-0.5">{item.signatureNote}</p>
+                  {/* Circular Avatar (88px-100px mobile, 130px desktop) with 1.5px solid #C5A059 & #FAF7F2 warm cream backdrop */}
+                  <div
+                    className="w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] lg:w-[130px] lg:h-[130px] rounded-full overflow-hidden bg-[#FAF7F2] p-1 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_12px_28px_-8px_rgba(197,160,89,0.45)]"
+                    style={{ border: '1.5px solid #C5A059' }}
+                  >
+                    <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
+                      <PerfumeBottleDisplay
+                        perfumeName={cat.perfumeName}
+                        sizeMl={cat.sizeMl}
+                        mainCategory={cat.mainCategory}
+                        compact
+                        className="w-full h-full group-hover:scale-110 transition-transform duration-500 ease-out"
+                      />
+                    </div>
                   </div>
-                  <ArrowRight className="w-4 h-4 text-[#9A752C] shrink-0 group-hover:translate-x-1 transition-transform" />
+
+                  {/* Clean centered category title underneath */}
+                  <span className="mt-2.5 font-medium text-xs sm:text-sm text-[#1B1816] group-hover:text-[#9A752C] transition-colors leading-tight">
+                    {cat.title}
+                  </span>
                 </Link>
               ))}
             </div>

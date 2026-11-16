@@ -66,6 +66,8 @@ export interface OlfactoryPyramid {
   base: NoteDetail[];
 }
 
+export type HomepageFeatureBadge = 'Bestseller' | 'Royal Pick' | 'New Arrival';
+
 export interface Perfume {
   id: string;
   slug: string;
@@ -79,6 +81,9 @@ export interface Perfume {
   collectionTier: CollectionTier;
   isFeatured: boolean;
   isBestseller: boolean;
+  showOnHomepage?: boolean;
+  homepageOrder?: number;
+  homepageBadge?: HomepageFeatureBadge;
   status: 'active' | 'draft' | 'archived';
   concentration:
     | 'Extrait de Parfum'

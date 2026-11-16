@@ -13,10 +13,10 @@ import productSultanAsset from '../assets/images/product_sultan_al_oudh_17943811
 import productAmberAsset from '../assets/images/product_royal_amber_noir_1794381143427.jpg';
 import productRoseAsset from '../assets/images/product_imperial_rose_musk_1794381144312.jpg';
 import productDehnAsset from '../assets/images/product_dehn_al_oudh_1794381146191.jpg';
-import bottle20mlAsset from '../assets/bottles/bottle-20ml.png';
-import bottle50mlAsset from '../assets/bottles/bottle-50ml.png';
-import bottle100mlAsset from '../assets/bottles/bottle-100ml.png';
-import labelStickerAsset from '../assets/bottles/label-sticker.png';
+import studioFlacon20mlAsset from '../assets/images/studio_flacon_20ml_1794852134615.jpg';
+import studioFlacon50mlAsset from '../assets/images/studio_flacon_50ml_1794852134460.jpg';
+import studioFlacon100mlAsset from '../assets/images/studio_flacon_100ml_1794852134337.jpg';
+import studioFlaconAttarAsset from '../assets/images/studio_flacon_attar_1794852134060.jpg';
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: 1,
@@ -70,27 +70,28 @@ export const DEFAULT_COUPONS: CouponRecord[] = [
 ];
 
 export const UNSPLASH_PERFUME_FLACONS = {
-  sultan: bottle50mlAsset,
-  amber: bottle100mlAsset,
-  rose: bottle50mlAsset,
-  dehn: bottle20mlAsset,
-  musk: bottle50mlAsset,
-  saffron: bottle100mlAsset
+  sultan: studioFlacon50mlAsset,
+  amber: studioFlacon100mlAsset,
+  rose: studioFlacon50mlAsset,
+  dehn: studioFlaconAttarAsset,
+  musk: studioFlacon50mlAsset,
+  saffron: studioFlacon100mlAsset
 } as const;
 
 export const UNSPLASH_FALLBACK_LIST: string[] = [
-  bottle50mlAsset,
-  bottle20mlAsset,
-  bottle100mlAsset
+  studioFlacon50mlAsset,
+  studioFlacon20mlAsset,
+  studioFlacon100mlAsset,
+  studioFlaconAttarAsset
 ];
 
-export const HERO_IMAGE = bottle50mlAsset || heroArabianOudhAsset;
+export const HERO_IMAGE = studioFlacon50mlAsset || heroArabianOudhAsset;
 export const HERITAGE_IMAGE = heritageDistilleryAsset || productSultanAsset;
 
-const IMG_SULTAN = productSultanAsset || bottle50mlAsset;
-const IMG_AMBER = productAmberAsset || bottle100mlAsset;
-const IMG_ROSE = productRoseAsset || bottle50mlAsset;
-const IMG_DEHN = productDehnAsset || bottle20mlAsset;
+const IMG_SULTAN = productSultanAsset || studioFlacon50mlAsset;
+const IMG_AMBER = productAmberAsset || studioFlacon100mlAsset;
+const IMG_ROSE = productRoseAsset || studioFlacon50mlAsset;
+const IMG_DEHN = productDehnAsset || studioFlaconAttarAsset;
 
 const LEGACY_ASSET_PATH_MAP: Record<string, string> = {
   '/src/assets/images/hero_arabian_oudh_1794381140642.jpg': heroArabianOudhAsset,
@@ -99,10 +100,14 @@ const LEGACY_ASSET_PATH_MAP: Record<string, string> = {
   '/src/assets/images/product_royal_amber_noir_1794381143427.jpg': IMG_AMBER,
   '/src/assets/images/product_imperial_rose_musk_1794381144312.jpg': IMG_ROSE,
   '/src/assets/images/product_dehn_al_oudh_1794381146191.jpg': IMG_DEHN,
-  '/src/assets/bottles/bottle-20ml.png': bottle20mlAsset,
-  '/src/assets/bottles/bottle-50ml.png': bottle50mlAsset,
-  '/src/assets/bottles/bottle-100ml.png': bottle100mlAsset,
-  '/src/assets/bottles/label-sticker.png': labelStickerAsset
+  '/src/assets/bottles/bottle-20ml.png': studioFlacon20mlAsset,
+  '/src/assets/bottles/bottle-50ml.png': studioFlacon50mlAsset,
+  '/src/assets/bottles/bottle-100ml.png': studioFlacon100mlAsset,
+  '/src/assets/bottles/label-sticker.png': studioFlacon50mlAsset,
+  '/src/assets/images/studio_flacon_20ml_1794852134615.jpg': studioFlacon20mlAsset,
+  '/src/assets/images/studio_flacon_50ml_1794852134460.jpg': studioFlacon50mlAsset,
+  '/src/assets/images/studio_flacon_100ml_1794852134337.jpg': studioFlacon100mlAsset,
+  '/src/assets/images/studio_flacon_attar_1794852134060.jpg': studioFlaconAttarAsset
 };
 
 export function resolvePerfumeImageUrl(rawUrl?: string, fallbackSeed = 0): string {
@@ -131,9 +136,10 @@ export function resolvePerfumeImageUrl(rawUrl?: string, fallbackSeed = 0): strin
 export function getUnsplashFallbackByUrl(rawUrl?: string): string {
   if (!rawUrl) return UNSPLASH_PERFUME_FLACONS.sultan;
   const lower = rawUrl.toLowerCase();
-  if (lower.includes('20ml')) return bottle20mlAsset;
-  if (lower.includes('100ml')) return bottle100mlAsset;
-  return bottle50mlAsset;
+  if (lower.includes('attar')) return studioFlaconAttarAsset;
+  if (lower.includes('20ml')) return studioFlacon20mlAsset;
+  if (lower.includes('100ml')) return studioFlacon100mlAsset;
+  return studioFlacon50mlAsset;
 }
 
 // ============================================================================
@@ -1044,6 +1050,13 @@ export const SEEDED_PERFUMES_ONLY: Perfume[] = RAW_83_PERFUMES.map((seed, idx) =
     collectionTier,
     isFeatured,
     isBestseller,
+    showOnHomepage: isBestseller || idx < 12,
+    homepageOrder: isBestseller ? idx + 1 : idx + 20,
+    homepageBadge: isBestseller
+      ? 'Bestseller'
+      : isFeatured
+      ? 'Royal Pick'
+      : 'New Arrival',
     status: 'active',
     concentration: 'Extrait de Parfum',
     oilConcentrationPct: seed.longevity === '12-16 Hours' ? 38 : 34,
@@ -1124,7 +1137,7 @@ export const SEEDED_PERFUMES_ONLY: Perfume[] = RAW_83_PERFUMES.map((seed, idx) =
         concentrationLabel: '100ml Royal Reserve · Extrait de Parfum'
       }
     ],
-    images: [bottle50mlAsset, bottle20mlAsset, bottle100mlAsset, labelStickerAsset],
+    images: [studioFlacon50mlAsset, studioFlacon20mlAsset, studioFlacon100mlAsset],
     craftsmanshipNote: 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
   };
 });
@@ -1252,6 +1265,9 @@ export const SEEDED_ATTARS: Perfume[] = RAW_ATTARS.map((seed, idx) => {
     collectionTier: idx < 3 ? 'Royal Editions' : 'Bestsellers',
     isFeatured: true,
     isBestseller: idx < 4,
+    showOnHomepage: true,
+    homepageOrder: idx + 1,
+    homepageBadge: idx < 3 ? 'Royal Pick' : 'Bestseller',
     status: 'active',
     concentration: 'Pure Dehn Al Oudh',
     oilConcentrationPct: 100,
@@ -1332,7 +1348,7 @@ export const SEEDED_ATTARS: Perfume[] = RAW_ATTARS.map((seed, idx) => {
         concentrationLabel: '12ml Full-Tola Crystal · 100% Pure Non-Alcoholic Attar'
       }
     ],
-    images: [bottle20mlAsset, bottle50mlAsset, labelStickerAsset],
+    images: [studioFlaconAttarAsset, studioFlacon20mlAsset],
     craftsmanshipNote: '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
   };
 });

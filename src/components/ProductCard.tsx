@@ -67,13 +67,20 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
     [addToCart, perfume, currentVariant.size, isAvailable]
   );
 
-  const primaryBadgeLabel = isAttar
-    ? 'Pure Royal Attar'
-    : perfume.isBestseller
-    ? '★ Bestseller'
-    : perfume.isFeatured
-    ? 'Royal Edition'
-    : 'Extrait de Parfum';
+  const primaryBadgeLabel =
+    perfume.homepageBadge === 'Bestseller'
+      ? '★ Bestseller'
+      : perfume.homepageBadge === 'Royal Pick'
+      ? '✦ Royal Pick'
+      : perfume.homepageBadge === 'New Arrival'
+      ? 'New Arrival'
+      : isAttar
+      ? 'Pure Royal Attar'
+      : perfume.isBestseller
+      ? '★ Bestseller'
+      : perfume.isFeatured
+      ? 'Royal Edition'
+      : 'Extrait de Parfum';
 
   return (
     <motion.article

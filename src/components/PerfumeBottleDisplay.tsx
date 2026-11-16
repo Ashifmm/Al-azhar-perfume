@@ -1,15 +1,16 @@
 import React from 'react';
 import { BottleSize } from '../types/perfume';
-import bottle20mlAsset from '../assets/bottles/bottle-20ml.png';
-import bottle50mlAsset from '../assets/bottles/bottle-50ml.png';
-import bottle100mlAsset from '../assets/bottles/bottle-100ml.png';
-import labelStickerAsset from '../assets/bottles/label-sticker.png';
+import studioFlacon20mlAsset from '../assets/images/studio_flacon_20ml_1794852134615.jpg';
+import studioFlacon50mlAsset from '../assets/images/studio_flacon_50ml_1794852134460.jpg';
+import studioFlacon100mlAsset from '../assets/images/studio_flacon_100ml_1794852134337.jpg';
+import studioFlaconAttarAsset from '../assets/images/studio_flacon_attar_1794852134060.jpg';
 
 export {
-  bottle20mlAsset,
-  bottle50mlAsset,
-  bottle100mlAsset,
-  labelStickerAsset
+  studioFlacon20mlAsset as bottle20mlAsset,
+  studioFlacon50mlAsset as bottle50mlAsset,
+  studioFlacon100mlAsset as bottle100mlAsset,
+  studioFlaconAttarAsset as bottleAttarAsset,
+  studioFlacon50mlAsset as labelStickerAsset
 };
 
 export interface PerfumeBottleDisplayProps {
@@ -42,10 +43,10 @@ export function parseNumericMlFromLabel(rawSize?: BottleSize | number | string):
 }
 
 /**
- * Maps any numeric ml volume to one of the 3 physical flacon silhouettes:
- * - Small flacon (20ml image): <= 25ml (e.g., 3ml, 6ml, 12ml, 20ml)
- * - Medium flacon (50ml image): 26ml – 79ml (e.g., 30ml, 50ml)
- * - Large flacon (100ml image): >= 80ml (e.g., 100ml, 150ml, 250ml)
+ * Maps any numeric ml volume to one of the 3 physical perfume flacon silhouettes:
+ * - Small flacon (20ml studio flacon): <= 25ml (e.g., 10ml, 15ml, 20ml)
+ * - Medium flacon (50ml studio flacon): 26ml – 79ml (e.g., 30ml, 50ml)
+ * - Large flacon (100ml studio flacon): >= 80ml (e.g., 100ml, 150ml, 250ml)
  */
 export function normalizeBottleSizeMl(
   rawSize?: BottleSize | number | string
@@ -75,19 +76,23 @@ export function formatCustomSizeLabel(
 }
 
 export function getBottleImageForSize(
-  rawSize?: BottleSize | number | string
+  rawSize?: BottleSize | number | string,
+  mainCategory: 'Perfume' | 'Attar' = 'Perfume'
 ): string {
+  if (mainCategory === 'Attar') {
+    return studioFlaconAttarAsset;
+  }
   const silhouette = normalizeBottleSizeMl(rawSize);
-  if (silhouette === 20) return bottle20mlAsset;
-  if (silhouette === 100) return bottle100mlAsset;
-  return bottle50mlAsset;
+  if (silhouette === 20) return studioFlacon20mlAsset;
+  if (silhouette === 100) return studioFlacon100mlAsset;
+  return studioFlacon50mlAsset;
 }
 
 /**
- * Dynamic Bottle + Sticker Label Renderer Component
- * Parses the numeric ml value from the selected variant label
- * (e.g., 3ml, 6ml, 12ml, 20ml -> small flacon; 30ml, 50ml -> medium flacon; 100ml+ -> large flacon)
- * and renders the exact custom size label on the bottle sticker and badge.
+ * Ultra-Luxury Studio Bottle + Integrated Gold & Black Crest Label Renderer
+ * Renders every Perfume (20ml, 50ml, 100ml+) and Attar (3ml, 6ml, 12ml+) on
+ * studio-lit crystal flacons with a crisp, vector-sharp "AL AZHAR PERFUMES — [PRODUCT NAME]"
+ * gold-and-obsidian crest plaque integrated directly onto the front glass face.
  */
 export const PerfumeBottleDisplay: React.FC<PerfumeBottleDisplayProps> = React.memo(
   ({
@@ -100,152 +105,216 @@ export const PerfumeBottleDisplay: React.FC<PerfumeBottleDisplayProps> = React.m
     compact = false,
     showWatermark = false
   }) => {
-    const silhouette = normalizeBottleSizeMl(sizeLabel || sizeMl);
-    const bottleSrc = getBottleImageForSize(silhouette);
-    const displaySize = formatCustomSizeLabel(sizeMl, sizeLabel);
-    const formattedName = (perfumeName || 'MUSK ROYALE').trim().toUpperCase();
     const isAttar = mainCategory === 'Attar';
+    const silhouette = normalizeBottleSizeMl(sizeLabel || sizeMl);
+    const bottleSrc = getBottleImageForSize(sizeLabel || sizeMl, mainCategory);
+    const displaySize = formatCustomSizeLabel(sizeMl, sizeLabel);
+    const formattedName = (perfumeName || 'IMPERIAL OUD').trim().toUpperCase();
 
-    // Calibrated sticker geometry per bottle silhouette so the label sits naturally
-    // on the flat front glass surface of each bottle (small slim, medium square frosted, large wide crystal)
-    const stickerPositionStyle: React.CSSProperties =
-      silhouette === 20
-        ? {
-            left: '49.2%',
-            top: '59.5%',
-            width: '26.5%',
-            aspectRatio: '169 / 260',
-            transform: 'translate(-50%, -50%) rotate(-0.4deg)'
-          }
-        : silhouette === 100
-        ? {
-            left: '48.2%',
-            top: '41.5%',
-            width: '31.5%',
-            aspectRatio: '169 / 260',
-            transform: 'translate(-50%, -50%) rotate(-1.2deg)'
-          }
-        : {
-            left: '49.5%',
-            top: '49.5%',
-            width: '35%',
-            aspectRatio: '169 / 260',
-            transform: 'translate(-50%, -50%) rotate(-0.3deg)'
-          };
+    // Precision-calibrated label geometry for each of the 4 studio flacons
+    const plaquePositionStyle: React.CSSProperties = isAttar
+      ? {
+          left: '49.8%',
+          top: '60.5%',
+          width: '21.5%',
+          height: '25.5%',
+          transform: 'translate(-50%, -50%)'
+        }
+      : silhouette === 20
+      ? {
+          left: '49.8%',
+          top: '57.5%',
+          width: '19.5%',
+          height: '26.5%',
+          transform: 'translate(-50%, -50%)'
+        }
+      : silhouette === 100
+      ? {
+          left: '50%',
+          top: '57.5%',
+          width: '23%',
+          height: '25.5%',
+          transform: 'translate(-50%, -50%)'
+        }
+      : {
+          left: '50%',
+          top: '55.5%',
+          width: '24.5%',
+          height: '26.5%',
+          transform: 'translate(-50%, -50%)'
+        };
 
-    // Slight zoom/crop tuning per bottle photo so the bottle fills 4:3 cards & galleries gracefully
-    const bottleImageClass =
-      silhouette === 20
-        ? 'object-cover object-[50%_54%] scale-[1.04]'
-        : silhouette === 100
-        ? 'object-cover object-[49%_42%] scale-[1.06]'
-        : 'object-cover object-[50%_46%] scale-[1.03]';
+    // Subtle framing per studio image so the bottle sits centered in 1:1 avatars and 4:3 cards
+    const bottleImageClass = isAttar
+      ? 'object-cover object-[50%_48%] scale-[1.03]'
+      : silhouette === 20
+      ? 'object-cover object-[50%_52%] scale-[1.04]'
+      : silhouette === 100
+      ? 'object-cover object-[50%_48%] scale-[1.03]'
+      : 'object-cover object-[50%_48%] scale-[1.02]';
 
-    // Auto-scale title font inside the sticker based on character count
     const nameLen = formattedName.length;
     const titleFontSizeCqi =
-      nameLen > 18 ? '9.2cqi' : nameLen > 14 ? '10.6cqi' : nameLen > 10 ? '12.2cqi' : '13.8cqi';
+      nameLen > 18 ? '9.0cqi' : nameLen > 14 ? '10.4cqi' : nameLen > 10 ? '11.8cqi' : '13.4cqi';
 
     return (
       <div
-        className={`relative w-full h-full overflow-hidden bg-[#F4EFE4] select-none @container ${className}`}
+        className={`relative w-full h-full overflow-hidden bg-[#FAF7F2] select-none @container ${className}`}
       >
-        {/* Base Bottle Photograph (Small, Medium, or Large Flacon) */}
+        {/* Studio-Lit Crystal Flacon Asset */}
         <img
           src={bottleSrc}
           alt={`${perfumeName} — ${displaySize} ${isAttar ? 'Attar Roll-On' : 'Flacon'}`}
           loading={priority ? 'eager' : 'lazy'}
           decoding="async"
-          className={`w-full h-full transition-all duration-500 ease-out ${bottleImageClass}`}
+          referrerPolicy="no-referrer"
+          className={`w-full h-full transition-transform duration-500 ease-out ${bottleImageClass}`}
         />
 
-        {/* Subtle Luxury Studio Vignette & Warm Gold Ambient Rim */}
+        {/* Clean Brushed Gold Collar Plate on 20ml Travel Flacon */}
+        {!isAttar && silhouette === 20 && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute z-10 rounded-[1px]"
+            style={{
+              left: '49.8%',
+              top: '35.2%',
+              width: '14.4%',
+              height: '4.1%',
+              transform: 'translate(-50%, -50%)',
+              background:
+                'linear-gradient(90deg, #8B6928 0%, #D4AF37 28%, #FFF1BE 50%, #C5A059 74%, #7A5A1E 100%)',
+              boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.45), 0 1px 2px rgba(0,0,0,0.25)'
+            }}
+          />
+        )}
+
+        {/* Subtle Warm Studio Rim Vignette */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A1513]/28 via-transparent to-[#FAF9F6]/10"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1A1513]/18 via-transparent to-[#FAF7F2]/10"
         />
 
-        {/* Realistic Overlaid Brand Sticker Label on the Bottle's Front Glass Face */}
+        {/* Crisp Vector-Sharp Gold & Obsidian Luxury Crest Label Integrated Onto Front Glass */}
         <div
-          style={stickerPositionStyle}
-          className="pointer-events-none absolute z-10 rounded-[2px] overflow-hidden shadow-[0_6px_16px_rgba(0,0,0,0.48),0_1px_3px_rgba(0,0,0,0.35)]"
+          style={plaquePositionStyle}
+          className="pointer-events-none absolute z-10 rounded-[2px] overflow-hidden shadow-[0_6px_16px_rgba(20,14,8,0.45),0_1px_3px_rgba(0,0,0,0.35)]"
         >
-          {/* Container-query wrapper for the sticker itself so text scales strictly with the sticker width */}
-          <div className="relative w-full h-full @container">
-            {/* Official Sticker Asset */}
-            <img
-              src={labelStickerAsset}
-              alt=""
+          <div
+            className="relative w-full h-full @container flex flex-col items-center justify-between text-center p-[5%]"
+            style={{
+              background:
+                'linear-gradient(165deg, #1F1C1A 0%, #141210 52%, #1C1917 100%)',
+              border: '1px solid rgba(212, 175, 55, 0.85)'
+            }}
+          >
+            {/* Inner Metallic Gold Hairline Filigree Frame */}
+            <div
               aria-hidden="true"
-              className="w-full h-full object-fill brightness-[0.98] contrast-[1.06]"
+              className="pointer-events-none absolute inset-[4.5%] border border-[#C5A059]/60 rounded-[1px]"
             />
 
-            {/* Seamless Matte Charcoal-Obsidian Print Plate covering static 'Musk Royale' */}
-            <div
-              className="absolute flex flex-col items-center justify-between text-center px-[4%]"
-              style={{
-                top: '52.5%',
-                bottom: '6.2%',
-                left: '8.5%',
-                right: '8.5%',
-                background:
-                  'linear-gradient(180deg, #252429 0%, #1F1E23 48%, #212025 100%)'
-              }}
-            >
-              {/* Subtle Top Gold Micro-Header / Divider under the ALA Emblem */}
-              <div className="w-full flex flex-col items-center pt-[2%]">
-                <span
-                  className="font-serif-luxury font-semibold uppercase text-[#DFB968]/90 tracking-[0.14em] leading-none truncate max-w-full"
-                  style={{ fontSize: '4.8cqi' }}
+            {/* Top Section: Engraved Gold Monogram Crest + AL AZHAR PERFUMES */}
+            <div className="relative z-10 w-full flex flex-col items-center pt-[3%]">
+              {/* Royal Flacon / Crown Monogram Emblem */}
+              <svg
+                viewBox="0 0 64 42"
+                className="w-[30%] h-auto mb-[2%] drop-shadow-[0_1px_1px_rgba(0,0,0,0.8)]"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="azGoldPlaqueGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#F5E1A4" />
+                    <stop offset="50%" stopColor="#D4AF37" />
+                    <stop offset="100%" stopColor="#9A752C" />
+                  </linearGradient>
+                </defs>
+                {/* Flacon Cap & Frame */}
+                <rect x="24" y="2" width="16" height="5" rx="1" fill="url(#azGoldPlaqueGrad)" />
+                <rect x="27" y="7" width="10" height="3" fill="url(#azGoldPlaqueGrad)" />
+                <rect
+                  x="16"
+                  y="11"
+                  width="32"
+                  height="26"
+                  rx="1.5"
+                  fill="none"
+                  stroke="url(#azGoldPlaqueGrad)"
+                  strokeWidth="2.2"
+                />
+                {/* ALA Monogram */}
+                <text
+                  x="32"
+                  y="29"
+                  textAnchor="middle"
+                  fill="url(#azGoldPlaqueGrad)"
+                  fontFamily="Cormorant Garamond, Georgia, serif"
+                  fontWeight="700"
+                  fontSize="15"
+                  letterSpacing="1"
                 >
-                  AL AZHAR PERFUMES
-                </span>
-                <span className="w-[55%] h-[0.5px] bg-gradient-to-r from-transparent via-[#C5A059]/75 to-transparent mt-[2%]" />
-              </div>
+                  ALA
+                </text>
+              </svg>
 
-              {/* Dynamic Perfume Name (Centered Bold Luxury Serif, Auto-Fitted) */}
-              <div className="w-full flex-1 flex items-center justify-center px-[2%] my-auto overflow-hidden">
-                <span
-                  className="font-serif-luxury font-bold uppercase text-[#FAF8F2] tracking-[0.05em] leading-[1.06] text-balance break-words line-clamp-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
-                  style={{ fontSize: titleFontSizeCqi }}
-                >
-                  {formattedName}
-                </span>
-              </div>
-
-              {/* Bottom Micro Text: EXTRAIT DE PARFUM / PURE ROYAL ATTAR • {displaySize} */}
-              <div className="w-full pb-[2%] flex flex-col items-center">
-                <span
-                  className="font-mono-tabular font-semibold uppercase text-[#E2C178] tracking-[0.08em] leading-none truncate max-w-full"
-                  style={{ fontSize: '5.1cqi' }}
-                >
-                  {isAttar ? 'PURE ROYAL ATTAR' : 'EXTRAIT DE PARFUM'} • {displaySize.toUpperCase()}
-                </span>
-              </div>
+              <span
+                className="font-serif-luxury font-bold uppercase text-[#E5C478] tracking-[0.14em] leading-none truncate max-w-full"
+                style={{ fontSize: '6.2cqi' }}
+              >
+                AL AZHAR
+              </span>
+              <span
+                className="font-serif-luxury font-semibold uppercase text-[#C5A059] tracking-[0.22em] leading-none truncate max-w-full mt-[1.5%]"
+                style={{ fontSize: '4.4cqi' }}
+              >
+                PERFUMES
+              </span>
+              <span className="w-[62%] h-[0.5px] bg-gradient-to-r from-transparent via-[#D4AF37]/80 to-transparent mt-[3%]" />
             </div>
 
-            {/* Realistic Glass Specular Highlight & Subtle Curvature Sheen Across the Label */}
+            {/* Center Section: Dynamic Product Name */}
+            <div className="relative z-10 w-full flex-1 flex items-center justify-center px-[4%] my-auto overflow-hidden">
+              <span
+                className="font-serif-luxury font-bold uppercase text-[#FAF7F2] tracking-[0.05em] leading-[1.06] text-balance break-words line-clamp-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]"
+                style={{ fontSize: titleFontSizeCqi }}
+              >
+                {formattedName}
+              </span>
+            </div>
+
+            {/* Bottom Section: Concentration & Volume */}
+            <div className="relative z-10 w-full pb-[2.5%] flex flex-col items-center">
+              <span className="w-[50%] h-[0.5px] bg-gradient-to-r from-transparent via-[#C5A059]/55 to-transparent mb-[2.5%]" />
+              <span
+                className="font-mono-tabular font-semibold uppercase text-[#E2C178] tracking-[0.07em] leading-none truncate max-w-full"
+                style={{ fontSize: '4.8cqi' }}
+              >
+                {isAttar ? 'PURE ATTAR' : 'EXTRAIT'} • {displaySize.toUpperCase()}
+              </span>
+            </div>
+
+            {/* Realistic Glass Specular Highlight Across Plaque */}
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0"
               style={{
                 background:
-                  'linear-gradient(118deg, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.03) 34%, rgba(0,0,0,0.08) 68%, rgba(212,175,55,0.10) 100%)'
+                  'linear-gradient(120deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.03) 36%, rgba(0,0,0,0.08) 68%, rgba(212,175,55,0.12) 100%)'
               }}
             />
           </div>
         </div>
 
-        {/* Optional Bottom-Left Flacon Size Pill Badge (Hidden in compact thumbnails) */}
+        {/* Bottom-Left Flacon Size Badge (Hidden in compact / circular avatars) */}
         {!compact && (
-          <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 px-2 py-0.5 rounded-xs backdrop-blur-xs bg-[#1A1513]/80 border border-[#C5A059]/80 text-[10px] font-mono-tabular font-semibold tracking-wider uppercase text-[#F3E5AB] shadow-2xs">
+          <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-xs backdrop-blur-xs bg-[#1A1513]/85 border border-[#C5A059]/85 text-[10px] font-mono-tabular font-semibold tracking-wider uppercase text-[#F3E5AB] shadow-2xs">
             {displaySize} {isAttar ? 'Roll-On' : 'Flacon'}
           </span>
         )}
 
         {/* Optional Bottom-Right Brand Watermark Plaque */}
         {showWatermark && !compact && (
-          <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 px-2.5 py-1 rounded-xs backdrop-blur-sm bg-white/75 border border-[#C5A059]/85 text-[9.5px] sm:text-[10px] font-serif-luxury font-bold tracking-[0.16em] uppercase text-[#1A1513] shadow-2xs whitespace-nowrap">
+          <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 px-2.5 py-1 rounded-xs backdrop-blur-sm bg-white/80 border border-[#C5A059]/85 text-[9.5px] sm:text-[10px] font-serif-luxury font-bold tracking-[0.16em] uppercase text-[#1A1513] shadow-2xs whitespace-nowrap">
             AL AZHAR PERFUMES
           </span>
         )}

@@ -34,7 +34,8 @@ import {
   SizeVariant,
   StoreSettings,
   ConfirmedOrder,
-  CustomerProfile
+  CustomerProfile,
+  HomepageFeatureBadge
 } from '../types/perfume';
 import { supabase } from '../lib/supabase';
 import { ADMIN_SESSION_STORAGE_KEY } from './AdminLoginPage';
@@ -70,6 +71,7 @@ export const AdminDashboardPage: React.FC = () => {
     savePerfumeAdmin,
     deletePerfumeAdmin,
     togglePerfumeFlagAdmin,
+    updateHomepageCurationAdmin,
     updateOrderStatusAdmin,
     deleteOrderAdmin,
     deleteCustomerAdmin,
@@ -90,9 +92,17 @@ export const AdminDashboardPage: React.FC = () => {
   const [customerToDelete, setCustomerToDelete] = useState<CustomerProfile | null>(null);
   const [orderToDelete, setOrderToDelete] = useState<ConfirmedOrder | null>(null);
 
-  // Perfume & Attar Editor Modal State + Filter Tabs
+  // Perfume & Attar Editor Modal State + Filter Tabs + Homepage Curation Drawer
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
-  const [adminCategoryFilter, setAdminCategoryFilter] = useState<'ALL' | MainCategory>('ALL');
+  const [adminCategoryFilter, setAdminCategoryFilter] = useState<
+    'ALL' | MainCategory | 'ON_HOMEPAGE'
+  >('ALL');
+  const [isHomepageDrawerOpen, setIsHomepageDrawerOpen] = useState(false);
+  const [homepageDrawerFilter, setHomepageDrawerFilter] = useState<
+    'ON_HOMEPAGE' | 'ALL_PERFUMES' | 'ALL_ATTARS'
+  >('ON_HOMEPAGE');
+  const [homepageDrawerSearch, setHomepageDrawerSearch] = useState('');
+
   const [isPerfumeModalOpen, setIsPerfumeModalOpen] = useState(false);
   const [editingPerfumeId, setEditingPerfumeId] = useState<string | null>(null);
   const [pTitle, setPTitle] = useState('');
@@ -106,6 +116,9 @@ export const AdminDashboardPage: React.FC = () => {
   const [pDescription, setPDescription] = useState('');
   const [pIsFeatured, setPIsFeatured] = useState(true);
   const [pIsBestseller, setPIsBestseller] = useState(false);
+  const [pShowOnHomepage, setPShowOnHomepage] = useState(true);
+  const [pHomepageBadge, setPHomepageBadge] = useState<HomepageFeatureBadge>('Royal Pick');
+  const [pHomepageOrder, setPHomepageOrder] = useState<number>(10);
   const [pStatus, setPStatus] = useState<'active' | 'draft'>('active');
   const [pTopNotes, setPTopNotes] = useState('Kashmiri Saffron, Bergamot');
   const [pHeartNotes, setPHeartNotes] = useState('Aged Cambodian Oudh, Taif Rose');
@@ -252,14 +265,17 @@ export const AdminDashboardPage: React.FC = () => {
     );
     setPIsFeatured(true);
     setPIsBestseller(false);
+    setPShowOnHomepage(true);
+    setPHomepageBadge('Royal Pick');
+    setPHomepageOrder(10);
     setPStatus('active');
     setPTopNotes('Kashmiri Saffron, Black Cardamom');
     setPHeartNotes('Aged Cambodian Oudh, Taif Rose Otto');
     setPBaseNotes('Royal Ambergris, Mysore Sandalwood');
     setPImages([
       initialMainCategory === 'Attar'
-        ? '/src/assets/bottles/bottle-20ml.png'
-        : '/src/assets/bottles/bottle-50ml.png'
+        ? '/src/assets/images/studio_flacon_attar_1794852134060.jpg'
+        : '/src/assets/images/studio_flacon_50ml_1794852134460.jpg'
     ]);
     // Smart default variants: 6ml / 12ml for Attar, 50ml for Perfume
     setPVariants(
@@ -290,6 +306,12 @@ export const AdminDashboardPage: React.FC = () => {
     setPDescription(perfume.story || perfume.shortDescription);
     setPIsFeatured(perfume.isFeatured);
     setPIsBestseller(perfume.isBestseller);
+    setPShowOnHomepage(perfume.showOnHomepage !== false);
+    setPHomepageBadge(
+      perfume.homepageBadge ||
+        (perfume.isBestseller ? 'Bestseller' : perfume.isFeatured ? 'Royal Pick' : 'New Arrival')
+    );
+    setPHomepageOrder(typeof perfume.homepageOrder === 'number' ? perfume.homepageOrder : 10);
     setPStatus(perfume.status === 'draft' ? 'draft' : 'active');
     setPTopNotes(perfume.pyramid.top.map((n) => n.name).join(', '));
     setPHeartNotes(perfume.pyramid.heart.map((n) => n.name).join(', '));
@@ -510,6 +532,9 @@ export const AdminDashboardPage: React.FC = () => {
       shortDescription: pDescription,
       isFeatured: pIsFeatured,
       isBestseller: pIsBestseller,
+      showOnHomepage: pShowOnHomepage,
+      homepageBadge: pHomepageBadge,
+      homepageOrder: Number(pHomepageOrder) || 10,
       status: pStatus,
       images: pImages,
       variants: cleanedVariants,
@@ -784,7 +809,7 @@ export const AdminDashboardPage: React.FC = () => {
         )}
 
         {/* =================================================================== */}
-        {/* TAB 2: PERFUMES & ATTARS MANAGEMENT (CRUD) */}
+        {/* TAB 2: PERFUMES & ATTARS MANAGEMENT + HOMEPAGE CURATION (CRUD) */}
         {/* =================================================================== */}
         {activeTab === 'perfumes' && (
           <div className="space-y-6">
@@ -795,10 +820,22 @@ export const AdminDashboardPage: React.FC = () => {
                     Perfumes &amp; Royal Attars Vault ({allPerfumesAdmin.length} Total Products)
                   </h2>
                   <p className="text-xs text-[#524E48] mt-1">
-                    Manage Spray Extraits de Parfum and 100% Non-Alcoholic Roll-On Attars, sub-categories, and custom bottle/tola variants.
+                    Manage Spray Extraits de Parfum, 100% Non-Alcoholic Roll-On Attars, Homepage Curation, and custom bottle/tola variants.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsHomepageDrawerOpen(true)}
+                    className="px-4 py-2.5 bg-[#FAF7F2] hover:bg-[#F3ECE0] text-[#1A1513] border-2 border-[#C5A059] font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-1.5 cursor-pointer luxury-shadow shrink-0"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#9A752C]" />
+                    <span>
+                      Manage Homepage Products (
+                      {allPerfumesAdmin.filter((p) => p.showOnHomepage !== false).length} Pinned)
+                    </span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => openCreatePerfumeModal('Perfume')}
@@ -818,7 +855,7 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Quick Filter Tabs: All Products | Perfumes | Attars + Search Bar */}
+              {/* Quick Filter Tabs: All Products | Perfumes | Attars | On Homepage + Search Bar */}
               <div className="pt-4 border-t border-[#E6DCB8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="inline-flex items-center gap-1.5 p-1 bg-[#FAF9F6] border border-[#E6DCB8] rounded-lg overflow-x-auto">
                   {(
@@ -837,6 +874,12 @@ export const AdminDashboardPage: React.FC = () => {
                         id: 'Attar',
                         label: `Attars (${
                           allPerfumesAdmin.filter((p) => p.mainCategory === 'Attar').length
+                        })`
+                      },
+                      {
+                        id: 'ON_HOMEPAGE',
+                        label: `★ On Homepage (${
+                          allPerfumesAdmin.filter((p) => p.showOnHomepage !== false).length
                         })`
                       }
                     ] as const
@@ -873,7 +916,9 @@ export const AdminDashboardPage: React.FC = () => {
               {allPerfumesAdmin
                 .filter((p) => {
                   const prodMain = p.mainCategory || 'Perfume';
-                  if (adminCategoryFilter !== 'ALL' && prodMain !== adminCategoryFilter) {
+                  if (adminCategoryFilter === 'ON_HOMEPAGE') {
+                    if (p.showOnHomepage === false) return false;
+                  } else if (adminCategoryFilter !== 'ALL' && prodMain !== adminCategoryFilter) {
                     return false;
                   }
                   const q = adminSearchQuery.trim().toLowerCase();
@@ -885,16 +930,31 @@ export const AdminDashboardPage: React.FC = () => {
                     p.subtitle.toLowerCase().includes(q)
                   );
                 })
+                .sort((a, b) => {
+                  if (adminCategoryFilter === 'ON_HOMEPAGE') {
+                    return (a.homepageOrder ?? 999) - (b.homepageOrder ?? 999);
+                  }
+                  return 0;
+                })
                 .map((perfume) => {
                   const isAttar = perfume.mainCategory === 'Attar';
                   const subCat = perfume.subCategory || perfume.family;
+                  const isPinnedToHome = perfume.showOnHomepage !== false;
+                  const currentBadge: HomepageFeatureBadge =
+                    perfume.homepageBadge ||
+                    (perfume.isBestseller
+                      ? 'Bestseller'
+                      : perfume.isFeatured
+                      ? 'Royal Pick'
+                      : 'New Arrival');
+
                   return (
                     <div
                       key={perfume.id}
                       className="bg-white border border-[#E6DCB8] rounded-lg p-5 flex flex-col justify-between gap-4 luxury-shadow"
                     >
                       <div className="flex gap-4">
-                        <div className="w-24 h-24 rounded overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] shrink-0">
+                        <div className="w-24 h-24 rounded overflow-hidden bg-[#FAF7F2] border border-[#E6DCB8] shrink-0">
                           <PerfumeBottleDisplay
                             perfumeName={perfume.name}
                             sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
@@ -966,63 +1026,140 @@ export const AdminDashboardPage: React.FC = () => {
                         </div>
                       </div>
 
-                  {/* Quick Toggles */}
-                  <div className="pt-3 border-t border-[#E6DCB8] flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          togglePerfumeFlagAdmin(
-                            perfume.id,
-                            'status',
-                            perfume.status === 'active' ? 'draft' : 'active'
-                          )
-                        }
-                        className={`px-3 py-1 rounded font-semibold cursor-pointer ${
-                          perfume.status === 'active'
-                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
-                            : 'bg-stone-100 text-stone-600 border border-stone-300'
-                        }`}
-                      >
-                        {perfume.status === 'active' ? 'Active' : 'Draft'}
-                      </button>
+                      {/* Homepage Curation Bar: Show on Homepage Toggle + Feature Badge + Priority */}
+                      <div className="p-3 rounded-lg bg-[#FAF7F2] border border-[#E6DCB8] flex flex-wrap items-center justify-between gap-3 text-xs">
+                        {/* Prominent Show on Homepage Toggle Switch */}
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const nextVal = !isPinnedToHome;
+                            await updateHomepageCurationAdmin(perfume.id, {
+                              showOnHomepage: nextVal
+                            });
+                            showToast(
+                              nextVal
+                                ? `"${perfume.name}" pinned to Homepage showcase.`
+                                : `"${perfume.name}" removed from Homepage showcase.`
+                            );
+                          }}
+                          className="flex items-center gap-2.5 cursor-pointer group"
+                        >
+                          <span
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                              isPinnedToHome ? 'bg-[#C5A059]' : 'bg-stone-300'
+                            }`}
+                          >
+                            <span
+                              className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform shadow-xs ${
+                                isPinnedToHome ? 'translate-x-4.5' : 'translate-x-1'
+                              }`}
+                            />
+                          </span>
+                          <span
+                            className={`font-semibold ${
+                              isPinnedToHome ? 'text-[#1A1513]' : 'text-[#524E48]'
+                            }`}
+                          >
+                            Show on Homepage ({isPinnedToHome ? 'ON' : 'OFF'})
+                          </span>
+                        </button>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          togglePerfumeFlagAdmin(perfume.id, 'isBestseller', !perfume.isBestseller)
-                        }
-                        className={`px-3 py-1 rounded font-semibold cursor-pointer ${
-                          perfume.isBestseller
-                            ? 'bg-[#F8F5EE] text-[#9A752C] border border-[#C5A059]'
-                            : 'bg-[#FAF9F6] text-[#524E48] border border-[#E6DCB8]'
-                        }`}
-                      >
-                        {perfume.isBestseller ? '★ Bestseller' : 'Bestseller'}
-                      </button>
+                        {/* Feature Badge Selector + Display Priority */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="flex items-center gap-1.5">
+                            <span className="text-[11px] text-[#524E48]">Badge:</span>
+                            <select
+                              value={currentBadge}
+                              onChange={async (e) => {
+                                const badge = e.target.value as HomepageFeatureBadge;
+                                await updateHomepageCurationAdmin(perfume.id, {
+                                  homepageBadge: badge
+                                });
+                                showToast(`"${perfume.name}" badge set to ${badge}.`);
+                              }}
+                              className="bg-white border border-[#C5A059] rounded px-2 py-1 text-[11px] font-semibold text-[#1A1513] focus:outline-none"
+                            >
+                              <option value="Bestseller">★ Bestseller</option>
+                              <option value="Royal Pick">✦ Royal Pick</option>
+                              <option value="New Arrival">New Arrival</option>
+                            </select>
+                          </label>
 
-                      <button
-                        type="button"
-                        onClick={() =>
-                          togglePerfumeFlagAdmin(perfume.id, 'isFeatured', !perfume.isFeatured)
-                        }
-                        className={`px-3 py-1 rounded font-semibold cursor-pointer ${
-                          perfume.isFeatured
-                            ? 'bg-[#F8F5EE] text-[#9A752C] border border-[#C5A059]'
-                            : 'bg-[#FAF9F6] text-[#524E48] border border-[#E6DCB8]'
-                        }`}
-                      >
-                        {perfume.isFeatured ? '✦ Featured' : 'Featured'}
-                      </button>
+                          <label className="flex items-center gap-1" title="Homepage Display Order (1 = First)">
+                            <span className="text-[11px] text-[#524E48]">Priority #:</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={999}
+                              value={perfume.homepageOrder ?? 20}
+                              onChange={(e) =>
+                                updateHomepageCurationAdmin(perfume.id, {
+                                  homepageOrder: Math.max(1, Number(e.target.value) || 1)
+                                })
+                              }
+                              className="w-14 bg-white border border-[#E6DCB8] focus:border-[#C5A059] rounded px-2 py-1 text-[11px] font-mono-tabular font-bold text-[#1A1513] text-center"
+                            />
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Quick Status Toggles */}
+                      <div className="pt-2 border-t border-[#E6DCB8] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              togglePerfumeFlagAdmin(
+                                perfume.id,
+                                'status',
+                                perfume.status === 'active' ? 'draft' : 'active'
+                              )
+                            }
+                            className={`px-3 py-1 rounded font-semibold cursor-pointer ${
+                              perfume.status === 'active'
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
+                                : 'bg-stone-100 text-stone-600 border border-stone-300'
+                            }`}
+                          >
+                            {perfume.status === 'active' ? 'Active' : 'Draft'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              togglePerfumeFlagAdmin(perfume.id, 'isBestseller', !perfume.isBestseller)
+                            }
+                            className={`px-3 py-1 rounded font-semibold cursor-pointer ${
+                              perfume.isBestseller
+                                ? 'bg-[#F8F5EE] text-[#9A752C] border border-[#C5A059]'
+                                : 'bg-[#FAF9F6] text-[#524E48] border border-[#E6DCB8]'
+                            }`}
+                          >
+                            {perfume.isBestseller ? '★ Bestseller' : 'Bestseller'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              togglePerfumeFlagAdmin(perfume.id, 'isFeatured', !perfume.isFeatured)
+                            }
+                            className={`px-3 py-1 rounded font-semibold cursor-pointer ${
+                              perfume.isFeatured
+                                ? 'bg-[#F8F5EE] text-[#9A752C] border border-[#C5A059]'
+                                : 'bg-[#FAF9F6] text-[#524E48] border border-[#E6DCB8]'
+                            }`}
+                          >
+                            {perfume.isFeatured ? '✦ Featured' : 'Featured'}
+                          </button>
+                        </div>
+
+                        <span className="text-[11px] text-[#524E48] truncate">
+                          Top: {perfume.pyramid.top.map((n) => n.name).join(', ')}
+                        </span>
+                      </div>
                     </div>
-
-                    <span className="text-[11px] text-[#524E48] truncate">
-                      Top: {perfume.pyramid.top.map((n) => n.name).join(', ')}
-                    </span>
-                  </div>
-                </div>
-                );
-              })}
+                  );
+                })}
             </div>
           </div>
         )}
@@ -2030,37 +2167,63 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Status & Visibility Flags */}
-              <div className="flex flex-wrap items-center gap-6 text-xs">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={pIsBestseller}
-                    onChange={(e) => setPIsBestseller(e.target.checked)}
-                  />
-                  <span className="font-semibold text-[#1A1513]">Mark as Bestseller</span>
-                </label>
+              {/* Status, Homepage Curation & Visibility Flags */}
+              <div className="p-4 rounded-lg bg-[#FAF7F2] border border-[#C5A059]/70 space-y-3">
+                <p className="text-xs font-bold uppercase tracking-widest text-[#9A752C]">
+                  Homepage Curation &amp; Visibility
+                </p>
+                <div className="flex flex-wrap items-center gap-6 text-xs">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={pShowOnHomepage}
+                      onChange={(e) => setPShowOnHomepage(e.target.checked)}
+                    />
+                    <span className="font-bold text-[#1A1513]">Show on Homepage</span>
+                  </label>
 
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={pIsFeatured}
-                    onChange={(e) => setPIsFeatured(e.target.checked)}
-                  />
-                  <span className="font-semibold text-[#1A1513]">Mark as Featured / Royal Edition</span>
-                </label>
+                  <label className="flex items-center gap-2">
+                    <span className="font-semibold text-[#524E48]">Feature Badge:</span>
+                    <select
+                      value={pHomepageBadge}
+                      onChange={(e) => {
+                        const badge = e.target.value as HomepageFeatureBadge;
+                        setPHomepageBadge(badge);
+                        if (badge === 'Bestseller') setPIsBestseller(true);
+                        if (badge === 'Royal Pick') setPIsFeatured(true);
+                      }}
+                      className="bg-white border border-[#C5A059] rounded px-2.5 py-1 font-semibold text-[#1A1513]"
+                    >
+                      <option value="Bestseller">★ Bestseller</option>
+                      <option value="Royal Pick">✦ Royal Pick</option>
+                      <option value="New Arrival">New Arrival</option>
+                    </select>
+                  </label>
 
-                <label className="flex items-center gap-2">
-                  <span className="font-semibold text-[#524E48]">Status:</span>
-                  <select
-                    value={pStatus}
-                    onChange={(e) => setPStatus(e.target.value as 'active' | 'draft')}
-                    className="bg-[#FAF9F6] border border-[#E6DCB8] rounded px-2.5 py-1 font-semibold"
-                  >
-                    <option value="active">Active (Public)</option>
-                    <option value="draft">Draft (Hidden)</option>
-                  </select>
-                </label>
+                  <label className="flex items-center gap-2">
+                    <span className="font-semibold text-[#524E48]">Display Priority #:</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={999}
+                      value={pHomepageOrder}
+                      onChange={(e) => setPHomepageOrder(Math.max(1, Number(e.target.value) || 1))}
+                      className="w-16 bg-white border border-[#E6DCB8] rounded px-2.5 py-1 font-mono-tabular font-bold text-[#1A1513]"
+                    />
+                  </label>
+
+                  <label className="flex items-center gap-2">
+                    <span className="font-semibold text-[#524E48]">Status:</span>
+                    <select
+                      value={pStatus}
+                      onChange={(e) => setPStatus(e.target.value as 'active' | 'draft')}
+                      className="bg-white border border-[#E6DCB8] rounded px-2.5 py-1 font-semibold"
+                    >
+                      <option value="active">Active (Public)</option>
+                      <option value="draft">Draft (Hidden)</option>
+                    </select>
+                  </label>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E6DCB8]">
@@ -2075,10 +2238,236 @@ export const AdminDashboardPage: React.FC = () => {
                   type="submit"
                   className="px-6 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer luxury-shadow"
                 >
-                  Save Perfume &amp; Sync Variants
+                  Save Product &amp; Sync Variants
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MANAGE HOMEPAGE PRODUCTS QUICK-DRAWER / MODAL */}
+      {/* ===================================================================== */}
+      {isHomepageDrawerOpen && (
+        <div className="fixed inset-0 z-[9998] flex items-center justify-end">
+          <div
+            className="fixed inset-0 bg-[#1A1513]/55 backdrop-blur-xs"
+            onClick={() => setIsHomepageDrawerOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-2xl h-full bg-white border-l-2 border-[#C5A059] flex flex-col justify-between overflow-hidden luxury-shadow-lg">
+            {/* Drawer Header */}
+            <div className="p-5 sm:p-6 bg-[#FAF7F2] border-b border-[#E6DCB8] flex items-center justify-between gap-4">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C]">
+                  Live Storefront Curation
+                </p>
+                <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1A1513]">
+                  Manage Homepage Products
+                </h2>
+                <p className="text-xs text-[#524E48] mt-0.5">
+                  Pin or unpin Perfumes &amp; Attars on the Homepage, set Feature Badges, and adjust Display Priority.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsHomepageDrawerOpen(false)}
+                className="p-2 rounded-full bg-white border border-[#E6DCB8] text-[#1A1513] hover:border-[#C5A059] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Filter & Search Bar inside Drawer */}
+            <div className="px-5 sm:px-6 py-3.5 bg-white border-b border-[#E6DCB8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="inline-flex items-center gap-1 p-1 bg-[#FAF7F2] border border-[#E6DCB8] rounded-lg overflow-x-auto">
+                {(
+                  [
+                    {
+                      id: 'ON_HOMEPAGE',
+                      label: `Pinned on Homepage (${
+                        allPerfumesAdmin.filter((p) => p.showOnHomepage !== false).length
+                      })`
+                    },
+                    {
+                      id: 'ALL_PERFUMES',
+                      label: `All Perfumes (${
+                        allPerfumesAdmin.filter((p) => (p.mainCategory || 'Perfume') === 'Perfume')
+                          .length
+                      })`
+                    },
+                    {
+                      id: 'ALL_ATTARS',
+                      label: `All Attars (${
+                        allPerfumesAdmin.filter((p) => p.mainCategory === 'Attar').length
+                      })`
+                    }
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setHomepageDrawerFilter(tab.id)}
+                    className={`px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                      homepageDrawerFilter === tab.id
+                        ? 'bg-[#C5A059] text-white'
+                        : 'text-[#524E48] hover:text-[#1A1513]'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-56">
+                <Search className="w-3.5 h-3.5 text-[#9A752C] absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={homepageDrawerSearch}
+                  onChange={(e) => setHomepageDrawerSearch(e.target.value)}
+                  placeholder="Filter by name..."
+                  className="w-full bg-[#FAF7F2] border border-[#E6DCB8] rounded pl-8 pr-3 py-1.5 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+            </div>
+
+            {/* Scrollable Product Curation List */}
+            <div className="flex-1 overflow-y-auto p-5 sm:p-6 space-y-3 bg-[#FAF9F6]">
+              {allPerfumesAdmin
+                .filter((p) => {
+                  const mainCat = p.mainCategory || 'Perfume';
+                  if (homepageDrawerFilter === 'ON_HOMEPAGE' && p.showOnHomepage === false) {
+                    return false;
+                  }
+                  if (homepageDrawerFilter === 'ALL_PERFUMES' && mainCat !== 'Perfume') {
+                    return false;
+                  }
+                  if (homepageDrawerFilter === 'ALL_ATTARS' && mainCat !== 'Attar') {
+                    return false;
+                  }
+                  const q = homepageDrawerSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    p.name.toLowerCase().includes(q) ||
+                    (p.subCategory || p.family).toLowerCase().includes(q)
+                  );
+                })
+                .sort((a, b) => (a.homepageOrder ?? 999) - (b.homepageOrder ?? 999))
+                .map((perfume) => {
+                  const isAttar = perfume.mainCategory === 'Attar';
+                  const isPinned = perfume.showOnHomepage !== false;
+                  const currentBadge: HomepageFeatureBadge =
+                    perfume.homepageBadge ||
+                    (perfume.isBestseller
+                      ? 'Bestseller'
+                      : perfume.isFeatured
+                      ? 'Royal Pick'
+                      : 'New Arrival');
+
+                  return (
+                    <div
+                      key={perfume.id}
+                      className={`p-3.5 rounded-lg border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                        isPinned
+                          ? 'bg-white border-[#C5A059] shadow-2xs'
+                          : 'bg-white/70 border-[#E6DCB8]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-14 h-14 rounded-full overflow-hidden border border-[#C5A059] bg-[#FAF7F2] shrink-0">
+                          <PerfumeBottleDisplay
+                            perfumeName={perfume.name}
+                            sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
+                            mainCategory={perfume.mainCategory}
+                            compact
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#9A752C]">
+                              {isAttar ? 'Attar' : 'Perfume'}
+                            </span>
+                            <span aria-hidden="true" className="text-xs text-[#524E48]">
+                              ·
+                            </span>
+                            <span className="text-[11px] text-[#524E48] truncate">
+                              {perfume.subCategory || perfume.family}
+                            </span>
+                          </div>
+                          <p className="font-serif-luxury text-lg font-bold text-[#1A1513] truncate">
+                            {perfume.name}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        {/* Feature Badge Dropdown */}
+                        <select
+                          value={currentBadge}
+                          onChange={(e) =>
+                            updateHomepageCurationAdmin(perfume.id, {
+                              homepageBadge: e.target.value as HomepageFeatureBadge
+                            })
+                          }
+                          className="bg-[#FAF7F2] border border-[#E6DCB8] rounded px-2.5 py-1.5 text-xs font-semibold text-[#1A1513]"
+                        >
+                          <option value="Bestseller">★ Bestseller</option>
+                          <option value="Royal Pick">✦ Royal Pick</option>
+                          <option value="New Arrival">New Arrival</option>
+                        </select>
+
+                        {/* Priority Stepper */}
+                        <div className="flex items-center gap-1 bg-[#FAF7F2] border border-[#E6DCB8] rounded px-2 py-1">
+                          <span className="text-[10px] text-[#524E48]">#</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={999}
+                            value={perfume.homepageOrder ?? 20}
+                            onChange={(e) =>
+                              updateHomepageCurationAdmin(perfume.id, {
+                                homepageOrder: Math.max(1, Number(e.target.value) || 1)
+                              })
+                            }
+                            className="w-11 text-xs font-mono-tabular font-bold text-[#1A1513] text-center bg-transparent focus:outline-none"
+                          />
+                        </div>
+
+                        {/* Show on Homepage Toggle Switch */}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateHomepageCurationAdmin(perfume.id, {
+                              showOnHomepage: !isPinned
+                            })
+                          }
+                          className={`px-3 py-1.5 rounded text-xs font-semibold border transition-colors cursor-pointer ${
+                            isPinned
+                              ? 'bg-[#C5A059] text-white border-[#C5A059]'
+                              : 'bg-[#FAF7F2] text-[#524E48] border-[#E6DCB8] hover:border-[#C5A059]'
+                          }`}
+                        >
+                          {isPinned ? 'On Homepage ✓' : 'Pin to Homepage'}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+
+            {/* Drawer Footer */}
+            <div className="p-4 bg-white border-t border-[#E6DCB8] flex items-center justify-between gap-3">
+              <span className="text-xs text-[#524E48]">
+                Changes sync live to Supabase &amp; Homepage immediately.
+              </span>
+              <button
+                type="button"
+                onClick={() => setIsHomepageDrawerOpen(false)}
+                className="px-5 py-2 bg-[#1A1513] text-[#F3E5AB] text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}

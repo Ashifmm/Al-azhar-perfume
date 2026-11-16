@@ -15,7 +15,8 @@ import {
   SubCategory,
   ATTAR_SUBCATEGORIES,
   GenderCategory,
-  CustomerProfile
+  CustomerProfile,
+  HomepageFeatureBadge
 } from '../types/perfume';
 import {
   PERFUMES as SEED_PERFUMES,
@@ -162,8 +163,16 @@ interface StoreContextType {
   deletePerfumeAdmin: (perfumeId: string) => Promise<{ ok: boolean; message: string }>;
   togglePerfumeFlagAdmin: (
     perfumeId: string,
-    field: 'isFeatured' | 'isBestseller' | 'status',
+    field: 'isFeatured' | 'isBestseller' | 'showOnHomepage' | 'status',
     value: boolean | 'active' | 'draft'
+  ) => Promise<void>;
+  updateHomepageCurationAdmin: (
+    perfumeId: string,
+    updates: {
+      showOnHomepage?: boolean;
+      homepageOrder?: number;
+      homepageBadge?: HomepageFeatureBadge;
+    }
   ) => Promise<void>;
   updateOrderStatusAdmin: (orderId: string, newStatus: OrderStatus) => Promise<void>;
   deleteOrderAdmin: (orderId: string) => Promise<{ ok: boolean; message: string }>;
@@ -197,9 +206,40 @@ const LOCAL_CUSTOMERS_KEY = 'al_azhar_customers_v4';
 const ACTIVE_CUSTOMER_KEY = 'al_azhar_active_customer_v4';
 const DELETED_CUSTOMER_EMAILS_KEY = 'al_azhar_deleted_customer_emails_v4';
 
+const HOMEPAGE_CURATION_STORAGE_KEY = 'al_azhar_homepage_curation_v1';
+
+interface HomepageCurationOverride {
+  showOnHomepage?: boolean;
+  homepageOrder?: number;
+  homepageBadge?: HomepageFeatureBadge;
+}
+
+function getSavedHomepageCurationMap(): Record<string, HomepageCurationOverride> {
+  try {
+    const raw = localStorage.getItem(HOMEPAGE_CURATION_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveHomepageCurationOverride(
+  slugOrId: string,
+  updates: HomepageCurationOverride
+) {
+  try {
+    const map = getSavedHomepageCurationMap();
+    map[slugOrId] = { ...(map[slugOrId] || {}), ...updates };
+    localStorage.setItem(HOMEPAGE_CURATION_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [allPerfumesAdmin, setAllPerfumesAdmin] = useState<Perfume[]>(() => {
     try {
+      const curationMap = getSavedHomepageCurationMap();
       const saved = localStorage.getItem(LOCAL_PERFUMES_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -211,11 +251,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               ATTAR_SUBCATEGORIES.includes(rawFam as any)
                 ? 'Attar'
                 : 'Perfume';
+            const ov = curationMap[p.slug] || curationMap[p.id] || {};
+            const defaultShow =
+              typeof p.showOnHomepage === 'boolean'
+                ? p.showOnHomepage
+                : Boolean(p.isBestseller || inferredMain === 'Attar' || idx < 12);
+            const defaultBadge: HomepageFeatureBadge =
+              p.homepageBadge ||
+              (p.isBestseller
+                ? 'Bestseller'
+                : p.isFeatured
+                ? 'Royal Pick'
+                : 'New Arrival');
             return {
               ...p,
               mainCategory: inferredMain,
               subCategory: rawFam,
               family: rawFam,
+              showOnHomepage:
+                typeof ov.showOnHomepage === 'boolean' ? ov.showOnHomepage : defaultShow,
+              homepageOrder:
+                typeof ov.homepageOrder === 'number'
+                  ? ov.homepageOrder
+                  : typeof p.homepageOrder === 'number'
+                  ? p.homepageOrder
+                  : idx + 1,
+              homepageBadge: ov.homepageBadge || defaultBadge,
               images:
                 Array.isArray(p.images) && p.images.length > 0
                   ? p.images.map((img: string, i: number) => resolvePerfumeImageUrl(img, idx + i))
@@ -476,6 +537,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ? rawFam.replace(/^Attar::/i, '').trim() || 'Pure Ruh & Oudh'
       : rawFam.trim() || (mainCat === 'Attar' ? 'Pure Ruh & Oudh' : 'Woody & Oudh');
 
+    const curationMap = getSavedHomepageCurationMap();
+    const ov = curationMap[prod.slug] || curationMap[prod.id] || {};
+    const defaultShowOnHome =
+      typeof ov.showOnHomepage === 'boolean'
+        ? ov.showOnHomepage
+        : Boolean(prod.is_bestseller || prod.is_featured || mainCat === 'Attar');
+    const resolvedBadge: HomepageFeatureBadge =
+      ov.homepageBadge ||
+      (prod.is_bestseller
+        ? 'Bestseller'
+        : prod.is_featured
+        ? 'Royal Pick'
+        : 'New Arrival');
+
     return {
       id: prod.id,
       slug: prod.slug || prod.id,
@@ -487,13 +562,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       subCategory: cleanSubCat,
       family: cleanSubCat,
       gender: (prod.gender as GenderCategory) || 'Unisex',
-      collectionTier: prod.is_bestseller
-        ? 'Bestsellers'
-        : prod.is_featured
-        ? 'Royal Editions'
-        : 'New Arrivals',
+      collectionTier:
+        resolvedBadge === 'Bestseller' || prod.is_bestseller
+          ? 'Bestsellers'
+          : resolvedBadge === 'Royal Pick' || prod.is_featured
+          ? 'Royal Editions'
+          : 'New Arrivals',
       isFeatured: Boolean(prod.is_featured),
       isBestseller: Boolean(prod.is_bestseller),
+      showOnHomepage: defaultShowOnHome,
+      homepageOrder: typeof ov.homepageOrder === 'number' ? ov.homepageOrder : 50,
+      homepageBadge: resolvedBadge,
       status: (prod.status as 'active' | 'draft' | 'archived') || 'active',
       concentration: mainCat === 'Attar' ? 'Pure Dehn Al Oudh' : 'Extrait de Parfum',
       oilConcentrationPct: mainCat === 'Attar' ? 100 : 36,
@@ -1297,6 +1376,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     }
 
+    const showOnHomepage =
+      typeof perfumeData.showOnHomepage === 'boolean'
+        ? perfumeData.showOnHomepage
+        : Boolean(perfumeData.isBestseller || perfumeData.isFeatured || mainCategory === 'Attar');
+    const homepageBadge: HomepageFeatureBadge =
+      perfumeData.homepageBadge ||
+      (perfumeData.isBestseller
+        ? 'Bestseller'
+        : perfumeData.isFeatured
+        ? 'Royal Pick'
+        : 'New Arrival');
+    const homepageOrder =
+      typeof perfumeData.homepageOrder === 'number' ? perfumeData.homepageOrder : 10;
+
+    saveHomepageCurationOverride(slug, {
+      showOnHomepage,
+      homepageOrder,
+      homepageBadge
+    });
+    saveHomepageCurationOverride(savedId, {
+      showOnHomepage,
+      homepageOrder,
+      homepageBadge
+    });
+
     const newPerfumeObject: Perfume = {
       id: savedId,
       slug,
@@ -1309,13 +1413,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       subCategory,
       family: subCategory,
       gender: (perfumeData.gender as GenderCategory) || 'Unisex',
-      collectionTier: perfumeData.isBestseller
-        ? 'Bestsellers'
-        : perfumeData.isFeatured
-        ? 'Royal Editions'
-        : 'New Arrivals',
+      collectionTier:
+        homepageBadge === 'Bestseller' || perfumeData.isBestseller
+          ? 'Bestsellers'
+          : homepageBadge === 'Royal Pick' || perfumeData.isFeatured
+          ? 'Royal Editions'
+          : 'New Arrivals',
       isFeatured: Boolean(perfumeData.isFeatured),
       isBestseller: Boolean(perfumeData.isBestseller),
+      showOnHomepage,
+      homepageOrder,
+      homepageBadge,
       status: perfumeData.status || 'active',
       concentration: mainCategory === 'Attar' ? 'Pure Dehn Al Oudh' : 'Extrait de Parfum',
       oilConcentrationPct: mainCategory === 'Attar' ? 100 : 36,
@@ -1371,13 +1479,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const togglePerfumeFlagAdmin = async (
     perfumeId: string,
-    field: 'isFeatured' | 'isBestseller' | 'status',
+    field: 'isFeatured' | 'isBestseller' | 'showOnHomepage' | 'status',
     value: boolean | 'active' | 'draft'
   ) => {
     setAllPerfumesAdmin((prev) =>
       prev.map((p) => {
         if (p.id !== perfumeId) return p;
         const updated = { ...p, [field]: value };
+        if (field === 'showOnHomepage') {
+          saveHomepageCurationOverride(p.slug, { showOnHomepage: Boolean(value) });
+          saveHomepageCurationOverride(p.id, { showOnHomepage: Boolean(value) });
+        }
         updated.collectionTier = updated.isBestseller
           ? 'Bestsellers'
           : updated.isFeatured
@@ -1389,7 +1501,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     if (isTableLiveInCloud(dbHealth, 'products')) {
       const dbColumn =
-        field === 'isFeatured'
+        field === 'isFeatured' || field === 'showOnHomepage'
           ? 'is_featured'
           : field === 'isBestseller'
           ? 'is_bestseller'
@@ -1401,6 +1513,94 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           .eq('id', perfumeId);
       } catch {
         // ignore
+      }
+    }
+  };
+
+  const updateHomepageCurationAdmin = async (
+    perfumeId: string,
+    updates: {
+      showOnHomepage?: boolean;
+      homepageOrder?: number;
+      homepageBadge?: HomepageFeatureBadge;
+    }
+  ) => {
+    let targetSlug = '';
+    let nextIsBestseller: boolean | undefined;
+    let nextIsFeatured: boolean | undefined;
+
+    setAllPerfumesAdmin((prev) =>
+      prev.map((p) => {
+        if (p.id !== perfumeId) return p;
+        targetSlug = p.slug;
+        const nextBadge = updates.homepageBadge ?? p.homepageBadge ?? 'Royal Pick';
+        const isBest =
+          updates.homepageBadge !== undefined
+            ? nextBadge === 'Bestseller'
+            : p.isBestseller;
+        const isFeat =
+          updates.homepageBadge !== undefined
+            ? nextBadge === 'Royal Pick' || nextBadge === 'Bestseller'
+            : p.isFeatured;
+        nextIsBestseller = isBest;
+        nextIsFeatured = isFeat;
+
+        const merged: Perfume = {
+          ...p,
+          showOnHomepage:
+            typeof updates.showOnHomepage === 'boolean'
+              ? updates.showOnHomepage
+              : p.showOnHomepage !== false,
+          homepageOrder:
+            typeof updates.homepageOrder === 'number'
+              ? updates.homepageOrder
+              : p.homepageOrder ?? 20,
+          homepageBadge: nextBadge,
+          isBestseller: isBest,
+          isFeatured: isFeat,
+          collectionTier:
+            nextBadge === 'Bestseller'
+              ? 'Bestsellers'
+              : nextBadge === 'Royal Pick'
+              ? 'Royal Editions'
+              : 'New Arrivals'
+        };
+
+        saveHomepageCurationOverride(p.slug, {
+          showOnHomepage: merged.showOnHomepage,
+          homepageOrder: merged.homepageOrder,
+          homepageBadge: merged.homepageBadge
+        });
+        saveHomepageCurationOverride(p.id, {
+          showOnHomepage: merged.showOnHomepage,
+          homepageOrder: merged.homepageOrder,
+          homepageBadge: merged.homepageBadge
+        });
+
+        return merged;
+      })
+    );
+
+    if (isTableLiveInCloud(dbHealth, 'products')) {
+      try {
+        const dbPayload: Record<string, any> = {};
+        if (typeof updates.showOnHomepage === 'boolean') {
+          dbPayload.is_featured = updates.showOnHomepage;
+        }
+        if (typeof nextIsBestseller === 'boolean') {
+          dbPayload.is_bestseller = nextIsBestseller;
+        }
+        if (typeof nextIsFeatured === 'boolean' && updates.showOnHomepage === undefined) {
+          dbPayload.is_featured = nextIsFeatured;
+        }
+        if (Object.keys(dbPayload).length > 0) {
+          await supabase
+            .from('products')
+            .update(dbPayload)
+            .or(`id.eq.${perfumeId},slug.eq.${targetSlug}`);
+        }
+      } catch {
+        // Local state and curation storage already updated
       }
     }
   };
@@ -1854,6 +2054,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         savePerfumeAdmin,
         deletePerfumeAdmin,
         togglePerfumeFlagAdmin,
+        updateHomepageCurationAdmin,
         updateOrderStatusAdmin,
         deleteOrderAdmin,
         saveCouponAdmin,
