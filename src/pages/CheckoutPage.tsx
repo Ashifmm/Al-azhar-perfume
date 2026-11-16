@@ -12,7 +12,7 @@ import {
 import { useStore } from '../context/StoreContext';
 import { INDIAN_STATES } from '../data/perfumes';
 import { ShippingAddress, ConfirmedOrder, PaymentMethodType } from '../types/perfume';
-import { LuxuryImage } from '../components/LuxuryImage';
+import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 
 export const CheckoutPage: React.FC = () => {
   const {
@@ -491,7 +491,11 @@ export const CheckoutPage: React.FC = () => {
                   className="flex items-center gap-3.5"
                 >
                   <div className="w-16 h-16 rounded overflow-hidden bg-[#F8F5EE] shrink-0 border border-[#E6DCB8]">
-                    <LuxuryImage src={item.perfume.images[0]} alt={item.perfume.name} />
+                    <PerfumeBottleDisplay
+                      perfumeName={item.perfume.name}
+                      sizeMl={item.selectedSize}
+                      compact
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-serif-luxury text-base font-bold text-[#1A1513] truncate">

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { BottleSize } from '../types/perfume';
 import { useStore } from '../context/StoreContext';
-import { LuxuryImage } from '../components/LuxuryImage';
+import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { ProductCard } from '../components/ProductCard';
 
 export const ProductDetailPage: React.FC = () => {
@@ -26,7 +26,6 @@ export const ProductDetailPage: React.FC = () => {
   const perfume = perfumes.find((p) => p.slug === slug) || perfumes[0];
 
   const [selectedSize, setSelectedSize] = useState<BottleSize>('50ml');
-  const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [activePyramidLayer, setActivePyramidLayer] = useState<'ALL' | 'TOP' | 'HEART' | 'BASE'>('ALL');
@@ -34,7 +33,6 @@ export const ProductDetailPage: React.FC = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
     setSelectedSize('50ml');
-    setActiveImageIdx(0);
     setQuantity(1);
   }, [perfume?.id]);
 
@@ -71,10 +69,20 @@ export const ProductDetailPage: React.FC = () => {
     .slice(0, 3);
 
   const longevityFillPct =
-    perfume.longevity === '18+ Hours' ? 96 : perfume.longevity === '14+ Hours' ? 85 : 75;
+    perfume.longevity === '18+ Hours'
+      ? 96
+      : perfume.longevity === '12-16 Hours' || perfume.longevity === '14+ Hours'
+      ? 88
+      : 78;
 
   const sillageFillPct =
-    perfume.sillage === 'Royal Trail' ? 95 : perfume.sillage === 'Commanding' ? 84 : 72;
+    perfume.sillage === 'Royal Trail' ? 95 : perfume.sillage === 'Commanding' ? 85 : 74;
+
+  const sizeGalleryOptions: { size: BottleSize; label: string; subtitle: string }[] = [
+    { size: '20ml', label: '20ml Travel Flacon', subtitle: 'Slim Pocket Crystal' },
+    { size: '50ml', label: '50ml Signature', subtitle: 'Frosted Square Flacon' },
+    { size: '100ml', label: '100ml Royal Reserve', subtitle: 'Sovereign Decanter' }
+  ];
 
   return (
     <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-8 lg:py-14">
@@ -83,7 +91,7 @@ export const ProductDetailPage: React.FC = () => {
         <nav className="flex items-center gap-2 text-xs text-[#524E48] mb-8">
           <Link to="/shop" className="hover:text-[#9A752C] flex items-center gap-1.5 transition-colors font-medium">
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Vault</span>
+            <span>Back to Vault (83 Scents)</span>
           </Link>
           <span>/</span>
           <Link
@@ -98,47 +106,62 @@ export const ProductDetailPage: React.FC = () => {
 
         {/* Contiguous Purchase Module */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          {/* Left Column: Multi-Image Gallery */}
+          {/* Left Column: Dynamic Bottle + Custom Label Gallery */}
           <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-4">
             <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] luxury-shadow">
-              <LuxuryImage
-                src={perfume.images[activeImageIdx] || perfume.images[0]}
-                alt={`${perfume.name} — View ${activeImageIdx + 1}`}
+              <PerfumeBottleDisplay
+                perfumeName={perfume.name}
+                sizeMl={selectedSize}
                 priority
-                sizes="(max-width: 1024px) 95vw, 600px"
-                className="w-full h-full object-cover transition-all duration-300"
+                showWatermark
+                className="w-full h-full transition-all duration-300"
               />
-              <div className="absolute top-4 left-4 z-10 bg-white/90 backdrop-blur-xs border border-[#C5A059] px-3 py-1 text-xs font-semibold text-[#1A1513]">
+              <div className="absolute top-4 left-4 z-20 bg-white/90 backdrop-blur-xs border border-[#C5A059] px-3 py-1 text-xs font-semibold text-[#1A1513]">
                 {perfume.arabicTitle}
               </div>
-              <div className="absolute bottom-3 left-3 z-10 bg-white/85 backdrop-blur-xs border border-[#E6DCB8] px-2.5 py-1 text-[11px] font-mono-tabular text-[#1A1513]">
+              <div className="absolute top-4 right-4 z-20 bg-[#1A1513]/85 backdrop-blur-xs border border-[#C5A059] px-2.5 py-1 text-[11px] font-mono-tabular text-[#F3E5AB]">
                 SKU: {currentVariant.sku}
               </div>
-              <span className="pointer-events-none absolute bottom-3 right-3 z-10 px-2.5 py-1 rounded-xs backdrop-blur-sm bg-white/75 border border-[#C5A059]/85 text-[10px] font-serif-luxury font-bold tracking-[0.16em] uppercase text-[#1A1513] shadow-2xs whitespace-nowrap">
-                AL AZHAR PERFUMES
-              </span>
             </div>
 
-            {/* Thumbnail Strip */}
-            <div className="grid grid-cols-4 gap-3">
-              {perfume.images.map((imgUrl, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => setActiveImageIdx(idx)}
-                  className={`relative aspect-[4/3] rounded overflow-hidden border transition-all cursor-pointer ${
-                    activeImageIdx === idx
-                      ? 'border-[#C5A059] ring-2 ring-[#C5A059]/40'
-                      : 'border-[#E6DCB8] opacity-70 hover:opacity-100'
-                  }`}
-                >
-                  <LuxuryImage
-                    src={imgUrl}
-                    alt={`${perfume.name} thumbnail ${idx + 1}`}
-                    sizes="140px"
-                  />
-                </button>
-              ))}
+            {/* Interactive 20ml / 50ml / 100ml Bottle Preview Strip */}
+            <div className="grid grid-cols-3 gap-3">
+              {sizeGalleryOptions.map((opt) => {
+                const isSelected = selectedSize === opt.size;
+                return (
+                  <button
+                    key={opt.size}
+                    type="button"
+                    onClick={() => setSelectedSize(opt.size)}
+                    className={`group relative rounded-lg overflow-hidden border text-left transition-all cursor-pointer bg-white ${
+                      isSelected
+                        ? 'border-[#C5A059] ring-2 ring-[#C5A059]/40 shadow-xs'
+                        : 'border-[#E6DCB8] opacity-75 hover:opacity-100'
+                    }`}
+                  >
+                    <div className="aspect-[4/3] w-full overflow-hidden">
+                      <PerfumeBottleDisplay
+                        perfumeName={perfume.name}
+                        sizeMl={opt.size}
+                        compact
+                      />
+                    </div>
+                    <div className="p-2 bg-[#FAF9F6] border-t border-[#E6DCB8] flex items-center justify-between">
+                      <div>
+                        <span className="font-mono-tabular text-xs font-bold text-[#1A1513] block leading-tight">
+                          {opt.label}
+                        </span>
+                        <span className="text-[10px] text-[#524E48] block truncate">
+                          {opt.subtitle}
+                        </span>
+                      </div>
+                      {isSelected && (
+                        <span className="w-2 h-2 rounded-full bg-[#C5A059] shrink-0" />
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
             </div>
 
             {/* Craftsmanship Provenance Note */}
@@ -210,11 +233,11 @@ export const ProductDetailPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Bottle Size Variation Switcher (30ml, 50ml, 100ml) */}
+            {/* Bottle Size Variation Switcher (20ml, 50ml, 100ml) */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold uppercase tracking-wider text-[#9A752C]">
-                  Select Flacon Volume
+                  Select Flacon Volume (20ml / 50ml / 100ml)
                 </span>
                 <span className="text-[#524E48]">{currentVariant.concentrationLabel}</span>
               </div>
@@ -237,6 +260,11 @@ export const ProductDetailPage: React.FC = () => {
                         <span className="font-mono-tabular text-sm font-bold text-[#1A1513]">
                           {variant.size}
                         </span>
+                        {variant.size === '20ml' && (
+                          <span className="text-[10px] font-semibold text-[#524E48] uppercase">
+                            Travel
+                          </span>
+                        )}
                         {variant.size === '50ml' && (
                           <span className="text-[10px] font-semibold text-[#9A752C] uppercase">
                             Signature
@@ -244,13 +272,20 @@ export const ProductDetailPage: React.FC = () => {
                         )}
                         {variant.size === '100ml' && (
                           <span className="text-[10px] font-semibold text-[#9A752C] uppercase">
-                            Collector
+                            Reserve
                           </span>
                         )}
                       </div>
-                      <p className="font-mono-tabular text-xs font-semibold text-[#9A752C] mt-1">
-                        {formatINR(variant.price)}
-                      </p>
+                      <div className="flex items-baseline gap-1.5 mt-1">
+                        <span className="font-mono-tabular text-xs font-bold text-[#9A752C]">
+                          {formatINR(variant.price)}
+                        </span>
+                        {variant.originalPrice > variant.price && (
+                          <span className="font-mono-tabular text-[10px] text-[#524E48] line-through">
+                            {formatINR(variant.originalPrice)}
+                          </span>
+                        )}
+                      </div>
                     </button>
                   );
                 })}
@@ -403,12 +438,12 @@ export const ProductDetailPage: React.FC = () => {
             </div>
 
             {/* Pyramid Layer Filter Tabs */}
-            <div className="flex items-center gap-1 p-1 bg-[#F8F5EE] border border-[#E6DCB8] rounded-lg">
+            <div className="flex items-center gap-1 p-1 bg-[#F8F5EE] border border-[#E6DCB8] rounded-lg overflow-x-auto">
               {[
                 { id: 'ALL', label: 'Complete Pyramid' },
                 { id: 'TOP', label: 'Top Notes (0–30m)' },
                 { id: 'HEART', label: 'Heart Notes (30m–4h)' },
-                { id: 'BASE', label: 'Base Notes (4–18h+)' }
+                { id: 'BASE', label: 'Base Notes (4–16h+)' }
               ].map((tab) => (
                 <button
                   key={tab.id}
@@ -493,7 +528,7 @@ export const ProductDetailPage: React.FC = () => {
                 <div className="flex items-center justify-between pb-3 border-b border-[#E6DCB8]">
                   <div>
                     <span className="text-xs font-semibold text-[#9A752C] uppercase tracking-wider">
-                      03. Royal Trail · 4 to 18+ Hours
+                      03. Royal Trail · 4 to 16+ Hours
                     </span>
                     <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
                       Base Notes
@@ -531,7 +566,7 @@ export const ProductDetailPage: React.FC = () => {
               </h2>
             </div>
             <Link to="/shop" className="text-xs font-semibold text-[#9A752C] hover:underline">
-              View All Fragrances
+              View All 83 Fragrances
             </Link>
           </div>
 

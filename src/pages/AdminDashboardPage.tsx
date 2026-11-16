@@ -15,7 +15,8 @@ import {
   MessageCircle,
   ExternalLink,
   X,
-  ShieldCheck
+  ShieldCheck,
+  Search
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -29,18 +30,21 @@ import {
 import { supabase } from '../lib/supabase';
 import { ADMIN_SESSION_STORAGE_KEY } from './AdminLoginPage';
 import { LuxuryImage } from '../components/LuxuryImage';
+import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 
 type AdminTab = 'overview' | 'perfumes' | 'orders' | 'coupons' | 'settings';
 
 const FAMILIES: FragranceFamily[] = [
-  'Woody Oudh',
-  'Oriental Amber',
-  'Floral',
-  'Fresh Musks'
+  'Woody & Oudh',
+  'Fresh & Aquatic',
+  'Amber & Oriental',
+  'Floral & Musky',
+  'Sweet & Gourmand'
 ];
 const GENDERS: GenderCategory[] = ['Unisex', 'Men', 'Women'];
-const LONGEVITIES: ('12+ Hours' | '14+ Hours' | '18+ Hours')[] = [
-  '12+ Hours',
+const LONGEVITIES: ('10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours')[] = [
+  '10-14 Hours',
+  '12-16 Hours',
   '14+ Hours',
   '18+ Hours'
 ];
@@ -76,13 +80,14 @@ export const AdminDashboardPage: React.FC = () => {
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
   // Perfume Editor Modal State
+  const [adminSearchQuery, setAdminSearchQuery] = useState('');
   const [isPerfumeModalOpen, setIsPerfumeModalOpen] = useState(false);
   const [editingPerfumeId, setEditingPerfumeId] = useState<string | null>(null);
   const [pTitle, setPTitle] = useState('');
   const [pSlug, setPSlug] = useState('');
-  const [pFamily, setPFamily] = useState<FragranceFamily>('Woody Oudh');
+  const [pFamily, setPFamily] = useState<FragranceFamily>('Woody & Oudh');
   const [pGender, setPGender] = useState<GenderCategory>('Unisex');
-  const [pLongevity, setPLongevity] = useState<'12+ Hours' | '14+ Hours' | '18+ Hours'>('14+ Hours');
+  const [pLongevity, setPLongevity] = useState<'10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours'>('12-16 Hours');
   const [pDescription, setPDescription] = useState('');
   const [pIsFeatured, setPIsFeatured] = useState(true);
   const [pIsBestseller, setPIsBestseller] = useState(false);
@@ -142,9 +147,9 @@ export const AdminDashboardPage: React.FC = () => {
     setEditingPerfumeId(null);
     setPTitle('');
     setPSlug('');
-    setPFamily('Woody Oudh');
+    setPFamily('Woody & Oudh');
     setPGender('Unisex');
-    setPLongevity('14+ Hours');
+    setPLongevity('12-16 Hours');
     setPDescription(
       'Hand-blended Arabian Extrait de Parfum macerated with rare agarwood, saffron, and natural resins.'
     );
@@ -154,37 +159,37 @@ export const AdminDashboardPage: React.FC = () => {
     setPTopNotes('Kashmiri Saffron, Black Cardamom');
     setPHeartNotes('Aged Cambodian Oudh, Taif Rose Otto');
     setPBaseNotes('Royal Ambergris, Mysore Sandalwood');
-    setPImages(['/src/assets/images/product_sultan_al_oudh_1794381141652.jpg']);
+    setPImages(['/src/assets/bottles/bottle-50ml.png']);
     setPVariants([
       {
-        size: '30ml',
-        sizeMl: 30,
-        price: 4490,
-        originalPrice: 5490,
-        stockQuantity: 25,
-        sku: 'AZ-NEW-030',
+        size: '20ml',
+        sizeMl: 20,
+        price: 499,
+        originalPrice: 699,
+        stockQuantity: 35,
+        sku: 'AZ-NEW-020',
         inStock: true,
-        concentrationLabel: '30ml Flacon · Extrait'
+        concentrationLabel: '20ml Travel Flacon · Extrait de Parfum'
       },
       {
         size: '50ml',
         sizeMl: 50,
-        price: 6990,
-        originalPrice: 8490,
-        stockQuantity: 30,
+        price: 999,
+        originalPrice: 1399,
+        stockQuantity: 45,
         sku: 'AZ-NEW-050',
         inStock: true,
-        concentrationLabel: '50ml Signature Crystal · Extrait'
+        concentrationLabel: '50ml Signature Flacon · Extrait de Parfum'
       },
       {
         size: '100ml',
         sizeMl: 100,
-        price: 11990,
-        originalPrice: 14500,
-        stockQuantity: 15,
+        price: 1699,
+        originalPrice: 2299,
+        stockQuantity: 25,
         sku: 'AZ-NEW-100',
         inStock: true,
-        concentrationLabel: '100ml Sovereign Decanter · Extrait'
+        concentrationLabel: '100ml Royal Reserve · Extrait de Parfum'
       }
     ]);
     setIsPerfumeModalOpen(true);
@@ -208,7 +213,7 @@ export const AdminDashboardPage: React.FC = () => {
     setPVariants(
       perfume.variants.map((v) => ({
         ...v,
-        sizeMl: v.sizeMl || (parseInt(v.size, 10) as 30 | 50 | 100) || 50
+        sizeMl: v.sizeMl || (parseInt(v.size, 10) as 20 | 50 | 100) || 50
       }))
     );
     setIsPerfumeModalOpen(true);
@@ -478,7 +483,7 @@ export const AdminDashboardPage: React.FC = () => {
                   {livePerfumesCount}
                 </p>
                 <p className="text-xs text-[#524E48] mt-1">
-                  Active with 30ml / 50ml / 100ml variants
+                  Active with 20ml / 50ml / 100ml variants
                 </p>
               </div>
 
@@ -574,34 +579,60 @@ export const AdminDashboardPage: React.FC = () => {
         {/* =================================================================== */}
         {activeTab === 'perfumes' && (
           <div className="space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-[#E6DCB8] rounded-lg p-6 luxury-shadow">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#E6DCB8] rounded-lg p-6 luxury-shadow">
               <div>
                 <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                  Perfume Vault &amp; Variant Inventory
+                  Perfume Vault &amp; Variant Inventory ({allPerfumesAdmin.length} Scents)
                 </h2>
                 <p className="text-xs text-[#524E48] mt-1">
-                  Manage fragrance profiles, Top/Heart/Base olfactory notes, and 30ml / 50ml / 100ml pricing.
+                  Manage fragrance profiles, Top/Heart/Base olfactory notes, and 20ml (₹499) / 50ml (₹999) / 100ml (₹1,699) pricing.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={openCreatePerfumeModal}
-                className="px-5 py-3 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add New Perfume</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-[#9A752C] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={adminSearchQuery}
+                    onChange={(e) => setAdminSearchQuery(e.target.value)}
+                    placeholder="Filter 83 perfumes..."
+                    className="bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-9 pr-3 py-2 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={openCreatePerfumeModal}
+                  className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add New Perfume</span>
+                </button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {allPerfumesAdmin.map((perfume) => (
+              {allPerfumesAdmin
+                .filter((p) => {
+                  const q = adminSearchQuery.trim().toLowerCase();
+                  if (!q) return true;
+                  return (
+                    p.name.toLowerCase().includes(q) ||
+                    p.family.toLowerCase().includes(q) ||
+                    p.subtitle.toLowerCase().includes(q)
+                  );
+                })
+                .map((perfume) => (
                 <div
                   key={perfume.id}
                   className="bg-white border border-[#E6DCB8] rounded-lg p-5 flex flex-col justify-between gap-4 luxury-shadow"
                 >
                   <div className="flex gap-4">
                     <div className="w-24 h-24 rounded overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] shrink-0">
-                      <LuxuryImage src={perfume.images[0]} alt={perfume.name} />
+                      <PerfumeBottleDisplay
+                        perfumeName={perfume.name}
+                        sizeMl={50}
+                        compact
+                      />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-start justify-between gap-2">
@@ -1277,10 +1308,10 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Multi-Variant Size Manager (30ml, 50ml, 100ml) */}
+              {/* Multi-Variant Size Manager (20ml, 50ml, 100ml) */}
               <div className="p-4 rounded bg-[#FAF9F6] border border-[#E6DCB8] space-y-3">
                 <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
-                  Multi-Variant Size Manager (30ml, 50ml, 100ml)
+                  Multi-Variant Size Manager (20ml, 50ml, 100ml)
                 </h3>
                 <div className="space-y-2.5">
                   {pVariants.map((v, idx) => (

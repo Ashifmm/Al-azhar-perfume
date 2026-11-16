@@ -39,11 +39,11 @@ create table if not exists public.products (
   created_at timestamptz default now()
 );
 
--- 2. PRODUCT VARIANTS TABLE (30ml, 50ml, 100ml)
+-- 2. PRODUCT VARIANTS TABLE (20ml, 50ml, 100ml)
 create table if not exists public.product_variants (
   id uuid primary key default gen_random_uuid(),
   product_id uuid not null references public.products(id) on delete cascade,
-  size_ml int not null check (size_ml in (30, 50, 100)),
+  size_ml int not null check (size_ml in (20, 30, 50, 100)),
   price numeric not null default 0,
   sale_price numeric not null default 0,
   stock_quantity int not null default 25,

@@ -1,15 +1,20 @@
-export type FragranceFamily = 'Woody Oudh' | 'Oriental Amber' | 'Floral' | 'Fresh Musks';
+export type FragranceFamily =
+  | 'Fresh & Aquatic'
+  | 'Woody & Oudh'
+  | 'Amber & Oriental'
+  | 'Floral & Musky'
+  | 'Sweet & Gourmand';
 
 export type GenderCategory = 'Unisex' | 'Men' | 'Women';
 
-export type BottleSize = '30ml' | '50ml' | '100ml';
+export type BottleSize = '20ml' | '50ml' | '100ml';
 
 export type CollectionTier = 'Bestsellers' | 'Royal Editions' | 'New Arrivals';
 
 export interface SizeVariant {
   id?: string;
   size: BottleSize;
-  sizeMl: 30 | 50 | 100;
+  sizeMl: 20 | 50 | 100;
   price: number; // active sale price in INR (₹)
   originalPrice: number; // MRP / regular price in INR (₹)
   stockQuantity: number;
@@ -44,13 +49,13 @@ export interface Perfume {
   status: 'active' | 'draft' | 'archived';
   concentration: 'Extrait de Parfum' | 'Pure Dehn Al Oudh' | 'Royal Eau de Parfum';
   oilConcentrationPct: number;
-  longevity: '12+ Hours' | '14+ Hours' | '18+ Hours';
+  longevity: '10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours';
   sillage: 'Moderate-High' | 'Commanding' | 'Royal Trail';
   rating: number;
   reviewCount: number;
   shortDescription: string;
   story: string;
-  keyNotes: ('Oudh' | 'Rose' | 'Amber' | 'Saffron' | 'Sandalwood' | 'Musk')[];
+  keyNotes: string[];
   pyramid: OlfactoryPyramid;
   variants: SizeVariant[];
   images: string[];

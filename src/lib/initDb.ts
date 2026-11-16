@@ -150,17 +150,19 @@ function getLocalVaultCount(table: TableName): number {
 export async function initializeAndSeedDatabase(
   forceSeed = false
 ): Promise<InitDatabaseResult> {
-  // 1. Ensure Local Vault is always populated immediately so the UI never waits or blanks out
+  // 1. Ensure Local Vault is always populated immediately with all 83 perfumes
   try {
-    if (!localStorage.getItem('al_azhar_local_perfumes_v3')) {
-      localStorage.setItem('al_azhar_local_perfumes_v3', JSON.stringify(SEED_PERFUMES));
+    const existingRaw = localStorage.getItem('al_azhar_local_perfumes_v4');
+    const existingParsed = existingRaw ? JSON.parse(existingRaw) : null;
+    if (!Array.isArray(existingParsed) || existingParsed.length < SEED_PERFUMES.length) {
+      localStorage.setItem('al_azhar_local_perfumes_v4', JSON.stringify(SEED_PERFUMES));
     }
-    if (!localStorage.getItem('al_azhar_local_coupons_v2')) {
-      localStorage.setItem('al_azhar_local_coupons_v2', JSON.stringify(DEFAULT_COUPONS));
+    if (!localStorage.getItem('al_azhar_local_coupons_v4')) {
+      localStorage.setItem('al_azhar_local_coupons_v4', JSON.stringify(DEFAULT_COUPONS));
     }
-    if (!localStorage.getItem('al_azhar_local_settings_v2')) {
+    if (!localStorage.getItem('al_azhar_local_settings_v4')) {
       localStorage.setItem(
-        'al_azhar_local_settings_v2',
+        'al_azhar_local_settings_v4',
         JSON.stringify(DEFAULT_STORE_SETTINGS)
       );
     }
@@ -223,9 +225,12 @@ export async function initializeAndSeedDatabase(
     }
   }
 
-  // 6. If `products` exists in Supabase and is empty (or forceSeed), seed the luxury perfumes + variants + notes + images
+  // 6. If `products` exists in Supabase and has fewer than 83 products (or forceSeed), seed all 83 luxury perfumes + 20ml/50ml/100ml variants + notes
   const productsStatus = statuses.find((s) => s.table === 'products');
-  if (productsStatus?.existsInCloud && (productsStatus.rowCount === 0 || forceSeed)) {
+  if (
+    productsStatus?.existsInCloud &&
+    (productsStatus.rowCount < SEED_PERFUMES.length || forceSeed)
+  ) {
     for (const perfume of SEED_PERFUMES) {
       try {
         const { data: prodRow, error: prodErr } = await supabase
@@ -251,7 +256,7 @@ export async function initializeAndSeedDatabase(
           seededCount++;
           const prodId = prodRow.id;
 
-          // Seed 30ml, 50ml, 100ml variants
+          // Seed 20ml, 50ml, 100ml variants
           await supabase.from('product_variants').delete().eq('product_id', prodId);
           await supabase.from('product_variants').insert(
             perfume.variants.map((v) => ({
@@ -289,7 +294,6 @@ export async function initializeAndSeedDatabase(
       }
     }
 
-    // Re-check statuses after seeding
     statuses = await Promise.all(REQUIRED_TABLES.map((t) => checkSingleTableStatus(t)));
   }
 
@@ -299,8 +303,8 @@ export async function initializeAndSeedDatabase(
     seededCount: seededCount || SEED_PERFUMES.length,
     tables: statuses,
     summaryMessage: allCloudTablesReady
-      ? `All 8 Supabase tables are live & seeded (${SEED_PERFUMES.length} luxury perfumes with 30ml/50ml/100ml variants).`
-      : `Auto-Initialized Local Vault active with ${SEED_PERFUMES.length} luxury perfumes (30ml, 50ml, 100ml variants), coupons, and store settings. All storefront & admin features are 100% operational and will auto-sync to Supabase Cloud once tables are created.`,
+      ? `All 8 Supabase tables are live & seeded (${SEED_PERFUMES.length} luxury perfumes with 20ml/50ml/100ml variants).`
+      : `Auto-Initialized Local Vault active with ${SEED_PERFUMES.length} luxury perfumes (20ml, 50ml, 100ml variants), coupons, and store settings.`,
     timestamp: new Date().toLocaleTimeString('en-IN')
   };
 

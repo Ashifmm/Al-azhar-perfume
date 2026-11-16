@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Search, ShoppingBag, Menu, X, ArrowRight } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { LuxuryImage } from './LuxuryImage';
+import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 import { BrandCrest } from './BrandCrest';
 
 export const Navbar: React.FC = React.memo(() => {
@@ -52,8 +52,8 @@ export const Navbar: React.FC = React.memo(() => {
   };
 
   const navLinks = [
-    { label: 'Collection', path: '/shop' },
-    { label: 'Oudh Reserve', path: '/shop?family=Woody+Oudh' },
+    { label: 'Collection (83)', path: '/shop' },
+    { label: 'Oudh Reserve', path: '/shop?family=Woody+%26+Oudh' },
     { label: 'Royal Editions', path: '/shop?tier=Royal+Editions' },
     { label: 'Heritage', path: '/about' },
     { label: 'Concierge', path: '/contact' }
@@ -277,7 +277,7 @@ export const Navbar: React.FC = React.memo(() => {
                       className="flex items-center gap-3.5 p-2.5 rounded bg-[#F8F5EE] hover:bg-[#F3EFE4] border border-[#E6DCB8] transition-colors"
                     >
                       <div className="w-14 h-14 rounded overflow-hidden shrink-0 bg-white border border-[#E6DCB8]">
-                        <LuxuryImage src={item.images[0]} alt={item.name} sizes="64px" />
+                        <PerfumeBottleDisplay perfumeName={item.name} sizeMl={50} compact />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="font-serif-luxury text-base font-semibold text-[#1A1513] truncate">
@@ -287,7 +287,7 @@ export const Navbar: React.FC = React.memo(() => {
                           {item.family} · {item.longevity}
                         </p>
                         <p className="text-xs font-mono-tabular font-semibold text-[#9A752C] mt-0.5">
-                          From {formatINR(item.variants[0]?.price || 4490)}
+                          From {formatINR(item.variants[0]?.price || 499)}
                         </p>
                       </div>
                     </Link>

@@ -13,13 +13,13 @@ import { motion } from 'motion/react';
 import {
   HERITAGE_IMAGE,
   TESTIMONIALS,
-  UNSPLASH_PERFUME_FLACONS,
   resolvePerfumeImageUrl
 } from '../data/perfumes';
 import { CollectionTier, FragranceFamily } from '../types/perfume';
 import { useStore } from '../context/StoreContext';
 import { ProductCard } from '../components/ProductCard';
 import { LuxuryImage } from '../components/LuxuryImage';
+import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { RevealOnScroll } from '../components/RevealOnScroll';
 import { BrandCrest } from '../components/BrandCrest';
 
@@ -121,41 +121,36 @@ const FAMILIES: {
   arabic: string;
   description: string;
   signatureNote: string;
-  image: string;
 }[] = [
   {
-    family: 'Woody Oudh',
+    family: 'Woody & Oudh',
     arabic: 'العود الخشبي المعتق',
     description: '20-year aged Cambodian Koh Kong & Upper Assam agarwood distilled in copper alembics.',
-    signatureNote: 'Aged Agarwood · Mysore Santal',
-    image: resolvePerfumeImageUrl(
-      '/src/assets/images/product_sultan_al_oudh_1794381141652.jpg'
-    )
+    signatureNote: 'Aged Agarwood · Mysore Santal'
   },
   {
-    family: 'Oriental Amber',
+    family: 'Fresh & Aquatic',
+    arabic: 'نسيم البحر والحمضيات',
+    description: 'Crystalline Mediterranean sea spray, Calabrian bergamot, and mineral ambergris.',
+    signatureNote: 'Marine Accord · Bergamot · Ambroxan'
+  },
+  {
+    family: 'Amber & Oriental',
     arabic: 'العنبر الشرقي الملكي',
-    description: 'Sacred Omani green Hojari frankincense melted into golden Andalusian labdanum resin.',
-    signatureNote: 'Baltic Amber · Khorasan Saffron',
-    image: resolvePerfumeImageUrl(
-      '/src/assets/images/product_royal_amber_noir_1794381143427.jpg'
-    )
+    description: 'Sacred Omani Hojari frankincense melted into golden labdanum and Kashmiri saffron.',
+    signatureNote: 'Baltic Amber · Saffron · Tobacco'
   },
   {
-    family: 'Floral',
-    arabic: 'ورد الطائف الدمشقي',
-    description: 'First-harvest high-altitude Taif damask roses steeped in Florentine orris and velvet oudh.',
-    signatureNote: 'Taif Rose Otto · Midnight Iris',
-    image: resolvePerfumeImageUrl(
-      '/src/assets/images/product_imperial_rose_musk_1794381144312.jpg'
-    )
+    family: 'Floral & Musky',
+    arabic: 'ورد الطائف والمسك الأبيض',
+    description: 'First-harvest high-altitude Taif damask roses steeped in pure Tahara white musk.',
+    signatureNote: 'Taif Rose Otto · Tahara White Musk'
   },
   {
-    family: 'Fresh Musks',
-    arabic: 'المسك الأبيض الطاهر',
-    description: 'Luminous Madinah-tradition white Tahara musk layered with white lotus and creamy sandalwood.',
-    signatureNote: 'Tahara White Musk · Ambrette',
-    image: UNSPLASH_PERFUME_FLACONS.musk
+    family: 'Sweet & Gourmand',
+    arabic: 'الفانيليا الملكية والكاكاو',
+    description: 'Aged Madagascar vanilla caviar, roasted tonka bean, and dark artisanal praline.',
+    signatureNote: 'Bourbon Vanilla · Roasted Tonka'
   }
 ];
 
@@ -192,13 +187,13 @@ export const HomePage: React.FC = () => {
     setTilt({ rx: 0, ry: 0, gx: 50, gy: 50 });
   }, []);
 
-  const displayedPerfumes = useMemo(
-    () =>
-      activeCollection === 'All'
-        ? perfumes.slice(0, 6)
-        : perfumes.filter((p) => p.collectionTier === activeCollection),
-    [perfumes, activeCollection]
-  );
+  const displayedPerfumes = useMemo(() => {
+    if (activeCollection === 'All') {
+      const bestsellers = perfumes.filter((p) => p.isBestseller);
+      return (bestsellers.length >= 6 ? bestsellers : perfumes).slice(0, 6);
+    }
+    return perfumes.filter((p) => p.collectionTier === activeCollection).slice(0, 6);
+  }, [perfumes, activeCollection]);
 
   const displayedNotes = useMemo(
     () =>
@@ -211,17 +206,9 @@ export const HomePage: React.FC = () => {
   const heroWhatsAppUrl = useMemo(
     () =>
       `https://wa.me/${getFormattedWhatsAppNumber()}?text=${encodeURIComponent(
-        `Salam & Greetings ${storeSettings.store_name} Concierge, I would like a bespoke consultation on your Royal Oudh, Musk & Amber flacons.`
+        `Salam & Greetings ${storeSettings.store_name} Concierge, I would like a bespoke consultation on your 83 Royal Oudh, Musk & Amber flacons (20ml, 50ml, 100ml).`
       )}`,
     [getFormattedWhatsAppNumber, storeSettings.store_name]
-  );
-
-  const featuredFlaconImage = useMemo(
-    () =>
-      resolvePerfumeImageUrl(
-        '/src/assets/images/product_sultan_al_oudh_1794381141652.jpg'
-      ),
-    []
   );
 
   return (
@@ -382,29 +369,28 @@ export const HomePage: React.FC = () => {
 
               {/* Flacon Visual Stage */}
               <Link
-                to="/product/sultan-al-oudh"
+                to="/product/imperial-oud"
                 className="block relative aspect-[4/3] w-full rounded-xl overflow-hidden border border-[#E6DCB8]"
               >
-                <LuxuryImage
-                  src={featuredFlaconImage}
-                  alt="Sultan Al Oudh 3D Royal Crystal Flacon"
+                <PerfumeBottleDisplay
+                  perfumeName="Imperial Oud"
+                  sizeMl={50}
                   priority
-                  showBrandPlaque
-                  sizes="(max-width: 640px) 260px, 320px"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                  showWatermark
+                  className="w-full h-full group-hover:scale-105 transition-transform duration-700"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#1A1513]/75 via-transparent to-transparent pointer-events-none" />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#1A1513]/70 via-transparent to-transparent pointer-events-none" />
 
-                <span className="absolute top-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#FFF2C2] to-[#C5A059] text-[#1A1513] text-[9.5px] font-bold uppercase tracking-widest shadow-xs">
-                  Crown Flacon · 38% Extrait
+                <span className="absolute top-2.5 left-2.5 z-20 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#FFF2C2] to-[#C5A059] text-[#1A1513] text-[9.5px] font-bold uppercase tracking-widest shadow-xs">
+                  Crown Flacon · 20ml / 50ml / 100ml
                 </span>
 
-                <div className="absolute bottom-2.5 left-3 z-10 text-left">
+                <div className="absolute bottom-2.5 left-3 z-20 text-left">
                   <p className="font-serif-luxury text-base sm:text-lg font-bold text-white leading-tight">
-                    Sultan Al Oudh
+                    Imperial Oud
                   </p>
                   <p className="text-[10px] text-[#F3E5AB] tracking-wider uppercase">
-                    Aged Cambodian Agarwood &amp; Saffron
+                    Cambodian Agarwood &amp; Saffron · ₹999
                   </p>
                 </div>
               </Link>
@@ -656,7 +642,7 @@ export const HomePage: React.FC = () => {
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               {FAMILIES.map((item) => (
                 <Link
                   key={item.family}
@@ -665,7 +651,7 @@ export const HomePage: React.FC = () => {
                 >
                   <div>
                     <p className="text-[11px] text-[#9A752C] font-serif-luxury">{item.arabic}</p>
-                    <p className="font-serif-luxury text-xl font-bold text-[#1A1513] group-hover:text-[#9A752C] transition-colors">
+                    <p className="font-serif-luxury text-lg font-bold text-[#1A1513] group-hover:text-[#9A752C] transition-colors">
                       {item.family}
                     </p>
                     <p className="text-xs text-[#524E48] mt-0.5">{item.signatureNote}</p>

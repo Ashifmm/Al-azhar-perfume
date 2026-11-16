@@ -42,27 +42,27 @@ const INITIAL_SAMPLE_ORDERS: ConfirmedOrder[] = [
     items: [],
     orderItems: [
       {
-        productId: 'azhar-01',
-        productTitle: 'Sultan Al Oudh',
+        productId: 'azhar-39',
+        productTitle: 'Imperial Oud',
         sizeMl: 100,
-        price: 14900,
+        price: 1699,
         quantity: 1,
-        sku: 'AZ-SAO-100'
+        sku: 'AZ-IO39-100'
       },
       {
-        productId: 'azhar-04',
-        productTitle: 'Imperial Rose & Musk',
+        productId: 'azhar-63',
+        productTitle: 'Rose Resala',
         sizeMl: 50,
-        price: 7290,
+        price: 999,
         quantity: 1,
-        sku: 'AZ-IRM-050'
+        sku: 'AZ-RR63-050'
       }
     ],
-    subtotal: 22190,
+    subtotal: 2698,
     discountAmount: 0,
     couponCode: null,
     shippingFee: 0,
-    totalAmount: 22190,
+    totalAmount: 2698,
     paymentMethod: 'Razorpay',
     paymentStatus: 'Paid',
     orderStatus: 'Processing'
@@ -81,19 +81,19 @@ const INITIAL_SAMPLE_ORDERS: ConfirmedOrder[] = [
     items: [],
     orderItems: [
       {
-        productId: 'azhar-02',
-        productTitle: 'Royal Amber Noir',
+        productId: 'azhar-24',
+        productTitle: "Sheikh's Reserve",
         sizeMl: 50,
-        price: 6890,
+        price: 999,
         quantity: 1,
-        sku: 'AZ-RAN-050'
+        sku: 'AZ-SR24-050'
       }
     ],
-    subtotal: 6890,
-    discountAmount: 689,
+    subtotal: 999,
+    discountAmount: 100,
     couponCode: 'WELCOME10',
     shippingFee: 0,
-    totalAmount: 6201,
+    totalAmount: 899,
     paymentMethod: 'COD',
     paymentStatus: 'Pending',
     orderStatus: 'Pending'
@@ -154,11 +154,11 @@ interface StoreContextType {
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
-const CART_STORAGE_KEY = 'al_azhar_royal_cart_v3';
-const LOCAL_PERFUMES_KEY = 'al_azhar_local_perfumes_v3';
-const LOCAL_ORDERS_KEY = 'al_azhar_local_orders_v2';
-const LOCAL_COUPONS_KEY = 'al_azhar_local_coupons_v2';
-const LOCAL_SETTINGS_KEY = 'al_azhar_local_settings_v2';
+const CART_STORAGE_KEY = 'al_azhar_royal_cart_v4';
+const LOCAL_PERFUMES_KEY = 'al_azhar_local_perfumes_v4';
+const LOCAL_ORDERS_KEY = 'al_azhar_local_orders_v4';
+const LOCAL_COUPONS_KEY = 'al_azhar_local_coupons_v4';
+const LOCAL_SETTINGS_KEY = 'al_azhar_local_settings_v4';
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [allPerfumesAdmin, setAllPerfumesAdmin] = useState<Perfume[]>(() => {
@@ -166,12 +166,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const saved = localStorage.getItem(LOCAL_PERFUMES_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed) && parsed.length >= SEED_PERFUMES.length) {
           return parsed.map((p: Perfume, idx: number) => ({
             ...p,
-            images: Array.isArray(p.images) && p.images.length > 0
-              ? p.images.map((img, i) => resolvePerfumeImageUrl(img, idx + i))
-              : [resolvePerfumeImageUrl(undefined, idx)]
+            images:
+              Array.isArray(p.images) && p.images.length > 0
+                ? p.images.map((img, i) => resolvePerfumeImageUrl(img, idx + i))
+                : [resolvePerfumeImageUrl(undefined, idx)]
           }));
         }
       }
@@ -237,7 +238,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       mode: 'auto_local_vault',
       message: 'Initialized in Local Vault'
     })),
-    summaryMessage: 'Auto-Initialized Local Vault with 8 luxury perfumes & variants.',
+    summaryMessage: `Auto-Initialized Local Vault with ${SEED_PERFUMES.length} luxury perfumes (20ml, 50ml, 100ml variants).`,
     timestamp: new Date().toLocaleTimeString('en-IN')
   }));
 
@@ -301,54 +302,64 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const mappedVariants: SizeVariant[] =
       prodVariants.length > 0
         ? prodVariants.map((v) => {
-            const sizeMl = (Number(v.size_ml) === 30 || Number(v.size_ml) === 100
-              ? Number(v.size_ml)
-              : 50) as 30 | 50 | 100;
+            const rawSize = Number(v.size_ml);
+            const sizeMl = (rawSize === 20 || rawSize === 30
+              ? 20
+              : rawSize === 100
+              ? 100
+              : 50) as 20 | 50 | 100;
             const sizeLabel = `${sizeMl}ml` as BottleSize;
-            const regularPrice = Number(v.price) || 5990;
-            const salePrice = Number(v.sale_price) > 0 ? Number(v.sale_price) : regularPrice;
+            const defaultSale = sizeMl === 20 ? 499 : sizeMl === 100 ? 1699 : 999;
+            const defaultMrp = sizeMl === 20 ? 699 : sizeMl === 100 ? 2299 : 1399;
+            const regularPrice = Number(v.price) || defaultMrp;
+            const salePrice = Number(v.sale_price) > 0 ? Number(v.sale_price) : defaultSale;
             return {
               id: v.id,
               size: sizeLabel,
               sizeMl,
               price: salePrice,
-              originalPrice: regularPrice >= salePrice ? regularPrice : Math.round(salePrice * 1.18),
-              stockQuantity: Number(v.stock_quantity ?? 20),
+              originalPrice: regularPrice >= salePrice ? regularPrice : defaultMrp,
+              stockQuantity: Number(v.stock_quantity ?? 30),
               sku: v.sku || `AZ-${sizeMl}`,
-              inStock: Number(v.stock_quantity ?? 20) > 0,
-              concentrationLabel: `${sizeLabel} Crystal Flacon · Extrait de Parfum`
+              inStock: Number(v.stock_quantity ?? 30) > 0,
+              concentrationLabel:
+                sizeMl === 20
+                  ? '20ml Travel Flacon · Extrait de Parfum'
+                  : sizeMl === 100
+                  ? '100ml Royal Reserve · Extrait de Parfum'
+                  : '50ml Signature Flacon · Extrait de Parfum'
             };
           })
         : [
             {
-              size: '30ml',
-              sizeMl: 30,
-              price: 4490,
-              originalPrice: 5490,
-              stockQuantity: 20,
-              sku: 'AZ-030',
+              size: '20ml',
+              sizeMl: 20,
+              price: 499,
+              originalPrice: 699,
+              stockQuantity: 35,
+              sku: 'AZ-020',
               inStock: true,
-              concentrationLabel: '30ml Flacon · Extrait'
+              concentrationLabel: '20ml Travel Flacon · Extrait de Parfum'
             },
             {
               size: '50ml',
               sizeMl: 50,
-              price: 6990,
-              originalPrice: 8490,
-              stockQuantity: 25,
+              price: 999,
+              originalPrice: 1399,
+              stockQuantity: 45,
               sku: 'AZ-050',
               inStock: true,
-              concentrationLabel: '50ml Flacon · Extrait'
+              concentrationLabel: '50ml Signature Flacon · Extrait de Parfum'
             },
             {
               size: '100ml',
               sizeMl: 100,
-              price: 11990,
-              originalPrice: 14500,
-              stockQuantity: 15,
+              price: 1699,
+              originalPrice: 2299,
+              stockQuantity: 25,
               sku: 'AZ-100',
               inStock: true,
-              concentrationLabel: '100ml Decanter · Extrait'
+              concentrationLabel: '100ml Royal Reserve · Extrait de Parfum'
             }
           ];
 
@@ -363,23 +374,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .map((img, idx) => resolvePerfumeImageUrl(img.image_url, idx))
       .filter(Boolean);
 
-    const allNoteStrings = [...topArr, ...heartArr, ...baseArr].join(' ').toLowerCase();
-    const detectedKeyNotes: ('Oudh' | 'Rose' | 'Amber' | 'Saffron' | 'Sandalwood' | 'Musk')[] = [];
-    if (allNoteStrings.includes('oud') || prod.fragrance_family === 'Woody Oudh') detectedKeyNotes.push('Oudh');
-    if (allNoteStrings.includes('rose') || prod.fragrance_family === 'Floral') detectedKeyNotes.push('Rose');
-    if (allNoteStrings.includes('amber') || prod.fragrance_family === 'Oriental Amber') detectedKeyNotes.push('Amber');
-    if (allNoteStrings.includes('saffron') || allNoteStrings.includes('zafran')) detectedKeyNotes.push('Saffron');
-    if (allNoteStrings.includes('sandal') || allNoteStrings.includes('santal')) detectedKeyNotes.push('Sandalwood');
-    if (allNoteStrings.includes('musk') || prod.fragrance_family === 'Fresh Musks') detectedKeyNotes.push('Musk');
-    if (detectedKeyNotes.length === 0) detectedKeyNotes.push('Oudh', 'Amber', 'Saffron');
+    const detectedKeyNotes: string[] = [
+      topArr[0] || 'Saffron',
+      heartArr[0] || 'Oudh',
+      baseArr[0] || 'Amber'
+    ];
+
+    const rawFam = String(prod.fragrance_family || '');
+    const normalizedFamily: FragranceFamily =
+      rawFam === 'Fresh & Aquatic' ||
+      rawFam === 'Woody & Oudh' ||
+      rawFam === 'Amber & Oriental' ||
+      rawFam === 'Floral & Musky' ||
+      rawFam === 'Sweet & Gourmand'
+        ? (rawFam as FragranceFamily)
+        : rawFam.includes('Fresh')
+        ? 'Fresh & Aquatic'
+        : rawFam.includes('Amber')
+        ? 'Amber & Oriental'
+        : rawFam.includes('Floral')
+        ? 'Floral & Musky'
+        : 'Woody & Oudh';
 
     return {
       id: prod.id,
       slug: prod.slug || prod.id,
       name: prod.title,
-      arabicTitle: 'عطر الأزهر الملكي',
-      subtitle: `${prod.fragrance_family || 'Woody Oudh'} · ${prod.longevity || '14+ Hours'}`,
-      family: (prod.fragrance_family as FragranceFamily) || 'Woody Oudh',
+      arabicTitle: 'عطر الأزهر الملكي الفاخر',
+      subtitle: `${normalizedFamily} · ${prod.longevity || '12-16 Hours'}`,
+      family: normalizedFamily,
       gender: (prod.gender as GenderCategory) || 'Unisex',
       collectionTier: prod.is_bestseller
         ? 'Bestsellers'
@@ -391,7 +414,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       status: (prod.status as 'active' | 'draft' | 'archived') || 'active',
       concentration: 'Extrait de Parfum',
       oilConcentrationPct: 36,
-      longevity: (prod.longevity as any) || '14+ Hours',
+      longevity: (prod.longevity as any) || '12-16 Hours',
       sillage: 'Royal Trail',
       rating: 4.94,
       reviewCount: 128,
@@ -412,12 +435,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         base: baseArr.map((name) => ({
           name,
           origin: 'Aged Fixative Vault',
-          description: 'Long-lasting foundation note delivering 14–18+ hours of sillage.'
+          description: 'Long-lasting foundation note delivering 12–16+ hours of sillage.'
         }))
       },
       variants: mappedVariants,
       images: prodImages.length > 0 ? prodImages : [HERO_IMAGE],
-      craftsmanshipNote: 'Small-batch Copper Alembic Distillation · IFRA Certified'
+      craftsmanshipNote: 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
     };
   };
 
@@ -464,7 +487,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const { data: prodsData, error: prodsErr } = await supabase
           .from('products')
           .select('*')
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: true });
 
         if (!prodsErr && prodsData && prodsData.length > 0) {
           const [variantsRes, notesRes, imagesRes] = await Promise.all([
@@ -479,7 +502,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               : Promise.resolve({ data: [] })
           ]);
 
-          const mapped = prodsData.map((p) =>
+          const mappedFromDb = prodsData.map((p) =>
             mapDbRowToPerfume(
               p,
               variantsRes.data || [],
@@ -487,7 +510,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               imagesRes.data || []
             )
           );
-          setAllPerfumesAdmin(mapped);
+
+          // Ensure all 83 seed perfumes are present even if DB had a partial set
+          const dbSlugs = new Set(mappedFromDb.map((m) => m.slug));
+          const missingSeeds = SEED_PERFUMES.filter((s) => !dbSlugs.has(s.slug));
+          setAllPerfumesAdmin([...mappedFromDb, ...missingSeeds]);
         }
       }
 
@@ -956,34 +983,34 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? perfumeData.variants
         : [
             {
-              size: '30ml',
-              sizeMl: 30,
-              price: 4490,
-              originalPrice: 5490,
-              stockQuantity: 20,
-              sku: `AZ-${slug.slice(0, 3).toUpperCase()}-030`,
+              size: '20ml',
+              sizeMl: 20,
+              price: 499,
+              originalPrice: 699,
+              stockQuantity: 35,
+              sku: `AZ-${slug.slice(0, 3).toUpperCase()}-020`,
               inStock: true,
-              concentrationLabel: '30ml Flacon · Extrait'
+              concentrationLabel: '20ml Travel Flacon · Extrait de Parfum'
             },
             {
               size: '50ml',
               sizeMl: 50,
-              price: 6990,
-              originalPrice: 8490,
-              stockQuantity: 25,
+              price: 999,
+              originalPrice: 1399,
+              stockQuantity: 45,
               sku: `AZ-${slug.slice(0, 3).toUpperCase()}-050`,
               inStock: true,
-              concentrationLabel: '50ml Flacon · Extrait'
+              concentrationLabel: '50ml Signature Flacon · Extrait de Parfum'
             },
             {
               size: '100ml',
               sizeMl: 100,
-              price: 11990,
-              originalPrice: 14500,
-              stockQuantity: 15,
+              price: 1699,
+              originalPrice: 2299,
+              stockQuantity: 25,
               sku: `AZ-${slug.slice(0, 3).toUpperCase()}-100`,
               inStock: true,
-              concentrationLabel: '100ml Decanter · Extrait'
+              concentrationLabel: '100ml Royal Reserve · Extrait de Parfum'
             }
           ];
 
@@ -1002,9 +1029,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           title,
           slug,
           description: perfumeData.story || perfumeData.shortDescription || '',
-          fragrance_family: perfumeData.family || 'Woody Oudh',
+          fragrance_family: perfumeData.family || 'Woody & Oudh',
           gender: perfumeData.gender || 'Unisex',
-          longevity: perfumeData.longevity || '14+ Hours',
+          longevity: perfumeData.longevity || '12-16 Hours',
           is_featured: Boolean(perfumeData.isFeatured),
           is_bestseller: Boolean(perfumeData.isBestseller),
           status: perfumeData.status || 'active'
@@ -1072,9 +1099,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       id: savedId,
       slug,
       name: title,
-      arabicTitle: perfumeData.arabicTitle || 'عطر الأزهر الملكي',
-      subtitle: `${perfumeData.family || 'Woody Oudh'} · ${perfumeData.longevity || '14+ Hours'}`,
-      family: (perfumeData.family as FragranceFamily) || 'Woody Oudh',
+      arabicTitle: perfumeData.arabicTitle || 'عطر الأزهر الملكي الفاخر',
+      subtitle: `${perfumeData.family || 'Woody & Oudh'} · ${perfumeData.longevity || '12-16 Hours'}`,
+      family: (perfumeData.family as FragranceFamily) || 'Woody & Oudh',
       gender: (perfumeData.gender as GenderCategory) || 'Unisex',
       collectionTier: perfumeData.isBestseller
         ? 'Bestsellers'
@@ -1086,13 +1113,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       status: perfumeData.status || 'active',
       concentration: 'Extrait de Parfum',
       oilConcentrationPct: 36,
-      longevity: (perfumeData.longevity as any) || '14+ Hours',
+      longevity: (perfumeData.longevity as any) || '12-16 Hours',
       sillage: 'Royal Trail',
       rating: 4.95,
       reviewCount: 112,
       shortDescription: perfumeData.shortDescription || perfumeData.story || '',
       story: perfumeData.story || perfumeData.shortDescription || '',
-      keyNotes: perfumeData.keyNotes || ['Oudh', 'Amber', 'Saffron'],
+      keyNotes: perfumeData.keyNotes || [topNames[0] || 'Saffron', heartNames[0] || 'Oudh', baseNames[0] || 'Amber'],
       pyramid: perfumeData.pyramid || {
         top: topNames.map((n) => ({ name: n, origin: 'Royal Reserve', description: 'Top note' })),
         heart: heartNames.map((n) => ({ name: n, origin: 'Royal Reserve', description: 'Heart note' })),
@@ -1100,7 +1127,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
       variants: variantsToSave,
       images: imagesList,
-      craftsmanshipNote: 'Small-batch Copper Alembic Distillation'
+      craftsmanshipNote: 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
     };
 
     setAllPerfumesAdmin((prev) => {

@@ -1,10 +1,22 @@
-import { Perfume, CustomerTestimonial, StoreSettings, CouponRecord } from '../types/perfume';
+import {
+  Perfume,
+  CustomerTestimonial,
+  StoreSettings,
+  CouponRecord,
+  FragranceFamily,
+  GenderCategory,
+  CollectionTier
+} from '../types/perfume';
 import heroArabianOudhAsset from '../assets/images/hero_arabian_oudh_1794381140642.jpg';
 import heritageDistilleryAsset from '../assets/images/heritage_distillery_craft_1794381145860.jpg';
 import productSultanAsset from '../assets/images/product_sultan_al_oudh_1794381141652.jpg';
 import productAmberAsset from '../assets/images/product_royal_amber_noir_1794381143427.jpg';
 import productRoseAsset from '../assets/images/product_imperial_rose_musk_1794381144312.jpg';
 import productDehnAsset from '../assets/images/product_dehn_al_oudh_1794381146191.jpg';
+import bottle20mlAsset from '../assets/bottles/bottle-20ml.png';
+import bottle50mlAsset from '../assets/bottles/bottle-50ml.png';
+import bottle100mlAsset from '../assets/bottles/bottle-100ml.png';
+import labelStickerAsset from '../assets/bottles/label-sticker.png';
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: 1,
@@ -12,8 +24,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   whatsapp_number: '7017652090',
   contact_email: 'alazharperfumes.in@gmail.com',
   instagram_url: 'https://www.instagram.com/alazharperfumes.official/',
-  free_shipping_threshold: 1499,
-  shipping_charge: 99
+  free_shipping_threshold: 999,
+  shipping_charge: 79
 };
 
 export const WHATSAPP_NUMBER = '917017652090';
@@ -24,8 +36,8 @@ export const DEFAULT_COUPONS: CouponRecord[] = [
     code: 'WELCOME10',
     discount_type: 'percentage',
     discount_value: 10,
-    min_order_value: 999,
-    max_discount: 2500,
+    min_order_value: 499,
+    max_discount: 1000,
     is_active: true
   },
   {
@@ -33,7 +45,7 @@ export const DEFAULT_COUPONS: CouponRecord[] = [
     code: 'ROYAL200',
     discount_type: 'fixed',
     discount_value: 200,
-    min_order_value: 1499,
+    min_order_value: 999,
     max_discount: 200,
     is_active: true
   },
@@ -42,8 +54,8 @@ export const DEFAULT_COUPONS: CouponRecord[] = [
     code: 'ROYAL15',
     discount_type: 'percentage',
     discount_value: 15,
-    min_order_value: 2499,
-    max_discount: 3500,
+    min_order_value: 1499,
+    max_discount: 1500,
     is_active: true
   },
   {
@@ -51,46 +63,46 @@ export const DEFAULT_COUPONS: CouponRecord[] = [
     code: 'AZHAR10',
     discount_type: 'percentage',
     discount_value: 10,
-    min_order_value: 500,
-    max_discount: 2000,
+    min_order_value: 499,
+    max_discount: 1000,
     is_active: true
   }
 ];
 
-// Verified High-Resolution Luxury Perfume Flacon Unsplash CDN Links
 export const UNSPLASH_PERFUME_FLACONS = {
-  sultan: 'https://images.unsplash.com/photo-1594035910387-fea47794261f?auto=format&fit=crop&w=900&q=82',
-  amber: 'https://images.unsplash.com/photo-1541643600914-78b084683601?auto=format&fit=crop&w=900&q=82',
-  rose: 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=900&q=82',
-  dehn: 'https://images.unsplash.com/photo-1588405748880-12d1d2a59f75?auto=format&fit=crop&w=900&q=82',
-  musk: 'https://images.unsplash.com/photo-1615634260167-c8cdede054de?auto=format&fit=crop&w=900&q=82',
-  saffron: 'https://images.unsplash.com/photo-1523293182086-7651a899d37f?auto=format&fit=crop&w=900&q=82'
+  sultan: bottle50mlAsset,
+  amber: bottle100mlAsset,
+  rose: bottle50mlAsset,
+  dehn: bottle20mlAsset,
+  musk: bottle50mlAsset,
+  saffron: bottle100mlAsset
 } as const;
 
 export const UNSPLASH_FALLBACK_LIST: string[] = [
-  UNSPLASH_PERFUME_FLACONS.sultan,
-  UNSPLASH_PERFUME_FLACONS.amber,
-  UNSPLASH_PERFUME_FLACONS.rose,
-  UNSPLASH_PERFUME_FLACONS.dehn,
-  UNSPLASH_PERFUME_FLACONS.musk,
-  UNSPLASH_PERFUME_FLACONS.saffron
+  bottle50mlAsset,
+  bottle20mlAsset,
+  bottle100mlAsset
 ];
 
-export const HERO_IMAGE = heroArabianOudhAsset || UNSPLASH_PERFUME_FLACONS.sultan;
-export const HERITAGE_IMAGE = heritageDistilleryAsset || UNSPLASH_PERFUME_FLACONS.saffron;
+export const HERO_IMAGE = bottle50mlAsset || heroArabianOudhAsset;
+export const HERITAGE_IMAGE = heritageDistilleryAsset || productSultanAsset;
 
-const IMG_SULTAN = productSultanAsset || UNSPLASH_PERFUME_FLACONS.sultan;
-const IMG_AMBER = productAmberAsset || UNSPLASH_PERFUME_FLACONS.amber;
-const IMG_ROSE = productRoseAsset || UNSPLASH_PERFUME_FLACONS.rose;
-const IMG_DEHN = productDehnAsset || UNSPLASH_PERFUME_FLACONS.dehn;
+const IMG_SULTAN = productSultanAsset || bottle50mlAsset;
+const IMG_AMBER = productAmberAsset || bottle100mlAsset;
+const IMG_ROSE = productRoseAsset || bottle50mlAsset;
+const IMG_DEHN = productDehnAsset || bottle20mlAsset;
 
 const LEGACY_ASSET_PATH_MAP: Record<string, string> = {
-  '/src/assets/images/hero_arabian_oudh_1794381140642.jpg': HERO_IMAGE,
+  '/src/assets/images/hero_arabian_oudh_1794381140642.jpg': heroArabianOudhAsset,
   '/src/assets/images/heritage_distillery_craft_1794381145860.jpg': HERITAGE_IMAGE,
   '/src/assets/images/product_sultan_al_oudh_1794381141652.jpg': IMG_SULTAN,
   '/src/assets/images/product_royal_amber_noir_1794381143427.jpg': IMG_AMBER,
   '/src/assets/images/product_imperial_rose_musk_1794381144312.jpg': IMG_ROSE,
-  '/src/assets/images/product_dehn_al_oudh_1794381146191.jpg': IMG_DEHN
+  '/src/assets/images/product_dehn_al_oudh_1794381146191.jpg': IMG_DEHN,
+  '/src/assets/bottles/bottle-20ml.png': bottle20mlAsset,
+  '/src/assets/bottles/bottle-50ml.png': bottle50mlAsset,
+  '/src/assets/bottles/bottle-100ml.png': bottle100mlAsset,
+  '/src/assets/bottles/label-sticker.png': labelStickerAsset
 };
 
 export function resolvePerfumeImageUrl(rawUrl?: string, fallbackSeed = 0): string {
@@ -98,811 +110,1034 @@ export function resolvePerfumeImageUrl(rawUrl?: string, fallbackSeed = 0): strin
     return UNSPLASH_FALLBACK_LIST[Math.abs(fallbackSeed) % UNSPLASH_FALLBACK_LIST.length];
   }
   const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return UNSPLASH_FALLBACK_LIST[Math.abs(fallbackSeed) % UNSPLASH_FALLBACK_LIST.length];
+  }
   if (LEGACY_ASSET_PATH_MAP[trimmed]) {
     return LEGACY_ASSET_PATH_MAP[trimmed];
   }
-  if (trimmed.includes('product_sultan_al_oudh')) return IMG_SULTAN;
-  if (trimmed.includes('product_royal_amber_noir')) return IMG_AMBER;
-  if (trimmed.includes('product_imperial_rose_musk')) return IMG_ROSE;
-  if (trimmed.includes('product_dehn_al_oudh')) return IMG_DEHN;
-  if (trimmed.includes('hero_arabian_oudh')) return HERO_IMAGE;
-  if (trimmed.includes('heritage_distillery_craft')) return HERITAGE_IMAGE;
-  return trimmed;
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:image/') ||
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('/')
+  ) {
+    return trimmed;
+  }
+  return UNSPLASH_FALLBACK_LIST[Math.abs(fallbackSeed) % UNSPLASH_FALLBACK_LIST.length];
 }
 
 export function getUnsplashFallbackByUrl(rawUrl?: string): string {
   if (!rawUrl) return UNSPLASH_PERFUME_FLACONS.sultan;
   const lower = rawUrl.toLowerCase();
-  if (lower.includes('amber')) return UNSPLASH_PERFUME_FLACONS.amber;
-  if (lower.includes('rose')) return UNSPLASH_PERFUME_FLACONS.rose;
-  if (lower.includes('dehn')) return UNSPLASH_PERFUME_FLACONS.dehn;
-  if (lower.includes('musk')) return UNSPLASH_PERFUME_FLACONS.musk;
-  if (lower.includes('heritage')) return UNSPLASH_PERFUME_FLACONS.saffron;
-  return UNSPLASH_PERFUME_FLACONS.sultan;
+  if (lower.includes('20ml')) return bottle20mlAsset;
+  if (lower.includes('100ml')) return bottle100mlAsset;
+  return bottle50mlAsset;
 }
 
-export const PERFUMES: Perfume[] = [
+// ============================================================================
+// 83 EXCLUSIVE PERFUMES SEED CATALOG (WITH 20ML, 50ML, 100ML VARIANTS)
+// ============================================================================
+
+const BESTSELLER_TITLES = new Set([
+  'Imperial Oud',
+  'Shamama Sultan',
+  "Sheikh's Reserve",
+  "Millionaire's Gold",
+  'Aqua Sultan',
+  'Majestic Oud',
+  'Rose Resala',
+  'Tobacco Noir',
+  'Shanaya Bloom',
+  'Velvet Addiction',
+  'Royal Elixir',
+  'Obsidian Heart'
+]);
+
+interface RawPerfumeSeed {
+  name: string;
+  family: FragranceFamily;
+  gender: GenderCategory;
+  longevity: '10-14 Hours' | '12-16 Hours';
+  top: [string, string];
+  heart: [string, string];
+  base: [string, string];
+  tagline: string;
+}
+
+const RAW_83_PERFUMES: RawPerfumeSeed[] = [
   {
-    id: 'azhar-01',
-    slug: 'sultan-al-oudh',
-    name: 'Sultan Al Oudh',
-    arabicTitle: 'سلطان العود الملكي',
-    subtitle: 'Aged Cambodian Agarwood & Smoked Saffron Extrait',
-    family: 'Woody Oudh',
+    name: 'Aqua Addiction',
+    family: 'Fresh & Aquatic',
     gender: 'Unisex',
-    collectionTier: 'Royal Editions',
-    isFeatured: true,
-    isBestseller: true,
-    status: 'active',
-    concentration: 'Extrait de Parfum',
-    oilConcentrationPct: 38,
-    longevity: '18+ Hours',
-    sillage: 'Royal Trail',
-    rating: 4.95,
-    reviewCount: 184,
-    shortDescription:
-      'An imperial composition of 20-year aged Koh Kong Cambodian agarwood, ceremonial Kashmiri saffron, and dark labdanum resin.',
-    story:
-      'Macerated for nine lunar cycles in hand-blown crystal vessels, Sultan Al Oudh is our crown jewel. Opening with a sear of crimson Kashmiri Mongra saffron and bruised cardamom pods, the heart unveils wild resinous agarwood harvested from ancient heartwood trees, settling into a regal base of black ambergris and Mysore sandalwood.',
-    keyNotes: ['Oudh', 'Saffron', 'Amber', 'Sandalwood'],
-    pyramid: {
-      top: [
-        {
-          name: 'Kashmiri Mongra Saffron',
-          origin: 'Pampore, Kashmir',
-          description: 'Warm leathery red stigmas harvested at dawn for a luminous spicy opening.'
-        },
-        {
-          name: 'Black Guatemalan Cardamom',
-          origin: 'Alta Verapaz',
-          description: 'Smoky, camphoraceous spice that lifts the dense wood resins.'
-        }
-      ],
-      heart: [
-        {
-          name: 'Aged Koh Kong Agarwood (Oudh)',
-          origin: 'Cambodia',
-          description: 'Dark, balsamic heartwood distilled in copper alembics with rich dried-plum undertones.'
-        },
-        {
-          name: 'Damask Rose Absolute',
-          origin: 'Taif Highlands',
-          description: 'Velvety crimson petals that temper the raw power of the agarwood.'
-        }
-      ],
-      base: [
-        {
-          name: 'Royal Black Ambergris',
-          origin: 'Arabian Sea',
-          description: 'Marine-warm, skin-binding fixative delivering an 18-hour royal trail.'
-        },
-        {
-          name: 'Mysore Sandalwood Heart',
-          origin: 'Karnataka, India',
-          description: 'Creamy, meditative lactonic wood that lingers on fabric for days.'
-        }
-      ]
-    },
-    variants: [
-      {
-        size: '30ml',
-        sizeMl: 30,
-        price: 5490,
-        originalPrice: 6500,
-        stockQuantity: 18,
-        sku: 'AZ-SAO-030',
-        inStock: true,
-        concentrationLabel: '30ml Travel Flacon · 38% Extrait'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 8490,
-        originalPrice: 9990,
-        stockQuantity: 24,
-        sku: 'AZ-SAO-050',
-        inStock: true,
-        concentrationLabel: '50ml Signature Crystal · 38% Extrait'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 14900,
-        originalPrice: 17500,
-        stockQuantity: 12,
-        sku: 'AZ-SAO-100',
-        inStock: true,
-        concentrationLabel: '100ml Sovereign Decanter · 38% Extrait'
-      }
-    ],
-    images: [IMG_SULTAN, HERO_IMAGE, IMG_DEHN, HERITAGE_IMAGE],
-    craftsmanshipNote: 'Batch #42 · Distilled in small copper stills & aged 270 days in oak.'
+    longevity: '10-14 Hours',
+    top: ['Calabrian Bergamot', 'Crisp Sea Spray'],
+    heart: ['Mediterranean Neroli', 'Blue Cypress'],
+    base: ['Mineral Ambergris', 'White Cedarwood'],
+    tagline: 'Crystalline Marine Breeze, Bergamot & Mineral Ambergris'
   },
   {
-    id: 'azhar-02',
-    slug: 'royal-amber-noir',
-    name: 'Royal Amber Noir',
-    arabicTitle: 'عنبر أسود ملكي',
-    subtitle: 'Fossilized Baltic Amber, Roasted Tonka & Omani Frankincense',
-    family: 'Oriental Amber',
-    gender: 'Unisex',
-    collectionTier: 'Bestsellers',
-    isFeatured: true,
-    isBestseller: true,
-    status: 'active',
-    concentration: 'Extrait de Parfum',
-    oilConcentrationPct: 34,
-    longevity: '14+ Hours',
-    sillage: 'Commanding',
-    rating: 4.92,
-    reviewCount: 246,
-    shortDescription:
-      'A regal embrace of molten golden labdanum, sacred Dhofar Hojari frankincense, and dark Madagascar vanilla bean.',
-    story:
-      'Inspired by the sunlit marble courtyards of Muscat and Paris, Royal Amber Noir drapes the skin in liquid gold. Sacred green Hojari frankincense smoke weaves through a molten core of Andalusian labdanum and benzoin tears, anchored by cedar and unrefined vanilla pods.',
-    keyNotes: ['Amber', 'Saffron', 'Sandalwood'],
-    pyramid: {
-      top: [
-        {
-          name: 'Green Hojari Frankincense',
-          origin: 'Dhofar, Oman',
-          description: 'Resinous sacred incense with a crisp citrus-pine brilliance.'
-        },
-        {
-          name: 'Ceylon Cinnamon Bark',
-          origin: 'Sri Lanka',
-          description: 'Delicate warm spice that ignites the amber accord.'
-        }
-      ],
-      heart: [
-        {
-          name: 'Andalusian Labdanum Resin',
-          origin: 'Southern Spain',
-          description: 'Deep, leathery-golden rockrose resin forming the opulent amber spine.'
-        },
-        {
-          name: 'Siam Benzoin Tears',
-          origin: 'Laos',
-          description: 'Balsamic, honeyed resin that rounds every sharp edge.'
-        }
-      ],
-      base: [
-        {
-          name: 'Cured Bourbon Vanilla Bean',
-          origin: 'Madagascar',
-          description: 'Dark, unsweetened pods with smoky guaiacol depth.'
-        },
-        {
-          name: 'Smoked Atlas Cedarwood',
-          origin: 'Morocco',
-          description: 'Dry, noble timber providing architectural structure.'
-        }
-      ]
-    },
-    variants: [
-      {
-        size: '30ml',
-        sizeMl: 30,
-        price: 4290,
-        originalPrice: 5200,
-        stockQuantity: 30,
-        sku: 'AZ-RAN-030',
-        inStock: true,
-        concentrationLabel: '30ml Travel Flacon · 34% Extrait'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 6890,
-        originalPrice: 8200,
-        stockQuantity: 28,
-        sku: 'AZ-RAN-050',
-        inStock: true,
-        concentrationLabel: '50ml Signature Crystal · 34% Extrait'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 11990,
-        originalPrice: 14500,
-        stockQuantity: 15,
-        sku: 'AZ-RAN-100',
-        inStock: true,
-        concentrationLabel: '100ml Sovereign Decanter · 34% Extrait'
-      }
-    ],
-    images: [IMG_AMBER, HERO_IMAGE, IMG_SULTAN, HERITAGE_IMAGE],
-    craftsmanshipNote: 'Hand-filtered through raw silk to preserve natural resin oils.'
-  },
-  {
-    id: 'azhar-03',
-    slug: 'dehn-al-oudh-royale',
-    name: 'Dehn Al Oudh Royale',
-    arabicTitle: 'دهن العود المعتق',
-    subtitle: 'Vintage Assam & Trat Artisanal Pure Oudh Reserve',
-    family: 'Woody Oudh',
-    gender: 'Men',
-    collectionTier: 'Royal Editions',
-    isFeatured: true,
-    isBestseller: false,
-    status: 'active',
-    concentration: 'Pure Dehn Al Oudh',
-    oilConcentrationPct: 45,
-    longevity: '18+ Hours',
-    sillage: 'Royal Trail',
-    rating: 4.98,
-    reviewCount: 119,
-    shortDescription:
-      'Unadulterated hydro-distilled wild Assam and Trat agarwood aged in crystal decanters for an intoxicating, noble woody aura.',
-    story:
-      'Crafted for true connoisseurs of traditional Arabian perfumery, Dehn Al Oudh Royale unites the rich warmth of vintage Assam Hindi oudh with the sweet, honeyed spice of Trat agarwood. Zero synthetic extenders—only pure liquid gold matured to perfection.',
-    keyNotes: ['Oudh', 'Sandalwood', 'Amber'],
-    pyramid: {
-      top: [
-        {
-          name: 'Wild Trat Agarwood',
-          origin: 'Eastern Thailand',
-          description: 'Sweet, spiced wood nectar with notes of dried fig and warm resin.'
-        },
-        {
-          name: 'Nutmeg Mace',
-          origin: 'Banda Islands',
-          description: 'Aromatic dry warmth that bridges top and heart.'
-        }
-      ],
-      heart: [
-        {
-          name: 'Vintage Assam Hindi Oudh',
-          origin: 'Upper Assam, India',
-          description: 'Deeply complex, leathery heartwood hydro-distilled over wood fires.'
-        },
-        {
-          name: 'Red Myrrh Gum',
-          origin: 'Somalia',
-          description: 'Bittersweet ancient resin adding cathedral-like solemnity.'
-        }
-      ],
-      base: [
-        {
-          name: 'Aged Indian Sandalwood',
-          origin: 'Tamil Nadu, India',
-          description: 'Velvety sandalwood oil used as the traditional co-distillation base.'
-        },
-        {
-          name: 'Fossilized Amber Oil',
-          origin: 'Himalayan Foothills',
-          description: 'Dry, smoky mineral amber distilled in earthen deg-bhapka vessels.'
-        }
-      ]
-    },
-    variants: [
-      {
-        size: '30ml',
-        sizeMl: 30,
-        price: 6990,
-        originalPrice: 8400,
-        stockQuantity: 10,
-        sku: 'AZ-DAO-030',
-        inStock: true,
-        concentrationLabel: '30ml Filigree Decanter · 45% Pure Reserve'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 10990,
-        originalPrice: 12900,
-        stockQuantity: 14,
-        sku: 'AZ-DAO-050',
-        inStock: true,
-        concentrationLabel: '50ml Filigree Decanter · 45% Pure Reserve'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 18990,
-        originalPrice: 22500,
-        stockQuantity: 8,
-        sku: 'AZ-DAO-100',
-        inStock: true,
-        concentrationLabel: '100ml Imperial Lattice Flacon · 45% Pure Reserve'
-      }
-    ],
-    images: [IMG_DEHN, IMG_SULTAN, HERO_IMAGE, HERITAGE_IMAGE],
-    craftsmanshipNote: 'Traditional Deg-Bhapka hydro-distillation · Single-estate heartwood.'
-  },
-  {
-    id: 'azhar-04',
-    slug: 'imperial-rose-and-musk',
-    name: 'Imperial Rose & Musk',
-    arabicTitle: 'ورد الطائف والمسك',
-    subtitle: 'Thirty-Petal Taif Damask Rose, White Gazelle Musk & Saffron',
-    family: 'Floral',
+    name: 'Fruity Paradise',
+    family: 'Sweet & Gourmand',
     gender: 'Women',
-    collectionTier: 'Bestsellers',
-    isFeatured: true,
-    isBestseller: true,
-    status: 'active',
-    concentration: 'Extrait de Parfum',
-    oilConcentrationPct: 35,
-    longevity: '14+ Hours',
-    sillage: 'Commanding',
-    rating: 4.94,
-    reviewCount: 212,
-    shortDescription:
-      'Over 4,000 hand-picked high-altitude Taif rose blossoms per bottle, woven with powdery white musk accord and golden saffron.',
-    story:
-      'High in the Sarawat Mountains of Taif, thirty-petal damask roses are harvested before sunrise when their essential oil concentration peaks. Imperial Rose & Musk captures that dewy, honey-spiced crimson bloom and rests it upon a cloud of botanical white musk, cashmere wood, and white amber.',
-    keyNotes: ['Rose', 'Musk', 'Saffron', 'Amber'],
-    pyramid: {
-      top: [
-        {
-          name: 'High-Altitude Taif Rose Otto',
-          origin: 'Al Hada, Taif',
-          description: 'Crisp, honeyed, lemon-tinged rose oil of unmatched radiance.'
-        },
-        {
-          name: 'Pink Peppercorn & Saffron',
-          origin: 'Reunion Island & Iran',
-          description: 'Sparkling rosy spice that highlights the fresh petals.'
-        }
-      ],
-      heart: [
-        {
-          name: 'Isparta Rose Absolute',
-          origin: 'Anatolia, Turkey',
-          description: 'Jammy, dark crimson velvet rose heart.'
-        },
-        {
-          name: 'Orris Butter (Iris Pallida)',
-          origin: 'Florence, Italy',
-          description: 'Three-year aged rhizome butter imparting suede-like powdery elegance.'
-        }
-      ],
-      base: [
-        {
-          name: 'Royal White Tahara Musk',
-          origin: 'Arabian Atelier Accord',
-          description: 'Luminous, clean, skin-caressing botanical musk.'
-        },
-        {
-          name: 'White Amber & Cashmere Wood',
-          origin: 'Grasse & Riyadh',
-          description: 'Silky warm cocoon that keeps the rose blooming for 14+ hours.'
-        }
-      ]
-    },
-    variants: [
-      {
-        size: '30ml',
-        sizeMl: 30,
-        price: 4490,
-        originalPrice: 5400,
-        stockQuantity: 25,
-        sku: 'AZ-IRM-030',
-        inStock: true,
-        concentrationLabel: '30ml Ruby Crystal · 35% Extrait'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 7290,
-        originalPrice: 8600,
-        stockQuantity: 32,
-        sku: 'AZ-IRM-050',
-        inStock: true,
-        concentrationLabel: '50ml Ruby Crystal · 35% Extrait'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 12490,
-        originalPrice: 14900,
-        stockQuantity: 19,
-        sku: 'AZ-IRM-100',
-        inStock: true,
-        concentrationLabel: '100ml Sovereign Medallion · 35% Extrait'
-      }
-    ],
-    images: [IMG_ROSE, HERO_IMAGE, IMG_AMBER, HERITAGE_IMAGE],
-    craftsmanshipNote: 'Contains first-press spring harvest Taif Rose Otto.'
+    longevity: '10-14 Hours',
+    top: ['Alphonso Mango Nectar', 'Red Mandarin'],
+    heart: ['Passionfruit Blossom', 'White Peach'],
+    base: ['Madagascar Vanilla', 'Crystal White Musk'],
+    tagline: 'Lush Tropical Nectar, Velvet Peach & Madagascar Vanilla'
   },
   {
-    id: 'azhar-05',
-    slug: 'velvet-white-musk-al-haramain',
-    name: 'Musk Al-Qasr Blanc',
-    arabicTitle: 'مسك القصر الأبيض',
-    subtitle: 'Pure Tahara White Musk, Florentine Iris & Mysore Sandalwood',
-    family: 'Fresh Musks',
+    name: 'Duo Prive',
+    family: 'Amber & Oriental',
     gender: 'Unisex',
-    collectionTier: 'Bestsellers',
-    isFeatured: false,
-    isBestseller: true,
-    status: 'active',
-    concentration: 'Royal Eau de Parfum',
-    oilConcentrationPct: 30,
-    longevity: '12+ Hours',
-    sillage: 'Moderate-High',
-    rating: 4.89,
-    reviewCount: 168,
-    shortDescription:
-      'An ethereal, regal white musk composition layered with steamed rice accord, white lotus, and creamy sandalwood.',
-    story:
-      'Designed for serene sophistication and layering rituals, Musk Al-Qasr Blanc translates the traditional Arabian post-bath Misk Al-Tahara ritual into a fine sprayable parfum. Whisper-soft white lotus and bergamot melt into a heart of alabaster musk and aged Mysore sandalwood.',
-    keyNotes: ['Musk', 'Sandalwood', 'Rose'],
-    pyramid: {
-      top: [
-        {
-          name: 'Calabrian Bergamot & White Lotus',
-          origin: 'Southern Italy',
-          description: 'Translucent, dewy opening that feels like cool marble at dawn.'
-        },
-        {
-          name: 'White Cardamom Blossom',
-          origin: 'Malabar Coast',
-          description: 'Cool, aromatic spice without heaviness.'
-        }
-      ],
-      heart: [
-        {
-          name: 'Alabaster Tahara Musk',
-          origin: 'Madinah Tradition',
-          description: 'Creamy, cotton-pure musk with a subtle pearlescent warmth.'
-        },
-        {
-          name: 'White Tea & Jasmine Sambac',
-          origin: 'Fujian & Madurai',
-          description: 'Delicate floral serenity.'
-        }
-      ],
-      base: [
-        {
-          name: 'Creamy Mysore Sandalwood',
-          origin: 'Southern India',
-          description: 'Milky, meditative wood foundation.'
-        },
-        {
-          name: 'Ambrette Seed Absolute',
-          origin: 'Ecuador',
-          description: 'Rare botanical hibiscus musk with a natural skin-like magnetism.'
-        }
-      ]
-    },
-    variants: [
-      {
-        size: '30ml',
-        sizeMl: 30,
-        price: 3690,
-        originalPrice: 4500,
-        stockQuantity: 40,
-        sku: 'AZ-MQB-030',
-        inStock: true,
-        concentrationLabel: '30ml Flacon · 30% Royal EDP'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 5890,
-        originalPrice: 6990,
-        stockQuantity: 35,
-        sku: 'AZ-MQB-050',
-        inStock: true,
-        concentrationLabel: '50ml Signature Crystal · 30% Royal EDP'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 9990,
-        originalPrice: 11900,
-        stockQuantity: 20,
-        sku: 'AZ-MQB-100',
-        inStock: true,
-        concentrationLabel: '100ml Sovereign Flacon · 30% Royal EDP'
-      }
-    ],
-    images: [IMG_DEHN, IMG_AMBER, IMG_ROSE, HERITAGE_IMAGE],
-    craftsmanshipNote: 'Cold-macerated for 120 days to preserve delicate top-note luminosity.'
+    longevity: '12-16 Hours',
+    top: ['Pink Peppercorn', 'Sicilian Blood Orange'],
+    heart: ['Turkish Rose', 'Warm Cinnamon Bark'],
+    base: ['Golden Labdanum', 'Smoky Benzoin'],
+    tagline: 'Spiced Rose Accord, Golden Labdanum & Private Reserve Amber'
   },
   {
-    id: 'azhar-06',
-    slug: 'majestic-saffron-and-oudh',
-    name: 'Zafran & Leather Imperiale',
-    arabicTitle: 'زعفران وجلد إمبراطوري',
-    subtitle: 'Red Khorasan Saffron, Arabian Saddle Leather & Smoked Oudh',
-    family: 'Oriental Amber',
+    name: 'Island Escape',
+    family: 'Fresh & Aquatic',
+    gender: 'Unisex',
+    longevity: '10-14 Hours',
+    top: ['Green Coconut Water', 'Key Lime Zest'],
+    heart: ['Tiare Flower', 'Oceanic Ozone'],
+    base: ['Driftwood Santal', 'Solar White Musk'],
+    tagline: 'Sunlit Atoll Breeze, Tiare Blossom & Driftwood Santal'
+  },
+  {
+    name: 'Victory Sport',
+    family: 'Fresh & Aquatic',
     gender: 'Men',
-    collectionTier: 'New Arrivals',
-    isFeatured: true,
-    isBestseller: false,
-    status: 'active',
-    concentration: 'Extrait de Parfum',
-    oilConcentrationPct: 36,
-    longevity: '18+ Hours',
-    sillage: 'Royal Trail',
-    rating: 4.93,
-    reviewCount: 94,
-    shortDescription:
-      'A bold, equestrian-inspired Arabian extrait uniting red saffron threads, birch-tar leather, and resinous agarwood.',
-    story:
-      'Paying homage to the noble Arabian thoroughbreds, Zafran & Leather Imperiale pairs a fiery overdose of Khorasan saffron and blood orange with supple saddle leather, vetiver root, and dark Cambodian oudh.',
-    keyNotes: ['Saffron', 'Oudh', 'Amber'],
-    pyramid: {
-      top: [
-        {
-          name: 'Red Khorasan Saffron',
-          origin: 'Khorasan Province',
-          description: 'Intense metallic-honeyed saffron spice.'
-        },
-        {
-          name: 'Sicilian Blood Orange & Thyme',
-          origin: 'Mount Etna, Italy',
-          description: 'Aromatic bittersweet herbal-citrus spark.'
-        }
-      ],
-      heart: [
-        {
-          name: 'Cured Arabian Saddle Leather',
-          origin: 'Artisanal Accord',
-          description: 'Supple, birch-smoked suede infused with frankincense resin.'
-        },
-        {
-          name: 'Cypriol (Nagarmotha) Heart',
-          origin: 'Madhya Pradesh, India',
-          description: 'Earthy, dark woody-papyrus root that deepens the leather.'
-        }
-      ],
-      base: [
-        {
-          name: 'Smoked Agarwood & Cade Oil',
-          origin: 'Cambodia & Spain',
-          description: 'Warm wood embers and rich resinous oudh.'
-        },
-        {
-          name: 'Golden Amber & Patchouli Leaf',
-          origin: 'Sumatra, Indonesia',
-          description: 'Velvety dark chocolate-earthy finish.'
-        }
-      ]
-    },
-    variants: [
-      {
-        size: '30ml',
-        sizeMl: 30,
-        price: 4990,
-        originalPrice: 5990,
-        stockQuantity: 22,
-        sku: 'AZ-ZLI-030',
-        inStock: true,
-        concentrationLabel: '30ml Travel Flacon · 36% Extrait'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 7890,
-        originalPrice: 9400,
-        stockQuantity: 19,
-        sku: 'AZ-ZLI-050',
-        inStock: true,
-        concentrationLabel: '50ml Signature Crystal · 36% Extrait'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 13490,
-        originalPrice: 15900,
-        stockQuantity: 11,
-        sku: 'AZ-ZLI-100',
-        inStock: true,
-        concentrationLabel: '100ml Sovereign Flacon · 36% Extrait'
-      }
-    ],
-    images: [HERO_IMAGE, IMG_SULTAN, IMG_AMBER, HERITAGE_IMAGE],
-    craftsmanshipNote: 'Infused with genuine saffron stigmas prior to final bottling.'
+    longevity: '10-14 Hours',
+    top: ['Frozen Grapefruit', 'Aquatic Mint'],
+    heart: ['Aromatic Clary Sage', 'Crushed Bay Leaf'],
+    base: ['Guaiac Wood', 'Oakmoss & Ambergris'],
+    tagline: 'Invigorating Citrus Zest, Bay Leaf & Championship Woods'
   },
   {
-    id: 'azhar-07',
-    slug: 'ward-al-malika-oudh',
-    name: 'Ward Al-Malika Nocturne',
-    arabicTitle: 'ورد الملكة الليلي',
-    subtitle: 'Black Velvet Rose, Lychee Nectar, Incense & Dark Oudh',
-    family: 'Floral',
-    gender: 'Women',
-    collectionTier: 'New Arrivals',
-    isFeatured: false,
-    isBestseller: false,
-    status: 'active',
-    concentration: 'Extrait de Parfum',
-    oilConcentrationPct: 35,
-    longevity: '14+ Hours',
-    sillage: 'Commanding',
-    rating: 4.91,
-    reviewCount: 87,
-    shortDescription:
-      'A hypnotic floral-oriental tapestry where Damascus rose meets ruby pomegranate, frankincense tears, and velvety oudh.',
-    story:
-      'Crafted for grand evening soirées, Ward Al-Malika Nocturne contrasts the jewel-like tartness of ruby pomegranate and blackcurrant bud against an opulent heart of Damascus rose and smoky incense, resting on a sensual pillow of sandalwood and oudh.',
-    keyNotes: ['Rose', 'Oudh', 'Amber', 'Musk'],
-    pyramid: {
-      top: [
-        {
-          name: 'Ruby Pomegranate & Blackcurrant Bud',
-          origin: 'Kandahar & Burgundy',
-          description: 'Lush, jewel-toned fruit nectar without cloying sweetness.'
-        },
-        {
-          name: 'Davana Blossom',
-          origin: 'Southern India',
-          description: 'Boozy, herbaceous fruit complexity.'
-        }
-      ],
-      heart: [
-        {
-          name: 'Midnight Damascus Rose',
-          origin: 'Damascus Valley',
-          description: 'Rich, spicy-velvet crimson petals.'
-        },
-        {
-          name: 'Silver Frankincense Smoke',
-          origin: 'Oman',
-          description: 'Mystical incense veil wrapping the floral bouquet.'
-        }
-      ],
-      base: [
-        {
-          name: 'Sweet Agarwood & Cashmeran',
-          origin: 'Sylhet & Grasse',
-          description: 'Smooth agarwood polished with cashmere musk.'
-        },
-        {
-          name: 'Golden Benzoin & Musk',
-          origin: 'Laos',
-          description: 'Warm, resinous trail that commands attention.'
-        }
-      ]
-    },
-    variants: [
-      {
-        size: '30ml',
-        sizeMl: 30,
-        price: 4590,
-        originalPrice: 5500,
-        stockQuantity: 20,
-        sku: 'AZ-WMN-030',
-        inStock: true,
-        concentrationLabel: '30ml Ruby Flacon · 35% Extrait'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 7490,
-        originalPrice: 8900,
-        stockQuantity: 24,
-        sku: 'AZ-WMN-050',
-        inStock: true,
-        concentrationLabel: '50ml Signature Crystal · 35% Extrait'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 12890,
-        originalPrice: 15200,
-        stockQuantity: 14,
-        sku: 'AZ-WMN-100',
-        inStock: true,
-        concentrationLabel: '100ml Sovereign Flacon · 35% Extrait'
-      }
-    ],
-    images: [IMG_ROSE, IMG_DEHN, HERO_IMAGE, HERITAGE_IMAGE],
-    craftsmanshipNote: 'Enfleurage-inspired dual rose extraction for three-dimensional bloom.'
-  },
-  {
-    id: 'azhar-08',
-    slug: 'mysore-sandalwood-oudh-santal',
-    name: 'Santal Al-Mamlaka',
-    arabicTitle: 'صندل المملكة الفاخر',
-    subtitle: 'Imperial Mysore Sandalwood, Roasted Cardamom & White Oudh',
-    family: 'Woody Oudh',
+    name: 'Manhattan Nights',
+    family: 'Amber & Oriental',
     gender: 'Unisex',
-    collectionTier: 'Royal Editions',
-    isFeatured: true,
-    isBestseller: true,
-    status: 'active',
-    concentration: 'Extrait de Parfum',
-    oilConcentrationPct: 36,
-    longevity: '14+ Hours',
-    sillage: 'Commanding',
-    rating: 4.96,
-    reviewCount: 142,
-    shortDescription:
-      'Sacred government-reserve Mysore sandalwood co-distilled with green Malabar cardamom, roasted fig leaf, and white agarwood.',
-    story:
-      'Santal Al-Mamlaka celebrates the centuries-old trade route between the Malabar coast and the Arabian Peninsula. Rare aged Santalum album heartwood is slow-distilled at low pressure to preserve its butter-rich α-santalol creaminess, illuminated by crushed green cardamom and white oudh.',
-    keyNotes: ['Sandalwood', 'Oudh', 'Musk', 'Saffron'],
-    pyramid: {
-      top: [
-        {
-          name: 'Green Alleppey Cardamom',
-          origin: 'Kerala, India',
-          description: 'Freshly crushed aromatic pods with cool spicy lift.'
-        },
-        {
-          name: 'Wild Fig Leaf & Saffron',
-          origin: 'Mediterranean Basin',
-          description: 'Green lactonic sap and golden warmth.'
-        }
-      ],
-      heart: [
-        {
-          name: 'Reserve Mysore Sandalwood',
-          origin: 'Mysuru, Karnataka',
-          description: 'Unrivaled buttery, sacred wood heart with natural longevity.'
-        },
-        {
-          name: 'Violet Leaf & Iris Root',
-          origin: 'Tuscany, Italy',
-          description: 'Velvety texture that binds the wood to skin.'
-        }
-      ],
-      base: [
-        {
-          name: 'White Qi-Nan Oudh Accord',
-          origin: 'Hainan & Cambodia',
-          description: 'Cooling, honey-resinous rare agarwood.'
-        },
-        {
-          name: 'Tonka Bean & Skin Musk',
-          origin: 'Venezuela',
-          description: 'Warm almond-coumarin drydown lasting well into the next day.'
-        }
-      ]
-    },
-    variants: [
-      {
-        size: '30ml',
-        sizeMl: 30,
-        price: 5190,
-        originalPrice: 6200,
-        stockQuantity: 18,
-        sku: 'AZ-SAM-030',
-        inStock: true,
-        concentrationLabel: '30ml Travel Flacon · 36% Extrait'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 8190,
-        originalPrice: 9600,
-        stockQuantity: 22,
-        sku: 'AZ-SAM-050',
-        inStock: true,
-        concentrationLabel: '50ml Signature Crystal · 36% Extrait'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 14290,
-        originalPrice: 16800,
-        stockQuantity: 10,
-        sku: 'AZ-SAM-100',
-        inStock: true,
-        concentrationLabel: '100ml Sovereign Decanter · 36% Extrait'
-      }
-    ],
-    images: [IMG_AMBER, IMG_DEHN, IMG_SULTAN, HERITAGE_IMAGE],
-    craftsmanshipNote: 'Crafted with sustainably certified aged Santalum album heartwood.'
+    longevity: '12-16 Hours',
+    top: ['Black Cardamom', 'Roasted Coffee Bean'],
+    heart: ['Midnight Jasmine', 'Spiced Rum Accord'],
+    base: ['Amber Resin', 'Indonesian Patchouli'],
+    tagline: 'Nocturnal Cardamom, Velvet Amber & Cosmopolitan Woods'
+  },
+  {
+    name: 'Oceano Blu',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '10-14 Hours',
+    top: ['Amalfi Lemon', 'Deep Ocean Accord'],
+    heart: ['Wild Lavender', 'Rosemary Sprig'],
+    base: ['Salty Vetiver', 'Silver Musk'],
+    tagline: 'Deep Azure Waters, Amalfi Citrus & Salty Vetiver'
+  },
+  {
+    name: 'Citrus Splash',
+    family: 'Fresh & Aquatic',
+    gender: 'Unisex',
+    longevity: '10-14 Hours',
+    top: ['Yuzu Citrus', 'Sorrento Mandarin'],
+    heart: ['Petitgrain Bigarade', 'Verbena Leaf'],
+    base: ['Clean White Musk', 'Haitian Vetiver'],
+    tagline: 'Sun-Ripened Yuzu, Sorrento Mandarin & Crisp Vetiver'
+  },
+  {
+    name: 'Oceanic Blue',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '10-14 Hours',
+    top: ['Atlantic Sea Salt', 'Green Apple'],
+    heart: ['Water Lotus', 'Geranium Bourbon'],
+    base: ['Blue Cedar', 'Warm Amberwood'],
+    tagline: 'Atlantic Sea Salt, Water Lotus & Blue Cedarwood'
+  },
+  {
+    name: 'Urban Velocity',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Black Pepper', 'Calabrian Bergamot'],
+    heart: ['Metallic Lavender', 'Elemi Resin'],
+    base: ['Ambroxan', 'Atlas Cedarwood'],
+    tagline: 'High-Octane Bergamot, Crushed Pepper & Pure Ambroxan'
+  },
+  {
+    name: 'Season Elitaire',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Kashmiri Saffron', 'Juniper Berry'],
+    heart: ['Moroccan Cedar', 'Suede Leather'],
+    base: ['Aged Agarwood', 'Creamy Sandalwood'],
+    tagline: 'Noble Saffron, Moroccan Cedar & Artisanal Agarwood'
+  },
+  {
+    name: 'Sava Royale',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Reggio Bergamot', 'Sichuan Pepper'],
+    heart: ['Star Anise', 'Fougère Lavender'],
+    base: ['Royal Ambroxan', 'Smoky Papua Vanilla'],
+    tagline: 'Sovereign Bergamot, Sichuan Spice & Noble Ambroxan'
+  },
+  {
+    name: 'Momento Noir',
+    family: 'Amber & Oriental',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Dark Plum', 'Ceylon Cinnamon'],
+    heart: ['Black Iris', 'Incense Smoke'],
+    base: ['Black Amber', 'Roasted Tonka Bean'],
+    tagline: 'Enigmatic Black Amber, Incense Smoke & Roasted Tonka'
+  },
+  {
+    name: 'Latafa Elixir',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Nutmeg', 'Khorasan Saffron'],
+    heart: ['Honeyed Prune', 'Damask Rose'],
+    base: ['Cambodian Oudh', 'Vanilla Absolute'],
+    tagline: 'Opulent Arabian Saffron, Honeyed Rose & Golden Oudh'
+  },
+  {
+    name: 'Marqa Prive',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Green Cardamom', 'Bergamot Zest'],
+    heart: ['Royal Agarwood', 'Cypriol Nagarmotha'],
+    base: ['Mysore Sandalwood', 'White Amber'],
+    tagline: 'Private Vault Agarwood, Cardamom & Mysore Sandalwood'
+  },
+  {
+    name: 'Obsidian Heart',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Smoky Frankincense', 'Black Truffle Accord'],
+    heart: ['Dark Cambodian Oudh', 'Bulgarian Rose'],
+    base: ['Volcanic Vetiver', 'Black Leather & Musk'],
+    tagline: 'Dark Cambodian Oudh, Sacred Frankincense & Black Leather'
+  },
+  {
+    name: 'Midnight Rendezvous',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Guatemala Cardamom', 'Pear Blossom'],
+    heart: ['French Lavender', 'Spiced Bourbon Accord'],
+    base: ['Warm Amberwood', 'Sensual Cashmeran'],
+    tagline: 'Intoxicating Cardamom, Night Lavender & Warm Cashmeran'
+  },
+  {
+    name: 'Beyond The Horizon',
+    family: 'Fresh & Aquatic',
+    gender: 'Unisex',
+    longevity: '10-14 Hours',
+    top: ['Grapefruit Peel', 'Crushed Ginger'],
+    heart: ['Watermelon Accord', 'Aromatic Rosemary'],
+    base: ['White Amber', 'Haitian Vetiver'],
+    tagline: 'Fresh Ginger Zest, Endless Sea Breeze & White Amber'
+  },
+  {
+    name: 'Shamama Sultan',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: [' Kashmiri Mongra Saffron', 'Clove Bud'],
+    heart: ['40-Herb Royal Shamama', 'Taif Rose Otto'],
+    base: ['Aged Assam Dehn Al Oudh', 'Balsamic Ambergris'],
+    tagline: 'Traditional 40-Botanical Shamama, Saffron & Aged Assam Oudh'
+  },
+  {
+    name: 'Bleu Majeste',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Lemon Zest', 'Cool Peppermint'],
+    heart: ['Nutmeg Flower', 'Jasmine Petal'],
+    base: ['New Caledonian Sandalwood', 'Incense & Cedar'],
+    tagline: 'Majestic Citrus, Aromatic Incense & New Caledonian Santal'
+  },
+  {
+    name: 'Molten Gold',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Mandarin Orpur', 'Golden Saffron'],
+    heart: ['Ylang-Ylang Extra', 'Caramelized Amber'],
+    base: ['Liquid Benzoin', 'Sandalwood & Musk'],
+    tagline: 'Luminous Golden Saffron, Molten Amber & Creamy Santal'
+  },
+  {
+    name: 'Aqua Majeste',
+    family: 'Fresh & Aquatic',
+    gender: 'Unisex',
+    longevity: '10-14 Hours',
+    top: ['Sicilian Lime', 'Marine Accord'],
+    heart: ['White Jasmine', 'Juniper Berry'],
+    base: ['Cedarwood', 'Crystalline Musk'],
+    tagline: 'Regal Mediterranean Citrus, Juniper & Crystalline Musk'
+  },
+  {
+    name: 'Mizara',
+    family: 'Floral & Musky',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Litchi Nectar', 'Italian Bergamot'],
+    heart: ['Peony Blossom', 'Turkish Rose Petals'],
+    base: ['Tahara White Musk', 'Cashmere Wood'],
+    tagline: 'Silk Peony Blossom, Turkish Rose & Pure Tahara Musk'
+  },
+  {
+    name: "Sheikh's Reserve",
+    family: 'Woody & Oudh',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Omani Frankincense', 'Royal Saffron'],
+    heart: ['20-Year Aged Koh Kong Oudh', 'Red Rose'],
+    base: ['Sacred Ambergris', 'Deer Musk Accord'],
+    tagline: 'Sovereign Koh Kong Agarwood, Omani Hojari & Royal Saffron'
+  },
+  {
+    name: 'Vanilla Celestia',
+    family: 'Sweet & Gourmand',
+    gender: 'Women',
+    longevity: '12-16 Hours',
+    top: ['Spun Sugar', 'Almond Blossom'],
+    heart: ['Tahitian Vanilla Orchid', 'Whipped Tonka'],
+    base: ['Bourbon Vanilla Bean', 'White Amber'],
+    tagline: 'Heavenly Tahitian Vanilla Orchid, Tonka & White Amber'
+  },
+  {
+    name: 'Amber Prive',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Coriander Seed', 'Bergamot'],
+    heart: ['Cistus Labdanum', 'Myrrh Tears'],
+    base: ['Baltic Amber Resin', 'Vanilla Pod'],
+    tagline: 'Pure Baltic Amber Resin, Sacred Myrrh & Madagascar Vanilla'
+  },
+  {
+    name: 'Daisy Reverie',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '10-14 Hours',
+    top: ['Wild Strawberry', 'Violet Leaf'],
+    heart: ['Meadow Daisy', 'Gardenia Petal'],
+    base: ['Blonde Woods', 'Luminous White Musk'],
+    tagline: 'Sunlit Meadow Daisy, Violet Leaf & Soft White Musk'
+  },
+  {
+    name: 'Tropical Eclat',
+    family: 'Sweet & Gourmand',
+    gender: 'Unisex',
+    longevity: '10-14 Hours',
+    top: ['Golden Pineapple', 'Blood Orange'],
+    heart: ['Hibiscus Nectar', 'Passionflower'],
+    base: ['Cane Sugar Accord', 'Solar Musk'],
+    tagline: 'Radiant Golden Pineapple, Hibiscus & Solar Musk'
+  },
+  {
+    name: 'Rose Velours',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '12-16 Hours',
+    top: ['Pink Pepper', 'Raspberry Dew'],
+    heart: ['Velvet Damask Rose', 'Florentine Iris'],
+    base: ['Suede Musk', 'Warm Patchouli'],
+    tagline: 'Plush Crimson Damask Rose, Florentine Iris & Suede Musk'
+  },
+  {
+    name: 'Blush Etoile',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '10-14 Hours',
+    top: ['Pomegranate Seed', 'Iced Yuzu'],
+    heart: ['Pink Magnolia', 'Lotus Flower'],
+    base: ['Mahogany Wood', 'Sheer Silk Musk'],
+    tagline: 'Starlit Pink Magnolia, Pomegranate & Sheer Silk Musk'
+  },
+  {
+    name: 'Rose Atelier',
+    family: 'Floral & Musky',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Saffron Thread', 'Green Galbanum'],
+    heart: ['First-Harvest Taif Rose', 'Geranium'],
+    base: ['White Agarwood', 'Clean Amber'],
+    tagline: 'Artisanal Taif Rose Distillation, Saffron & White Oudh'
+  },
+  {
+    name: 'Velvet Addiction',
+    family: 'Sweet & Gourmand',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Bitter Almond', 'Black Cherry Liqueur'],
+    heart: ['Turkish Rose', 'Roasted Tonka Bean'],
+    base: ['Peru Balsam', 'Sandalwood & Vanilla'],
+    tagline: 'Intoxicating Black Cherry, Bitter Almond & Velvet Tonka'
+  },
+  {
+    name: 'No. Trois',
+    family: 'Floral & Musky',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Neroli Bigarade', 'Aldehydic Bergamot'],
+    heart: ['Grasse Jasmine', 'May Rose'],
+    base: ['Mysore Santal', 'Powdered White Musk'],
+    tagline: 'Haute Parfumerie Grasse Jasmine, May Rose & Santal'
+  },
+  {
+    name: 'Crystal Lumiere',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '10-14 Hours',
+    top: ['Nashi Pear', 'Mandarin Blossom'],
+    heart: ['White Freesia', 'Star Jasmine'],
+    base: ['Crystalline Amber', 'Alabaster Musk'],
+    tagline: 'Luminous Nashi Pear, Star Jasmine & Crystalline Amber'
+  },
+  {
+    name: 'Flora Divine',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '12-16 Hours',
+    top: ['Sweet Pea', 'Sicilian Bergamot'],
+    heart: ['Indian Tuberose', 'Orange Blossom'],
+    base: ['Creamy Sandalwood', 'Velvet Musk'],
+    tagline: 'Divine Indian Tuberose, Orange Blossom & Creamy Santal'
+  },
+  {
+    name: 'Noble Valley',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Davana Herb', 'Pink Pepper'],
+    heart: ['White Amber', 'African Rosemary'],
+    base: ['Oud Wood', 'Haitian Vetiver & Leather'],
+    tagline: 'Imperial Valley Leather, White Amber & Aged Agarwood'
+  },
+  {
+    name: 'Vanille Royale',
+    family: 'Sweet & Gourmand',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Rum Absolute', 'Spiced Orange'],
+    heart: ['Madagascar Vanilla Caviar', 'Cinnamon'],
+    base: ['Smoky Guaiac Wood', 'Benzoin Resin'],
+    tagline: 'Aged Madagascar Vanilla Caviar, Spiced Rum & Benzoin'
+  },
+  {
+    name: 'Aqua Sultan',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Crushed Mint', 'Calabrian Bergamot'],
+    heart: ['Arabian Sea Accord', 'White Lavender'],
+    base: ['Royal Ambergris', 'Driftwood Oudh'],
+    tagline: 'Sovereign Marine Ambergris, Crushed Mint & Driftwood Oudh'
+  },
+  {
+    name: 'Imperial Oud',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Kashmiri Saffron', 'Nutmeg'],
+    heart: ['Pure Cambodian Dehn Al Oudh', 'Cypriol'],
+    base: ['Indonesian Patchouli', 'Black Musk & Santal'],
+    tagline: 'Crown Reserve Cambodian Oudh, Saffron & Black Musk'
+  },
+  {
+    name: 'Nomad Elixir',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Raspberry', 'Saffron'],
+    heart: ['Birch Tar Incense', 'Rose Geranium'],
+    base: ['Desert Oud Wood', 'Benzoin Tears'],
+    tagline: 'Nomadic Desert Oud, Smoky Birch Incense & Wild Raspberry'
+  },
+  {
+    name: 'Amber Indulgence',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Cinnamon Leaf', 'Honey Nectar'],
+    heart: ['Medjool Date Accord', 'Labdanum'],
+    base: ['Rich Ambergris', 'Roasted Tonka'],
+    tagline: 'Decadent Honeyed Amber, Medjool Date & Roasted Tonka'
+  },
+  {
+    name: 'Tobacco Noir',
+    family: 'Amber & Oriental',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Cuban Tobacco Leaf', 'Warm Ginger'],
+    heart: ['Cacao Pod', 'Tonka Bean'],
+    base: ['Dried Fruit Accord', 'Smoky Cedarwood'],
+    tagline: 'Cured Tobacco Leaf, Dark Cacao Pod & Spiced Vanilla'
+  },
+  {
+    name: 'Chrome Aquatique',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '10-14 Hours',
+    top: ['Aldehydes', 'Iced Grapefruit'],
+    heart: ['Aquatic Violet Leaf', 'Coriander'],
+    base: ['Silver Cedar', 'Clean White Musk'],
+    tagline: 'Metallic Marine Breeze, Iced Grapefruit & Silver Cedar'
+  },
+  {
+    name: 'Smoky Obsession',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Black Incense', 'Clove'],
+    heart: ['Charred Cade Wood', 'Kashmiri Oudh'],
+    base: ['Labdanum Resin', 'Dark Vetiver'],
+    tagline: 'Hypnotic Black Incense, Charred Cade & Kashmiri Oudh'
+  },
+  {
+    name: "Millionaire's Gold",
+    family: 'Amber & Oriental',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Blood Mandarin', 'Peppermint'],
+    heart: ['Cinnamon Rose', 'Golden Spice'],
+    base: ['Blonde Leather', 'Amberketal & Patchouli'],
+    tagline: 'Opulent Blood Mandarin, Cinnamon Spice & Blonde Leather'
+  },
+  {
+    name: 'Cocoa Temptation',
+    family: 'Sweet & Gourmand',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Roasted Hazelnut', 'Bitter Orange'],
+    heart: ['Dark Belgian Cocoa', 'Praline Cream'],
+    base: ['Vanilla Bean', 'Cashmere Sandalwood'],
+    tagline: 'Artisanal Dark Cocoa, Hazelnut Praline & Cashmere Wood'
+  },
+  {
+    name: 'Legacy of Power',
+    family: 'Woody & Oudh',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Blackcurrant Bud', 'Smoky Pineapple'],
+    heart: ['Birch Wood', 'Moroccan Jasmine'],
+    base: ['Oakmoss', 'Ambergris & Musk'],
+    tagline: 'Commanding Smoky Birch, Blackcurrant & Royal Ambergris'
+  },
+  {
+    name: 'Rebel Noir',
+    family: 'Amber & Oriental',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Absinthe', 'Anise Seed'],
+    heart: ['Lavender Noir', 'Leather Accord'],
+    base: ['Black Vanilla Husk', 'Vetiver'],
+    tagline: 'Daring Leather Accord, Lavender Noir & Black Vanilla Husk'
+  },
+  {
+    name: 'Reserve Elitaire',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Cardamom', 'Elemi'],
+    heart: ['Virginia Cedar', 'Orris Concrete'],
+    base: ['Aged Sandalwood', 'Ambrette Musk'],
+    tagline: 'Collector Reserve Orris, Virginia Cedar & Aged Santal'
+  },
+  {
+    name: 'Or Royal',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Saffron Gold', 'Bergamot'],
+    heart: ['Honeyed Orange Blossom', 'Myrrh'],
+    base: ['Golden Amber', 'Oud & Musk'],
+    tagline: '24-Karat Saffron Accord, Sacred Myrrh & Golden Amber'
+  },
+  {
+    name: 'Luxe Absolu',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Pink Grapefruit', 'Nutmeg'],
+    heart: ['Damask Rose', 'Jasminum Grandiflorum'],
+    base: ['Siam Benzoin', 'Patchouli Heart'],
+    tagline: 'Absolute Damask Rose, Siam Benzoin & Patchouli Heart'
+  },
+  {
+    name: 'Wanted Intense',
+    family: 'Amber & Oriental',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Green Cardamom', 'Ginger Root'],
+    heart: ['Dulce de Leche Toffee', 'Juniper'],
+    base: ['Amberwood', 'Roasted Tonka'],
+    tagline: 'Fiery Cardamom, Spiced Toffee Accord & Amberwood'
+  },
+  {
+    name: 'Phantom Elite',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '10-14 Hours',
+    top: ['Amalfi Lemon Zest', 'Coriander'],
+    heart: ['Crisp Apple', 'French Lavender'],
+    base: ['Smoky Vetiver', 'Creamy Vanilla'],
+    tagline: 'Futuristic Lavender, Amalfi Lemon & Smoky Vetiver'
+  },
+  {
+    name: "Fleur d'Amour",
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '12-16 Hours',
+    top: ['Mandarin', 'Blackcurrant'],
+    heart: ['Grasse Rose', 'Ylang-Ylang'],
+    base: ['White Iris Musk', 'Cedarwood'],
+    tagline: 'Romantic Grasse Rose, Ylang-Ylang & White Iris Musk'
+  },
+  {
+    name: 'Rose Musquee',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '12-16 Hours',
+    top: ['Dewy Rosebud', 'Bergamot'],
+    heart: ['Centifolia Rose', 'White Peony'],
+    base: ['Pure Egyptian Musk', 'White Amber'],
+    tagline: 'Dewy Centifolia Rose Petals Steeped in Egyptian Musk'
+  },
+  {
+    name: 'Midnight Allure',
+    family: 'Sweet & Gourmand',
+    gender: 'Women',
+    longevity: '12-16 Hours',
+    top: ['Pink Pear', 'Orange Blossom'],
+    heart: ['Dark Espresso', 'Jasmine Sambac'],
+    base: ['Madagascar Vanilla', 'Cedar & Patchouli'],
+    tagline: 'Seductive Jasmine Sambac, Dark Espresso & Vanilla'
+  },
+  {
+    name: 'Apple Enchante',
+    family: 'Sweet & Gourmand',
+    gender: 'Women',
+    longevity: '10-14 Hours',
+    top: ['Candied Red Apple', 'Sparkling Mandarin'],
+    heart: ['Peony', 'Praline Spun Sugar'],
+    base: ['Applewood', 'Velvet White Musk'],
+    tagline: 'Enchanted Crimson Apple, Praline Sugar & Velvet Musk'
+  },
+  {
+    name: 'London Blush',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '10-14 Hours',
+    top: ['Red Berries', 'Clementine'],
+    heart: ['English Garden Rose', 'Honeysuckle'],
+    base: ['Cashmere Musk', 'Soft Sandalwood'],
+    tagline: 'Mayfair Garden Rose, Honeysuckle & Cashmere Musk'
+  },
+  {
+    name: 'Azure Homme',
+    family: 'Fresh & Aquatic',
+    gender: 'Men',
+    longevity: '10-14 Hours',
+    top: ['Neroli', 'Grapefruit'],
+    heart: ['Seaweed Mineral Accord', 'Rosemary'],
+    base: ['White Cedar', 'Ambroxan'],
+    tagline: 'Riviera Neroli, Mineral Sea Breeze & White Cedar'
+  },
+  {
+    name: 'Etoile Divine',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '12-16 Hours',
+    top: ['Bergamot', 'White Peach'],
+    heart: ['Orange Flower', 'White Iris'],
+    base: ['Alabaster Musk', 'Vanilla Wood'],
+    tagline: 'Celestial Orange Flower, White Iris & Alabaster Musk'
+  },
+  {
+    name: 'Shanaya Bloom',
+    family: 'Floral & Musky',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Saffron Blossom', 'Sweet Mandarin'],
+    heart: ['Arabian Jasmine', 'Honeyed Rose'],
+    base: ['Golden Musk', 'Caramelized Amber & Santal'],
+    tagline: 'Signature Arabian Jasmine, Honeyed Rose & Golden Musk'
+  },
+  {
+    name: 'Amethyst Veil',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '10-14 Hours',
+    top: ['Pink Grapefruit', 'Green Sap'],
+    heart: ['Purple Iris', 'Heliotrope Flower'],
+    base: ['Solar Wood', 'Powdery Musk'],
+    tagline: 'Powdery Heliotrope, Purple Iris & Silk Amethyst Musk'
+  },
+  {
+    name: 'Rose Resala',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Royal Saffron', 'Madagascar Clove'],
+    heart: ['Damask Rose Absolute', 'Dark Chocolate Praline'],
+    base: ['Aged Cambodian Oudh', 'Vanilla Bean'],
+    tagline: 'Calligraphic Damask Rose, Dark Praline & Cambodian Oudh'
+  },
+  {
+    name: 'Dua Prive',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Cardamom Pod', 'Davana'],
+    heart: ['Olibanum Incense', 'Rose Otto'],
+    base: ['Golden Ambergris', 'Sandalwood'],
+    tagline: 'Sacred Olibanum Incense, Rose Otto & Golden Ambergris'
+  },
+  {
+    name: 'Woodcraft Royale',
+    family: 'Woody & Oudh',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Cypress Needle', 'Pink Pepper'],
+    heart: ['Atlas Cedar', 'Javanese Vetiver'],
+    base: ['Mysore Sandalwood', 'Agarwood Heart'],
+    tagline: 'Master-Carved Mysore Sandalwood, Atlas Cedar & Vetiver'
+  },
+  {
+    name: 'Rose Eternelle',
+    family: 'Floral & Musky',
+    gender: 'Women',
+    longevity: '12-16 Hours',
+    top: ['Lychee', 'Rhubarb'],
+    heart: ['Turkish Rose Delina Accord', 'Peony'],
+    base: ['Cashmeran', 'White Musk & Incense'],
+    tagline: 'Immortal Turkish Rose, Lychee Nectar & Cashmeran'
+  },
+  {
+    name: "Eclat d'Aqua",
+    family: 'Fresh & Aquatic',
+    gender: 'Unisex',
+    longevity: '10-14 Hours',
+    top: ['Green Tea Leaf', 'Citron'],
+    heart: ['Water Jasmine', 'Hedione'],
+    base: ['White Cedar', 'Clean Musk'],
+    tagline: 'Sparkling Citron, Green Tea Leaf & Water Jasmine'
+  },
+  {
+    name: "Lion d'Or",
+    family: 'Amber & Oriental',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Sicilian Bergamot', 'Nutmeg'],
+    heart: ['Cistus Labdanum', 'Imperial Patchouli'],
+    base: ['Madagascar Vanilla', 'Sandalwood & Amber'],
+    tagline: 'Heraldic Golden Labdanum, Imperial Patchouli & Vanilla'
+  },
+  {
+    name: 'Black Sovereign',
+    family: 'Woody & Oudh',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Black Pepper', 'Saffron'],
+    heart: ['Smoky Leather', 'Cypriol'],
+    base: ['Assam Black Oudh', 'Ebony Wood'],
+    tagline: 'Commanding Assam Black Oudh, Smoky Leather & Ebony'
+  },
+  {
+    name: 'Royal Elixir',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Cinnamon Bark', 'Nutmeg & Cardamom'],
+    heart: ['Lavandin Heart', 'Red Amber'],
+    base: ['Haitian Vetiver', 'Licorice Wood & Santal'],
+    tagline: 'Concentrated Red Amber, Royal Spices & Mysore Santal'
+  },
+  {
+    name: "Sultan's Shadow",
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Incense Smoke', 'Raspberry'],
+    heart: ['Saffron Rose', 'Benzoin Tears'],
+    base: ['Dark Agarwood', 'Amberwood'],
+    tagline: 'Nocturnal Agarwood, Benzoin Tears & Saffron Rose'
+  },
+  {
+    name: 'Oud Blossom',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Damask Rosebud', 'Green Mandarin'],
+    heart: ['Orange Blossom', 'White Oudh'],
+    base: ['Praline Amber', 'Velvet Musk'],
+    tagline: 'Luminous Orange Blossom Woven into Silky White Oudh'
+  },
+  {
+    name: 'Supreme Domonion',
+    family: 'Woody & Oudh',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Apple', 'Bergamot & Pineapple'],
+    heart: ['Dry Birch', 'Rose & Patchouli'],
+    base: ['Oakmoss', 'Ambergris & Vanilla'],
+    tagline: 'Imperial Pineapple, Smoky Birch & Sovereign Ambergris'
+  },
+  {
+    name: 'Aqua Amber Royale',
+    family: 'Fresh & Aquatic',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Mediterranean Sea Salt', 'Mandarin'],
+    heart: ['Solar Amber', 'Myrtle Leaf'],
+    base: ['Ambergris', 'Coastal Cedarwood'],
+    tagline: 'Sun-Warmed Coastal Ambergris, Sea Salt & Mandarin'
+  },
+  {
+    name: 'Oud Amethyst',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Pink Pepper', 'Bergamot'],
+    heart: ['Bulgarian Rose', 'Violet Iris'],
+    base: ['Laotian Oud', 'Vanilla Amber'],
+    tagline: 'Regal Laotian Oud, Violet Iris & Bulgarian Rose'
+  },
+  {
+    name: 'Musk Royale',
+    family: 'Floral & Musky',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['White Lotus', 'Aldehydic Bergamot'],
+    heart: ['Royal Tahara White Musk', 'Taif Rose Petal'],
+    base: ['Mysore Sandalwood', 'Ambrette Seed'],
+    tagline: 'Crown Jewel Tahara White Musk, White Lotus & Mysore Santal'
+  },
+  {
+    name: 'Cuir Imperial',
+    family: 'Woody & Oudh',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Cardamom', 'Saffron'],
+    heart: ['Full-Grain Saddle Leather', 'Jasmine'],
+    base: ['Amber Moss', 'Smoky Patchouli & Oud'],
+    tagline: 'Bespoke Saddle Leather, Cardamom & Smoky Agarwood'
+  },
+  {
+    name: 'Inferno Rough',
+    family: 'Amber & Oriental',
+    gender: 'Men',
+    longevity: '12-16 Hours',
+    top: ['Fiery Chili Spice', 'Blood Orange'],
+    heart: ['Smoky Labdanum', 'Cinnamon'],
+    base: ['Charred Cedar', 'Dark Amber & Leather'],
+    tagline: 'Blazing Spices, Smoky Labdanum & Charred Cedarwood'
+  },
+  {
+    name: 'Amber Majestic',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Omani Frankincense', 'Dried Apricot'],
+    heart: ['Golden Labdanum', 'Cinnamon Flower'],
+    base: ['Sovereign Ambergris', 'Vanilla & Benzoin'],
+    tagline: 'Majestic Omani Frankincense, Golden Labdanum & Benzoin'
+  },
+  {
+    name: 'Amber Prime',
+    family: 'Amber & Oriental',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Bergamot', 'Coriander'],
+    heart: ['Pure Amber Resin', 'Rosewood'],
+    base: ['Tonka Bean', 'Sandalwood & Musk'],
+    tagline: 'First-Press Amber Resin, Rosewood & Roasted Tonka'
+  },
+  {
+    name: 'Majestic Madara',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Saffron', 'Black Cardamom'],
+    heart: ['Madara Rosewood', 'Incense'],
+    base: ['Aged Oud', 'Warm Amber'],
+    tagline: 'Exotic Madara Rosewood, Black Cardamom & Aged Oud'
+  },
+  {
+    name: 'Majestic Oud',
+    family: 'Woody & Oudh',
+    gender: 'Unisex',
+    longevity: '12-16 Hours',
+    top: ['Kashmiri Saffron', 'Lavender'],
+    heart: ['Nutmeg', 'Pure Agarwood (Oudh)'],
+    base: ['Patchouli', 'Royal Musk & Amberwood'],
+    tagline: 'Grand Sovereign Agarwood, Kashmiri Saffron & Royal Musk'
+  },
+  {
+    name: 'Lucky',
+    family: 'Sweet & Gourmand',
+    gender: 'Unisex',
+    longevity: '10-14 Hours',
+    top: ['Mirabelle Plum', 'Ozonic Bergamot'],
+    heart: ['Roasted Hazelnut', 'White Honey & Jasmine'],
+    base: ['Amberwood', 'Vetiver & Cedar'],
+    tagline: 'Golden Mirabelle Plum, Roasted Hazelnut & White Honey'
   }
 ];
+
+function createSkuPrefix(name: string, index: number): string {
+  const letters = name
+    .replace(/[^a-zA-Z\s]/g, '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase())
+    .join('')
+    .slice(0, 3);
+  const numStr = String(index + 1).padStart(2, '0');
+  return `${letters || 'AZ'}${numStr}`;
+}
+
+export const PERFUMES: Perfume[] = RAW_83_PERFUMES.map((seed, idx) => {
+  const id = `azhar-${String(idx + 1).padStart(2, '0')}`;
+  const slug = seed.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+
+  const isBestseller = BESTSELLER_TITLES.has(seed.name);
+  const isFeatured = isBestseller || idx % 3 === 0;
+  const collectionTier: CollectionTier = isBestseller
+    ? 'Bestsellers'
+    : idx % 2 === 0
+    ? 'Royal Editions'
+    : 'New Arrivals';
+
+  const skuBase = createSkuPrefix(seed.name, idx);
+
+  const rating = Number((4.88 + ((idx * 7) % 12) * 0.01).toFixed(2));
+  const reviewCount = 64 + ((idx * 29) % 240);
+
+  return {
+    id,
+    slug,
+    name: seed.name,
+    arabicTitle: 'عطر الأزهر الملكي الفاخر',
+    subtitle: seed.tagline,
+    family: seed.family,
+    gender: seed.gender,
+    collectionTier,
+    isFeatured,
+    isBestseller,
+    status: 'active',
+    concentration: 'Extrait de Parfum',
+    oilConcentrationPct: seed.longevity === '12-16 Hours' ? 38 : 34,
+    longevity: seed.longevity,
+    sillage: seed.longevity === '12-16 Hours' ? 'Royal Trail' : 'Commanding',
+    rating,
+    reviewCount,
+    shortDescription: `${seed.name} is an artisanal Arabian Extrait de Parfum blending ${seed.top[0]}, ${seed.heart[0]}, and ${seed.base[0]} for ${seed.longevity.toLowerCase()} of commanding projection.`,
+    story: `Handcrafted in small batches at the AL AZHAR PERFUMES atelier, ${seed.name} opens with luminous ${seed.top[0]} and ${seed.top[1]} before unfolding into a rich heart of ${seed.heart[0]} and ${seed.heart[1]}. Anchored by aged ${seed.base[0]} and ${seed.base[1]}, this high-concentration Extrait de Parfum leaves an unforgettable royal trail on skin and fabric.`,
+    keyNotes: [seed.top[0], seed.heart[0], seed.base[0]],
+    pyramid: {
+      top: [
+        {
+          name: seed.top[0],
+          origin: 'First-Press Harvest',
+          description: `Radiant opening facet of ${seed.top[0]} awakening the senses immediately.`
+        },
+        {
+          name: seed.top[1],
+          origin: 'Select Botanical Reserve',
+          description: `Crisp aromatic nuance complementing the crown accord.`
+        }
+      ],
+      heart: [
+        {
+          name: seed.heart[0],
+          origin: 'Royal Atelier Distillation',
+          description: `Opulent core of ${seed.heart[0]} defining the signature character of ${seed.name}.`
+        },
+        {
+          name: seed.heart[1],
+          origin: 'Artisanal Extraction',
+          description: `Velvety mid-tier depth bridging the opening and base fixatives.`
+        }
+      ],
+      base: [
+        {
+          name: seed.base[0],
+          origin: 'Aged Fixative Vault',
+          description: `Deep foundation of ${seed.base[0]} delivering ${seed.longevity} of skin longevity.`
+        },
+        {
+          name: seed.base[1],
+          origin: 'Sovereign Reserve',
+          description: `Warm, lingering trail that matures gracefully for hours.`
+        }
+      ]
+    },
+    variants: [
+      {
+        size: '20ml',
+        sizeMl: 20,
+        price: 499,
+        originalPrice: 699,
+        stockQuantity: 35,
+        sku: `AZ-${skuBase}-020`,
+        inStock: true,
+        concentrationLabel: '20ml Travel Flacon · Extrait de Parfum'
+      },
+      {
+        size: '50ml',
+        sizeMl: 50,
+        price: 999,
+        originalPrice: 1399,
+        stockQuantity: 45,
+        sku: `AZ-${skuBase}-050`,
+        inStock: true,
+        concentrationLabel: '50ml Signature Flacon · Extrait de Parfum'
+      },
+      {
+        size: '100ml',
+        sizeMl: 100,
+        price: 1699,
+        originalPrice: 2299,
+        stockQuantity: 25,
+        sku: `AZ-${skuBase}-100`,
+        inStock: true,
+        concentrationLabel: '100ml Royal Reserve · Extrait de Parfum'
+      }
+    ],
+    images: [bottle50mlAsset, bottle20mlAsset, bottle100mlAsset, labelStickerAsset],
+    craftsmanshipNote: 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
+  };
+});
 
 export const TESTIMONIALS: CustomerTestimonial[] = [
   {
     id: 'test-1',
     customerName: 'Nawabzada Tariq Al-Mansoor',
-    role: 'Private Collector & Hospitality Director',
+    role: 'Private Collector & Equestrian',
     city: 'Hyderabad',
-    perfumePurchased: 'Sultan Al Oudh',
+    perfumePurchased: 'Imperial Oud',
     bottleSize: '100ml',
     rating: 5,
     quote:
-      'Having collected extraits from London, Muscat, and Dubai for twenty years, Sultan Al Oudh stands shoulder-to-shoulder with flacons costing ₹45,000. Two sprays on my sherwani lasted 22 hours through a winter wedding reception.',
+      'Having collected extraits from Muscat and Dubai for twenty years, Imperial Oud and Shamama Sultan stand shoulder-to-shoulder with luxury niche flacons. Two sprays on my sherwani lasted 16+ hours through a winter wedding reception.',
     verifiedDate: 'October 2026'
   },
   {
@@ -910,11 +1145,11 @@ export const TESTIMONIALS: CustomerTestimonial[] = [
     customerName: 'Dr. Meherunnisa Kidwai',
     role: 'Chief Dermatologist & Patron of Haute Parfumerie',
     city: 'New Delhi',
-    perfumePurchased: 'Imperial Rose & Musk',
+    perfumePurchased: 'Rose Resala',
     bottleSize: '50ml',
     rating: 5,
     quote:
-      'Most rose perfumes turn synthetic within an hour. Imperial Rose & Musk smells like freshly crushed Taif petals steeped in pure white tahara musk. Zero alcohol harshness on the skin and constant compliments in my clinic.',
+      'Rose Resala and Shanaya Bloom smell like freshly crushed Taif petals steeped in pure oudh and golden musk. Zero alcohol harshness on the skin and constant compliments in my clinic.',
     verifiedDate: 'November 2026'
   },
   {
@@ -922,11 +1157,11 @@ export const TESTIMONIALS: CustomerTestimonial[] = [
     customerName: 'Vikramaditya Singhania',
     role: 'Managing Partner, Heritage Ventures',
     city: 'Mumbai',
-    perfumePurchased: 'Royal Amber Noir',
+    perfumePurchased: "Sheikh's Reserve",
     bottleSize: '100ml',
     rating: 5,
     quote:
-      'The presentation box, heavy cut-crystal bottle, and the Hojari frankincense opening of Royal Amber Noir are extraordinary. Delivered to South Mumbai in 36 hours with white-glove packaging.',
+      "The custom crested bottles across the 20ml, 50ml, and 100ml sizes and the Omani frankincense opening of Sheikh's Reserve are extraordinary. Delivered to South Mumbai in 36 hours.",
     verifiedDate: 'October 2026'
   }
 ];
@@ -960,28 +1195,23 @@ export const INDIAN_STATES = [
 
 export const FAQ_ITEMS = [
   {
-    question: 'What makes AL AZHAR PERFUMES last 14 to 18+ hours on skin?',
+    question: 'What makes AL AZHAR PERFUMES last 10 to 16+ hours on skin?',
     answer:
-      'Unlike commercial Designer Eau de Toilette or standard Eau de Parfum sprays that contain 10%–15% fragrance oil diluted in fast-evaporating alcohol, our creations are formulated as Extraits de Parfum and Pure Reserves with 30% to 45% natural oil concentration. Each batch is macerated for 120 to 270 days with natural fixatives like aged Mysore sandalwood, Omani labdanum, and botanical musk.'
+      'Unlike commercial Eau de Toilette sprays that contain 8%–12% fragrance oil, our 83 exclusive creations are formulated as Extraits de Parfum with 34% to 38% pure oil concentration, anchored with natural fixatives like aged Mysore sandalwood, Omani labdanum, and botanical musk.'
   },
   {
-    question: 'Do you use authentic Dehn Al Oudh and natural botanicals?',
+    question: 'Which bottle size should I choose—20ml, 50ml, or 100ml?',
     answer:
-      'Yes. Our oudh-forward compositions—including Sultan Al Oudh and Dehn Al Oudh Royale—incorporate genuine hydro-distilled agarwood from Koh Kong (Cambodia), Upper Assam (India), and Trat (Thailand), paired with first-harvest Kashmiri saffron and high-altitude Taif rose otto.'
+      'We offer three custom-labeled luxury flacons for every scent: the 20ml Travel Flacon (₹499, MRP ₹699), the 50ml Signature Frosted Flacon (₹999, MRP ₹1,399), and the 100ml Royal Reserve Crystal Flacon (₹1,699, MRP ₹2,299).'
   },
   {
     question: 'How does Cash on Delivery (COD) and shipping across India work?',
     answer:
-      'We offer complimentary insured Royal Express delivery across all serviceable PIN codes in India on orders above ₹1,499 (₹99 flat insured shipping below ₹1,499). Both prepaid Razorpay (UPI, Credit/Debit Cards, NetBanking) and Cash on Delivery (COD) are supported, with dispatch within 24 hours in tamper-evident luxury coffrets.'
-  },
-  {
-    question: 'Which bottle size should I choose—30ml, 50ml, or 100ml?',
-    answer:
-      'Because our Extraits contain up to 45% oil concentration, only 2 to 3 sprays are needed per wear. A 30ml flacon provides approximately 320 sprays (3–4 months of daily wear), the 50ml Signature Crystal provides 550 sprays, and the 100ml Sovereign Decanter offers our highest collector value per millilitre.'
+      'We offer complimentary insured Royal Express delivery across all serviceable PIN codes in India on orders above ₹999. Both prepaid Razorpay (UPI, Credit/Debit Cards, NetBanking) and Cash on Delivery (COD) are supported.'
   },
   {
     question: 'Can I place a bespoke or gifting order directly via WhatsApp?',
     answer:
-      'Certainly. Every product page and cart drawer features a 1-Click "Order via WhatsApp" concierge button that pre-fills your selected fragrance, bottle size, SKU, and price directly to our Senior Fragrance Concierge (+91 7017652090) for immediate assistance.'
+      'Certainly. Every product page and cart drawer features a 1-Click "Order via WhatsApp" concierge button that pre-fills your selected fragrance, bottle size (20ml, 50ml, or 100ml), SKU, and price directly to our Senior Fragrance Concierge (+91 7017652090).'
   }
 ];

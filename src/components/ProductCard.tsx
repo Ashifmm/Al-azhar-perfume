@@ -4,7 +4,7 @@ import { ShoppingBag, Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Perfume, BottleSize } from '../types/perfume';
 import { useStore } from '../context/StoreContext';
-import { LuxuryImage } from './LuxuryImage';
+import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
 interface ProductCardProps {
   perfume: Perfume;
@@ -32,40 +32,35 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
   );
 
   const primaryBadgeLabel = perfume.isBestseller
-    ? 'Bestseller'
-    : perfume.concentration === 'Pure Dehn Al Oudh'
-    ? 'Pure Attar / Oudh'
-    : 'Pure Attar / EDP';
+    ? '★ Bestseller'
+    : perfume.isFeatured
+    ? 'Royal Edition'
+    : 'Extrait de Parfum';
 
   return (
     <motion.article
       initial={{ opacity: 0, y: 16, scale: 0.99 }}
       whileInView={{ opacity: 1, y: 0, scale: 1 }}
       viewport={{ once: true, margin: '-30px' }}
-      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       className="group bg-white border border-[#E6DCB8] hover:border-[#C5A059] rounded-lg overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 luxury-shadow"
     >
       <div>
-        {/* Product Flacon Image with Brand Watermark Plaque */}
+        {/* Dynamic Bottle + Custom Sticker Label Stage (Updates live on 20ml / 50ml / 100ml click) */}
         <Link
           to={`/product/${perfume.slug}`}
           className="block relative aspect-[4/3] w-full bg-[#F8F5EE] overflow-hidden border-b border-[#E6DCB8]/60"
         >
-          <LuxuryImage
-            src={perfume.images[0]}
-            alt={perfume.name}
-            sizes="(max-width: 640px) 92vw, (max-width: 1024px) 45vw, 380px"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700 ease-out"
+          <PerfumeBottleDisplay
+            perfumeName={perfume.name}
+            sizeMl={selectedSize}
+            showWatermark
+            className="w-full h-full group-hover:scale-[1.03] transition-transform duration-700 ease-out"
           />
 
           {/* Top-Left Gold-Foil Edition Badge */}
-          <span className="absolute top-3 left-3 z-10 text-[10.5px] font-semibold tracking-wider uppercase text-[#1A1513] bg-gradient-to-r from-[#F8F5EE] via-[#EFE3C2] to-[#E5CE90] px-2.5 py-1 border border-[#C5A059] shadow-2xs">
+          <span className="absolute top-3 left-3 z-20 text-[10.5px] font-semibold tracking-wider uppercase text-[#1A1513] bg-gradient-to-r from-[#F8F5EE] via-[#EFE3C2] to-[#E5CE90] px-2.5 py-1 border border-[#C5A059] shadow-2xs">
             {primaryBadgeLabel}
-          </span>
-
-          {/* Luxury Brand Watermark Plaque ("AL AZHAR PERFUMES") */}
-          <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 px-2.5 py-1 rounded-xs backdrop-blur-sm bg-white/70 border border-[#C5A059]/85 text-[9.5px] sm:text-[10px] font-serif-luxury font-bold tracking-[0.16em] uppercase text-[#1A1513] shadow-2xs whitespace-nowrap">
-            AL AZHAR PERFUMES
           </span>
         </Link>
 
@@ -75,7 +70,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
           <div className="flex items-center gap-1.5 text-xs text-[#524E48] truncate">
             <span>{perfume.family}</span>
             <span aria-hidden="true">·</span>
-            <span>{perfume.concentration}</span>
+            <span>{perfume.gender}</span>
             <span aria-hidden="true">·</span>
             <span>{perfume.longevity}</span>
           </div>
@@ -94,7 +89,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
             Notes: {perfume.keyNotes.join(' · ')}
           </p>
 
-          {/* Smooth Interactive Size Variant Switcher (30ml, 50ml, 100ml) */}
+          {/* Smooth Interactive Size Variant Switcher (20ml, 50ml, 100ml) */}
           <div className="mt-4 flex items-center gap-1.5 p-1 bg-[#F8F5EE] rounded border border-[#E6DCB8]">
             {perfume.variants.map((v) => {
               const isSelected = selectedSize === v.size;

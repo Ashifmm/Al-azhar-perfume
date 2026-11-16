@@ -54,28 +54,28 @@ export const Footer: React.FC = () => {
             </h3>
             <ul className="space-y-2.5 text-sm">
               <li>
-                <Link to="/shop?family=Woody+Oudh" className="hover:text-[#9A752C] transition-colors">
-                  Woody Oudh & Agarwood
+                <Link to="/shop?family=Woody+%26+Oudh" className="hover:text-[#9A752C] transition-colors">
+                  Woody &amp; Oudh
                 </Link>
               </li>
               <li>
-                <Link to="/shop?family=Oriental+Amber" className="hover:text-[#9A752C] transition-colors">
-                  Oriental Amber & Resins
+                <Link to="/shop?family=Fresh+%26+Aquatic" className="hover:text-[#9A752C] transition-colors">
+                  Fresh &amp; Aquatic
                 </Link>
               </li>
               <li>
-                <Link to="/shop?family=Floral" className="hover:text-[#9A752C] transition-colors">
-                  Taif & Damascus Florals
+                <Link to="/shop?family=Amber+%26+Oriental" className="hover:text-[#9A752C] transition-colors">
+                  Amber &amp; Oriental
                 </Link>
               </li>
               <li>
-                <Link to="/shop?family=Fresh+Musks" className="hover:text-[#9A752C] transition-colors">
-                  Royal White Tahara Musks
+                <Link to="/shop?family=Floral+%26+Musky" className="hover:text-[#9A752C] transition-colors">
+                  Floral &amp; Musky
                 </Link>
               </li>
               <li>
-                <Link to="/shop?tier=Royal+Editions" className="hover:text-[#9A752C] transition-colors">
-                  Sovereign Royal Editions
+                <Link to="/shop?family=Sweet+%26+Gourmand" className="hover:text-[#9A752C] transition-colors">
+                  Sweet &amp; Gourmand
                 </Link>
               </li>
             </ul>

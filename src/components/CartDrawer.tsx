@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight, MessageCircle, Check } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { LuxuryImage } from './LuxuryImage';
+import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
 export const CartDrawer: React.FC = () => {
   const {
@@ -138,7 +138,11 @@ export const CartDrawer: React.FC = () => {
                     onClick={() => setIsCartOpen(false)}
                     className="w-20 h-24 rounded overflow-hidden shrink-0 bg-[#F8F5EE] border border-[#E6DCB8]"
                   >
-                    <LuxuryImage src={item.perfume.images[0]} alt={item.perfume.name} />
+                    <PerfumeBottleDisplay
+                      perfumeName={item.perfume.name}
+                      sizeMl={item.selectedSize}
+                      compact
+                    />
                   </Link>
 
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
