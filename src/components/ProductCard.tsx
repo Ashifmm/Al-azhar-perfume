@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ShoppingBag, Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Perfume, BottleSize } from '../types/perfume';
+import { getCustomUploadedImages } from '../data/perfumes';
 import { useStore } from '../context/StoreContext';
 import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
@@ -13,6 +14,7 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) => {
   const isAttar = perfume.mainCategory === 'Attar';
   const subCatLabel = perfume.subCategory || perfume.family;
+  const customImages = getCustomUploadedImages(perfume);
 
   const getInitialSize = (): BottleSize => {
     if (!perfume.variants || perfume.variants.length === 0) return isAttar ? '6ml' : '50ml';
@@ -91,19 +93,36 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
       className="group bg-white border border-[#E6DCB8] hover:border-[#C5A059] rounded-lg overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 luxury-shadow"
     >
       <div>
-        {/* Dynamic Bottle + Custom Sticker Label Stage (Updates live for any custom size) */}
+        {/* Product Image Stage: Shows real uploaded photo if present, otherwise falls back to PerfumeBottleDisplay */}
         <Link
           to={`/product/${perfume.slug}`}
           className="block relative aspect-[4/3] w-full bg-[#F8F5EE] overflow-hidden border-b border-[#E6DCB8]/60"
         >
-          <PerfumeBottleDisplay
-            perfumeName={perfume.name}
-            sizeMl={currentVariant.sizeMl || currentVariant.size}
-            sizeLabel={currentVariant.size}
-            mainCategory={perfume.mainCategory}
-            showWatermark
-            className="w-full h-full group-hover:scale-[1.03] transition-transform duration-700 ease-out"
-          />
+          {customImages.length > 0 ? (
+            <div className="relative w-full h-full overflow-hidden bg-[#FAF7F2]">
+              <img
+                src={customImages[0]}
+                alt={perfume.name}
+                loading="lazy"
+                decoding="async"
+                className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-700 ease-out"
+              />
+              {customImages.length > 1 && (
+                <span className="absolute bottom-2.5 right-2.5 z-20 px-2 py-0.5 rounded bg-[#1A1513]/80 text-[#F3E5AB] text-[10px] font-mono-tabular font-semibold border border-[#C5A059]/60">
+                  +{customImages.length - 1} Photos
+                </span>
+              )}
+            </div>
+          ) : (
+            <PerfumeBottleDisplay
+              perfumeName={perfume.name}
+              sizeMl={currentVariant.sizeMl || currentVariant.size}
+              sizeLabel={currentVariant.size}
+              mainCategory={perfume.mainCategory}
+              showWatermark
+              className="w-full h-full group-hover:scale-[1.03] transition-transform duration-700 ease-out"
+            />
+          )}
 
           {/* Top-Left Gold-Foil Edition Badge */}
           <span className="absolute top-3 left-3 z-20 text-[10.5px] font-semibold tracking-wider uppercase text-[#1A1513] bg-gradient-to-r from-[#F8F5EE] via-[#EFE3C2] to-[#E5CE90] px-2.5 py-1 border border-[#C5A059] shadow-2xs">

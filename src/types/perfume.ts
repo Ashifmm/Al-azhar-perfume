@@ -101,7 +101,33 @@ export interface Perfume {
   pyramid: OlfactoryPyramid;
   variants: SizeVariant[];
   images: string[];
+  image_url?: string;
   craftsmanshipNote: string;
+}
+
+export interface HomepageCategoryItem {
+  id: string;
+  name: string;
+  imageUrl: string; // Custom uploaded photo (Data URL or URL), or empty to use luxury bottle visual
+  targetUrl: string;
+  displayOrder: number;
+  perfumeNameFallback?: string;
+  sizeMlFallback?: number;
+  mainCategoryFallback?: MainCategory;
+}
+
+export interface HeroSpotlightConfig {
+  productId: string;
+  productSlug: string;
+  mainCategory: MainCategory;
+  customImageUrl: string;
+  topBadgeText: string;
+  headlineTitle: string;
+  subtitleNotes: string;
+  sizePillLabel: string;
+  sizeMl: number;
+  priceDisplay: number;
+  targetLink: string;
 }
 
 export interface CartItem {

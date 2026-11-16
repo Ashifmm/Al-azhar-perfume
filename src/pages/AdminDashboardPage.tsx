@@ -20,7 +20,9 @@ import {
   Users,
   Printer,
   AlertTriangle,
-  Droplets
+  Droplets,
+  Layers,
+  Star
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -35,15 +37,29 @@ import {
   StoreSettings,
   ConfirmedOrder,
   CustomerProfile,
-  HomepageFeatureBadge
+  HomepageFeatureBadge,
+  HomepageCategoryItem,
+  HeroSpotlightConfig
 } from '../types/perfume';
+import {
+  getCustomUploadedImages,
+  isDefaultPlaceholderImageUrl,
+  DEFAULT_HERO_SPOTLIGHT
+} from '../data/perfumes';
 import { supabase } from '../lib/supabase';
 import { ADMIN_SESSION_STORAGE_KEY } from './AdminLoginPage';
-import { LuxuryImage } from '../components/LuxuryImage';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
 
-type AdminTab = 'overview' | 'perfumes' | 'orders' | 'customers' | 'coupons' | 'settings';
+type AdminTab =
+  | 'overview'
+  | 'perfumes'
+  | 'categories'
+  | 'hero'
+  | 'orders'
+  | 'customers'
+  | 'coupons'
+  | 'settings';
 const GENDERS: GenderCategory[] = ['Unisex', 'Men', 'Women'];
 const LONGEVITIES: ('10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours')[] = [
   '10-14 Hours',
@@ -59,10 +75,83 @@ const ORDER_STATUSES: OrderStatus[] = [
   'Cancelled'
 ];
 
+const CATEGORY_FILTER_PRESETS: { label: string; url: string }[] = [
+  { label: 'All Perfumes (Main Category)', url: '/shop?category=Perfume' },
+  { label: 'All Attars (Main Category)', url: '/shop?category=Attar' },
+  { label: 'Perfume · Woody & Oudh', url: '/shop?category=Perfume&subCategory=Woody+%26+Oudh' },
+  { label: 'Perfume · Amber & Oriental', url: '/shop?category=Perfume&subCategory=Amber+%26+Oriental' },
+  { label: 'Perfume · Floral & Musky', url: '/shop?category=Perfume&subCategory=Floral+%26+Musky' },
+  { label: 'Perfume · Fresh & Aquatic', url: '/shop?category=Perfume&subCategory=Fresh+%26+Aquatic' },
+  { label: 'Perfume · Sweet & Gourmand', url: '/shop?category=Perfume&subCategory=Sweet+%26+Gourmand' },
+  { label: 'Perfume · Royal Reserves', url: '/shop?category=Perfume&subCategory=Royal+Reserves' },
+  { label: 'Attar · Pure Ruh & Oudh', url: '/shop?category=Attar&subCategory=Pure+Ruh+%26+Oudh' },
+  { label: 'Attar · Floral Attars', url: '/shop?category=Attar&subCategory=Floral+Attars' },
+  { label: 'Attar · Musk & Amber', url: '/shop?category=Attar&subCategory=Musk+%26+Amber' },
+  { label: 'Attar · Traditional Heritage', url: '/shop?category=Attar&subCategory=Traditional+Heritage' },
+  { label: 'Attar · Daily Roll-On', url: '/shop?category=Attar&subCategory=Daily+Roll-On' },
+  { label: 'Complete Fragrance Vault (/shop)', url: '/shop' }
+];
+
+/**
+ * Compresses and resizes an uploaded image File using HTML5 Canvas so that
+ * Base64 Data URLs stay lightweight (max 900px, 0.82 JPEG quality) and fit cleanly
+ * inside localStorage and Supabase without hitting payload limits.
+ */
+async function compressImageFileToDataUrl(
+  file: File,
+  maxDimension = 900,
+  quality = 0.82
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.onload = () => {
+      const dataUrl = reader.result as string;
+      const img = new Image();
+      img.onerror = () => resolve(dataUrl);
+      img.onload = () => {
+        try {
+          let width = img.naturalWidth || img.width || 800;
+          let height = img.naturalHeight || img.height || 800;
+          if (width > maxDimension || height > maxDimension) {
+            if (width >= height) {
+              height = Math.round((height * maxDimension) / width);
+              width = maxDimension;
+            } else {
+              width = Math.round((width * maxDimension) / height);
+              height = maxDimension;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(dataUrl);
+            return;
+          }
+          // Fill soft warm cream backdrop in case of transparent PNGs
+          ctx.fillStyle = '#FAF7F2';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressed);
+        } catch {
+          resolve(dataUrl);
+        }
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const {
     allPerfumesAdmin,
+    homepageCategories,
+    heroSpotlight,
     orders,
     customers,
     coupons,
@@ -72,6 +161,9 @@ export const AdminDashboardPage: React.FC = () => {
     deletePerfumeAdmin,
     togglePerfumeFlagAdmin,
     updateHomepageCurationAdmin,
+    saveHomepageCategoryAdmin,
+    deleteHomepageCategoryAdmin,
+    saveHeroSpotlightAdmin,
     updateOrderStatusAdmin,
     deleteOrderAdmin,
     deleteCustomerAdmin,
@@ -91,6 +183,17 @@ export const AdminDashboardPage: React.FC = () => {
   const [selectedReceiptOrder, setSelectedReceiptOrder] = useState<ConfirmedOrder | null>(null);
   const [customerToDelete, setCustomerToDelete] = useState<CustomerProfile | null>(null);
   const [orderToDelete, setOrderToDelete] = useState<ConfirmedOrder | null>(null);
+
+  // Category Management Modal & Delete Confirmation State
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
+  const [catName, setCatName] = useState('');
+  const [catImageUrl, setCatImageUrl] = useState('');
+  const [catTargetUrl, setCatTargetUrl] = useState('/shop?category=Perfume');
+  const [catDisplayOrder, setCatDisplayOrder] = useState<number>(1);
+  const [catMainFallback, setCatMainFallback] = useState<MainCategory>('Perfume');
+  const [uploadingCategoryImage, setUploadingCategoryImage] = useState(false);
+  const [categoryToDelete, setCategoryToDelete] = useState<HomepageCategoryItem | null>(null);
 
   // Perfume & Attar Editor Modal State + Filter Tabs + Homepage Curation Drawer
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
@@ -139,25 +242,88 @@ export const AdminDashboardPage: React.FC = () => {
   // Store Settings Form State
   const [settingsForm, setSettingsForm] = useState<StoreSettings>(storeSettings);
 
+  // Hero Spotlight Form State
+  const [heroForm, setHeroForm] = useState<HeroSpotlightConfig>(heroSpotlight);
+  const [uploadingHeroImage, setUploadingHeroImage] = useState(false);
+
   useEffect(() => {
     setSettingsForm(storeSettings);
   }, [storeSettings]);
 
-  // Standard Session Check: Redirect to /admin/login if unauthenticated
   useEffect(() => {
+    setHeroForm(heroSpotlight);
+  }, [heroSpotlight]);
+
+  // Resilient Admin Auth Guard: Wait for supabase.auth.getSession() / onAuthStateChange
+  // and check persisted ADMIN_SESSION_STORAGE_KEY before redirecting so page refresh never crashes
+  useEffect(() => {
+    let isMounted = true;
+
     const verifyAuth = async () => {
-      const { data } = await supabase.auth.getSession();
-      if (!data.session) {
-        localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
-        navigate('/admin/login');
-        return;
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!isMounted) return;
+
+        if (data.session) {
+          const email = data.session.user?.email || '';
+          setAdminEmail(email);
+          localStorage.setItem(
+            ADMIN_SESSION_STORAGE_KEY,
+            JSON.stringify({ email, mode: 'supabase', ts: Date.now() })
+          );
+          setAuthChecked(true);
+          return;
+        }
+
+        // Check persisted local admin session token in case Supabase session is still hydrating on refresh
+        const savedRaw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+        if (savedRaw) {
+          try {
+            const parsed = JSON.parse(savedRaw);
+            if (parsed && parsed.email) {
+              setAdminEmail(parsed.email);
+              setAuthChecked(true);
+              return;
+            }
+          } catch {
+            // ignore malformed JSON
+          }
+        }
+
+        navigate('/admin/login', { replace: true });
+      } catch {
+        const savedRaw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+        if (savedRaw && isMounted) {
+          setAuthChecked(true);
+          return;
+        }
+        if (isMounted) {
+          navigate('/admin/login', { replace: true });
+        }
       }
-      if (data.session.user?.email) {
-        setAdminEmail(data.session.user.email);
-      }
-      setAuthChecked(true);
     };
+
     verifyAuth();
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!isMounted) return;
+      if (session?.user) {
+        setAdminEmail(session.user.email || '');
+        localStorage.setItem(
+          ADMIN_SESSION_STORAGE_KEY,
+          JSON.stringify({ email: session.user.email || '', mode: 'supabase', ts: Date.now() })
+        );
+        setAuthChecked(true);
+      } else if (event === 'SIGNED_OUT') {
+        localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+        navigate('/admin/login', { replace: true });
+      }
+    });
+
+    return () => {
+      isMounted = false;
+      authListener.subscription.unsubscribe();
+    };
   }, [navigate]);
 
   const showToast = (msg: string) => {
@@ -272,11 +438,7 @@ export const AdminDashboardPage: React.FC = () => {
     setPTopNotes('Kashmiri Saffron, Black Cardamom');
     setPHeartNotes('Aged Cambodian Oudh, Taif Rose Otto');
     setPBaseNotes('Royal Ambergris, Mysore Sandalwood');
-    setPImages([
-      initialMainCategory === 'Attar'
-        ? '/src/assets/images/studio_flacon_attar_1794852134060.jpg'
-        : '/src/assets/images/studio_flacon_50ml_1794852134460.jpg'
-    ]);
+    setPImages([]);
     // Smart default variants: 6ml / 12ml for Attar, 50ml for Perfume
     setPVariants(
       initialMainCategory === 'Attar'
@@ -316,7 +478,8 @@ export const AdminDashboardPage: React.FC = () => {
     setPTopNotes(perfume.pyramid.top.map((n) => n.name).join(', '));
     setPHeartNotes(perfume.pyramid.heart.map((n) => n.name).join(', '));
     setPBaseNotes(perfume.pyramid.base.map((n) => n.name).join(', '));
-    setPImages(perfume.images);
+    // Populate pImages with actual custom uploaded images so admin sees their real uploaded gallery
+    setPImages(getCustomUploadedImages(perfume));
     setPVariants(
       perfume.variants && perfume.variants.length > 0
         ? perfume.variants.map((v) => {
@@ -414,44 +577,132 @@ export const AdminDashboardPage: React.FC = () => {
     setPVariants((prev) => prev.filter((_, i) => i !== idx));
   };
 
+  // Multi-Image Gallery Upload with Client-Side Canvas Compression + Supabase Storage Fallback
   const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const fileList = e.target.files;
+    if (!fileList || fileList.length === 0) return;
+    const files: File[] = Array.from(fileList);
     setUploadingImage(true);
-    try {
-      const fileExt = file.name.split('.').pop() || 'jpg';
-      const filePath = `perfumes/${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
-      const { error: uploadError } = await supabase.storage
-        .from('product-images')
-        .upload(filePath, file, { upsert: true });
 
-      if (uploadError) {
-        const reader = new FileReader();
-        reader.onload = () => {
-          if (typeof reader.result === 'string') {
-            setPImages((prev) => [reader.result as string, ...prev]);
-            showToast('Image added to product gallery.');
+    try {
+      const uploadedUrls: string[] = [];
+
+      for (const file of files) {
+        // Compress & resize client-side first (max 900px, 0.82 JPEG) so Data URLs fit cleanly in localStorage & Supabase
+        const compressedDataUrl = await compressImageFileToDataUrl(file, 900, 0.82);
+
+        // Try uploading to Supabase Storage bucket if available, otherwise use compressed Data URL seamlessly
+        let finalUrl = compressedDataUrl;
+        try {
+          const fileExt = file.name.split('.').pop() || 'jpg';
+          const filePath = `perfumes/${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
+          const { error: uploadError } = await supabase.storage
+            .from('product-images')
+            .upload(filePath, file, { upsert: true });
+
+          if (!uploadError) {
+            const { data: pubUrl } = supabase.storage
+              .from('product-images')
+              .getPublicUrl(filePath);
+            if (pubUrl?.publicUrl) {
+              finalUrl = pubUrl.publicUrl;
+            }
           }
-        };
-        reader.readAsDataURL(file);
-      } else {
-        const { data: pubUrl } = supabase.storage
-          .from('product-images')
-          .getPublicUrl(filePath);
-        if (pubUrl?.publicUrl) {
-          setPImages((prev) => [pubUrl.publicUrl, ...prev]);
-          showToast('Image uploaded successfully.');
+        } catch {
+          // Automatic fallback to compressed Data URL
         }
+
+        uploadedUrls.push(finalUrl);
+      }
+
+      if (uploadedUrls.length > 0) {
+        setPImages((prev) => {
+          const cleanPrev = prev.filter((img) => !isDefaultPlaceholderImageUrl(img));
+          return [...cleanPrev, ...uploadedUrls];
+        });
+        showToast(
+          `${uploadedUrls.length} ${
+            uploadedUrls.length === 1 ? 'photo' : 'photos'
+          } uploaded to product gallery.`
+        );
       }
     } finally {
       setUploadingImage(false);
+      e.target.value = '';
     }
+  };
+
+  const handleSetPrimaryCoverImage = (idx: number) => {
+    setPImages((prev) => {
+      if (idx <= 0 || idx >= prev.length) return prev;
+      const selected = prev[idx];
+      const remaining = prev.filter((_, i) => i !== idx);
+      return [selected, ...remaining];
+    });
+    showToast('Primary cover photo updated (★ Main).');
   };
 
   const handleAddImageUrl = () => {
     if (!newImageUrl.trim()) return;
-    setPImages((prev) => [...prev, newImageUrl.trim()]);
+    setPImages((prev) => [
+      ...prev.filter((img) => !isDefaultPlaceholderImageUrl(img)),
+      newImageUrl.trim()
+    ]);
     setNewImageUrl('');
+  };
+
+  // Homepage Category Modal Handlers (Add / Edit / Delete)
+  const openCreateCategoryModal = () => {
+    setEditingCategoryId(null);
+    setCatName('');
+    setCatImageUrl('');
+    setCatTargetUrl('/shop?category=Perfume');
+    setCatDisplayOrder(homepageCategories.length + 1);
+    setCatMainFallback('Perfume');
+    setIsCategoryModalOpen(true);
+  };
+
+  const openEditCategoryModal = (cat: HomepageCategoryItem) => {
+    setEditingCategoryId(cat.id);
+    setCatName(cat.name);
+    setCatImageUrl(cat.imageUrl || '');
+    setCatTargetUrl(cat.targetUrl || '/shop');
+    setCatDisplayOrder(cat.displayOrder || 1);
+    setCatMainFallback(cat.mainCategoryFallback || 'Perfume');
+    setIsCategoryModalOpen(true);
+  };
+
+  const handleCategoryImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingCategoryImage(true);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 600, 0.84);
+      setCatImageUrl(compressed);
+      showToast('Category circular image ready.');
+    } finally {
+      setUploadingCategoryImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveCategorySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!catName.trim()) return;
+    const res = await saveHomepageCategoryAdmin({
+      id: editingCategoryId || undefined,
+      name: catName.trim(),
+      imageUrl: catImageUrl,
+      targetUrl: catTargetUrl.trim() || '/shop',
+      displayOrder: Number(catDisplayOrder) || 1,
+      perfumeNameFallback: catName.trim(),
+      sizeMlFallback: catMainFallback === 'Attar' ? 6 : 50,
+      mainCategoryFallback: catMainFallback
+    });
+    if (res.ok) {
+      setIsCategoryModalOpen(false);
+      showToast(res.message);
+    }
   };
 
   const handleSavePerfumeSubmit = async (e: React.FormEvent) => {
@@ -584,6 +835,81 @@ export const AdminDashboardPage: React.FC = () => {
     showToast(res.message);
   };
 
+  // Hero Spotlight Handlers: Quick-Select from Catalog & Custom Override Controls
+  const handleQuickSelectHeroProduct = (productIdOrSlug: string) => {
+    const picked = allPerfumesAdmin.find(
+      (p) => p.id === productIdOrSlug || p.slug === productIdOrSlug
+    );
+    if (!picked) return;
+
+    const isAttar = picked.mainCategory === 'Attar';
+    const preferredVariant =
+      picked.variants.find((v) => (isAttar ? v.sizeMl === 6 : v.sizeMl === 50)) ||
+      picked.variants[1] ||
+      picked.variants[0] || {
+        size: isAttar ? '6ml' : '50ml',
+        sizeMl: isAttar ? 6 : 50,
+        price: isAttar ? 499 : 999
+      };
+
+    const sizesList =
+      picked.variants.length > 0
+        ? picked.variants.map((v) => v.size.toUpperCase()).join(' / ')
+        : isAttar
+        ? '6ML / 12ML'
+        : '20ML / 50ML / 100ML';
+
+    const notesSummary =
+      picked.keyNotes && picked.keyNotes.length >= 2
+        ? `${picked.keyNotes[0]} & ${picked.keyNotes[1]}`
+        : picked.pyramid?.top?.[0]?.name && picked.pyramid?.heart?.[0]?.name
+        ? `${picked.pyramid.top[0].name} & ${picked.pyramid.heart[0].name}`
+        : picked.subCategory || 'Cambodian Agarwood & Saffron';
+
+    const customImgs = getCustomUploadedImages(picked);
+
+    setHeroForm({
+      productId: picked.id,
+      productSlug: picked.slug,
+      mainCategory: isAttar ? 'Attar' : 'Perfume',
+      customImageUrl: customImgs[0] || '',
+      topBadgeText: `${isAttar ? 'Pure Royal Attar' : 'Crown Flacon'} • ${sizesList}`,
+      headlineTitle: picked.name,
+      subtitleNotes: notesSummary,
+      sizePillLabel: `${preferredVariant.size} ${isAttar ? 'Roll-On' : 'Flacon'}`,
+      sizeMl: preferredVariant.sizeMl || (isAttar ? 6 : 50),
+      priceDisplay: preferredVariant.price || (isAttar ? 499 : 999),
+      targetLink: `/product/${picked.slug}`
+    });
+    showToast(`Populated Hero Spotlight from "${picked.name}" (${picked.mainCategory}).`);
+  };
+
+  const handleHeroImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingHeroImage(true);
+    try {
+      const compressed = await compressImageFileToDataUrl(file, 900, 0.84);
+      setHeroForm((prev) => ({ ...prev, customImageUrl: compressed }));
+      showToast('Custom Hero Spotlight image uploaded.');
+    } finally {
+      setUploadingHeroImage(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveHeroSpotlight = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await saveHeroSpotlightAdmin(heroForm);
+    showToast(res.message);
+  };
+
+  const handleResetHeroSpotlight = async () => {
+    setHeroForm(DEFAULT_HERO_SPOTLIGHT);
+    const res = await saveHeroSpotlightAdmin(DEFAULT_HERO_SPOTLIGHT);
+    showToast(`Reset to default: ${res.message}`);
+  };
+
   // Dashboard Metrics
   const totalSalesAmount = orders
     .filter((o) => o.orderStatus !== 'Cancelled')
@@ -596,8 +922,9 @@ export const AdminDashboardPage: React.FC = () => {
 
   if (!authChecked) {
     return (
-      <div className="bg-[#FAF9F6] min-h-[75vh] flex items-center justify-center text-xs uppercase tracking-widest text-[#9A752C]">
-        Verifying Executive Session...
+      <div className="bg-[#FAF9F6] min-h-[75vh] flex flex-col items-center justify-center gap-3 text-xs uppercase tracking-widest text-[#9A752C]">
+        <div className="w-8 h-8 rounded-full border-2 border-[#C5A059] border-t-transparent animate-spin" />
+        <span>Verifying Executive Session...</span>
       </div>
     );
   }
@@ -653,6 +980,8 @@ export const AdminDashboardPage: React.FC = () => {
           {[
             { id: 'overview', label: 'Overview', icon: LayoutDashboard },
             { id: 'perfumes', label: `Perfumes (${allPerfumesAdmin.length})`, icon: Sparkles },
+            { id: 'categories', label: `Categories (${homepageCategories.length})`, icon: Layers },
+            { id: 'hero', label: 'Hero Spotlight', icon: Star },
             { id: 'orders', label: `Orders (${orders.length})`, icon: Package },
             { id: 'customers', label: `Customers (${customers.length})`, icon: Users },
             { id: 'coupons', label: `Coupons (${coupons.length})`, icon: TicketPercent },
@@ -940,6 +1269,7 @@ export const AdminDashboardPage: React.FC = () => {
                   const isAttar = perfume.mainCategory === 'Attar';
                   const subCat = perfume.subCategory || perfume.family;
                   const isPinnedToHome = perfume.showOnHomepage !== false;
+                  const customImgs = getCustomUploadedImages(perfume);
                   const currentBadge: HomepageFeatureBadge =
                     perfume.homepageBadge ||
                     (perfume.isBestseller
@@ -954,13 +1284,28 @@ export const AdminDashboardPage: React.FC = () => {
                       className="bg-white border border-[#E6DCB8] rounded-lg p-5 flex flex-col justify-between gap-4 luxury-shadow"
                     >
                       <div className="flex gap-4">
-                        <div className="w-24 h-24 rounded overflow-hidden bg-[#FAF7F2] border border-[#E6DCB8] shrink-0">
-                          <PerfumeBottleDisplay
-                            perfumeName={perfume.name}
-                            sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
-                            mainCategory={perfume.mainCategory}
-                            compact
-                          />
+                        <div className="relative w-24 h-24 rounded overflow-hidden bg-[#FAF7F2] border border-[#E6DCB8] shrink-0">
+                          {customImgs.length > 0 ? (
+                            <>
+                              <img
+                                src={customImgs[0]}
+                                alt={perfume.name}
+                                className="w-full h-full object-cover"
+                              />
+                              {customImgs.length > 1 && (
+                                <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-[#1A1513]/85 text-[#F3E5AB] text-[9px] font-mono-tabular font-bold">
+                                  {customImgs.length} photos
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <PerfumeBottleDisplay
+                              perfumeName={perfume.name}
+                              sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
+                              mainCategory={perfume.mainCategory}
+                              compact
+                            />
+                          )}
                         </div>
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between gap-2">
@@ -1160,6 +1505,167 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   );
                 })}
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* TAB 2B: HOMEPAGE CATEGORIES MANAGEMENT (CREATE / EDIT / DELETE) */}
+        {/* =================================================================== */}
+        {activeTab === 'categories' && (
+          <div className="space-y-6">
+            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 luxury-shadow">
+              <div>
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  Homepage Circular Categories Showcase ({homepageCategories.length})
+                </h2>
+                <p className="text-xs text-[#524E48] mt-1">
+                  Create, edit, reorder, or delete categories displayed in the horizontal circular "Shop by Category" strip on the Homepage.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openCreateCategoryModal}
+                className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow shrink-0"
+              >
+                <Plus className="w-4 h-4" />
+                <span>+ Add Category</span>
+              </button>
+            </div>
+
+            {/* Live Circular Preview Bar (Matching Exact Homepage Style) */}
+            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 space-y-4 luxury-shadow">
+              <div className="flex items-center justify-between border-b border-[#E6DCB8] pb-3">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C]">
+                    Live Storefront Preview
+                  </p>
+                  <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
+                    Homepage "Shop by Category" Circular Strip
+                  </h3>
+                </div>
+                <span className="text-xs text-[#524E48]">
+                  Sorted by Display Order
+                </span>
+              </div>
+
+              <div className="overflow-x-auto no-scrollbar flex items-start gap-6 py-2">
+                {[...homepageCategories]
+                  .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
+                  .map((cat) => (
+                    <div
+                      key={cat.id}
+                      className="flex flex-col items-center shrink-0 w-[108px] text-center"
+                    >
+                      <div
+                        className="w-[96px] h-[96px] rounded-full overflow-hidden bg-[#FAF7F2] p-1 shadow-xs"
+                        style={{ border: '1.5px solid #C5A059' }}
+                      >
+                        <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
+                          {cat.imageUrl ? (
+                            <img
+                              src={cat.imageUrl}
+                              alt={cat.name}
+                              className="w-full h-full object-cover rounded-full"
+                            />
+                          ) : (
+                            <PerfumeBottleDisplay
+                              perfumeName={cat.perfumeNameFallback || cat.name}
+                              sizeMl={cat.sizeMlFallback || 50}
+                              mainCategory={cat.mainCategoryFallback || 'Perfume'}
+                              compact
+                              className="w-full h-full"
+                            />
+                          )}
+                        </div>
+                      </div>
+                      <span className="mt-2 font-medium text-xs text-[#1B1816] truncate w-full">
+                        {cat.name}
+                      </span>
+                      <span className="text-[10px] font-mono-tabular text-[#9A752C]">
+                        Order #{cat.displayOrder}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+
+            {/* Category Cards Management Grid */}
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {[...homepageCategories]
+                .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
+                .map((cat) => (
+                  <div
+                    key={cat.id}
+                    className="bg-white border border-[#E6DCB8] hover:border-[#C5A059] rounded-lg p-5 flex flex-col justify-between gap-4 luxury-shadow transition-colors"
+                  >
+                    <div className="flex items-center gap-4">
+                      {/* Circular Avatar Thumbnail */}
+                      <div
+                        className="w-20 h-20 rounded-full overflow-hidden bg-[#FAF7F2] p-1 shrink-0"
+                        style={{ border: '1.5px solid #C5A059' }}
+                      >
+                        <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
+                          {cat.imageUrl ? (
+                            <img
+                              src={cat.imageUrl}
+                              alt={cat.name}
+                              className="w-full h-full object-cover rounded-full"
+                            />
+                          ) : (
+                            <PerfumeBottleDisplay
+                              perfumeName={cat.perfumeNameFallback || cat.name}
+                              sizeMl={cat.sizeMlFallback || 50}
+                              mainCategory={cat.mainCategoryFallback || 'Perfume'}
+                              compact
+                              className="w-full h-full"
+                            />
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="px-2 py-0.5 rounded bg-[#FAF7F2] border border-[#C5A059] text-[10px] font-mono-tabular font-bold text-[#9A752C]">
+                            Position #{cat.displayOrder}
+                          </span>
+                          {cat.imageUrl && (
+                            <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-semibold text-emerald-800">
+                              Custom Photo
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513] mt-1 truncate">
+                          {cat.name}
+                        </h3>
+                        <p className="text-[11px] font-mono-tabular text-[#524E48] truncate mt-0.5">
+                          Link: {cat.targetUrl}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-3 border-t border-[#E6DCB8] flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditCategoryModal(cat)}
+                        className="flex-1 py-2 px-3 rounded bg-[#FAF7F2] hover:bg-[#F3ECE0] border border-[#C5A059] text-[#1A1513] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5 text-[#9A752C]" />
+                        <span>Edit / Change Image</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setCategoryToDelete(cat)}
+                        className="py-2 px-3 rounded bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                        title="Delete Category"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
             </div>
           </div>
         )}
@@ -1552,10 +2058,388 @@ export const AdminDashboardPage: React.FC = () => {
         )}
 
         {/* =================================================================== */}
+        {/* TAB: HERO SPOTLIGHT — HOMEPAGE HERO FEATURED SHOWCASE CARD EDITOR */}
+        {/* =================================================================== */}
+        {activeTab === 'hero' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left Column: Quick Select + Custom Override Form */}
+            <form
+              onSubmit={handleSaveHeroSpotlight}
+              className="lg:col-span-7 bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-6 luxury-shadow"
+            >
+              <div className="pb-4 border-b border-[#E6DCB8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#9A752C]">
+                    <Star className="w-3.5 h-3.5 fill-[#C5A059] text-[#C5A059]" />
+                    <span>Homepage Hero Featured Showcase Card</span>
+                  </span>
+                  <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] mt-0.5">
+                    Hero Spotlight Manager
+                  </h2>
+                  <p className="text-xs text-[#524E48] mt-1">
+                    Select any Perfume or Attar from your catalog to feature on the Homepage Hero banner, or customize the badge, title, scent notes, size, price, and photo manually.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleResetHeroSpotlight}
+                  className="px-3 py-1.5 rounded bg-[#FAF9F6] hover:bg-[#F3ECE0] border border-[#E6DCB8] text-[11px] font-semibold text-[#524E48] hover:text-[#1A1513] shrink-0 self-start sm:self-auto cursor-pointer"
+                >
+                  Reset to Default (Imperial Oud)
+                </button>
+              </div>
+
+              {/* 1. Quick Select from Catalog (Perfumes & Attars) */}
+              <div className="p-4 sm:p-5 rounded-lg bg-[#F8F5EE] border border-[#C5A059] space-y-2.5">
+                <label className="block text-xs font-bold uppercase tracking-wider text-[#9A752C]">
+                  1. Quick Select Perfume or Attar from Store Catalog
+                </label>
+                <p className="text-[11px] text-[#524E48]">
+                  Choosing a product automatically populates its bottle visual/photo, title, fragrance notes, default size, price, and product page link below.
+                </p>
+                <select
+                  value={heroForm.productSlug}
+                  onChange={(e) => handleQuickSelectHeroProduct(e.target.value)}
+                  className="w-full bg-white border border-[#C5A059] rounded px-3.5 py-2.5 text-sm font-semibold text-[#1A1513] focus:outline-none"
+                >
+                  <optgroup
+                    label={`Perfumes — Spray Extraits (${
+                      allPerfumesAdmin.filter((p) => (p.mainCategory || 'Perfume') === 'Perfume')
+                        .length
+                    })`}
+                  >
+                    {allPerfumesAdmin
+                      .filter((p) => (p.mainCategory || 'Perfume') === 'Perfume')
+                      .map((p) => {
+                        const defVar =
+                          p.variants.find((v) => v.sizeMl === 50) || p.variants[0];
+                        return (
+                          <option key={p.id} value={p.slug}>
+                            {p.name} — {p.subCategory} ({defVar?.size || '50ml'} · ₹
+                            {defVar?.price || 999})
+                          </option>
+                        );
+                      })}
+                  </optgroup>
+                  <optgroup
+                    label={`Pure Royal Attars — Roll-On Oils (${
+                      allPerfumesAdmin.filter((p) => p.mainCategory === 'Attar').length
+                    })`}
+                  >
+                    {allPerfumesAdmin
+                      .filter((p) => p.mainCategory === 'Attar')
+                      .map((a) => {
+                        const defVar =
+                          a.variants.find((v) => v.sizeMl === 6) || a.variants[0];
+                        return (
+                          <option key={a.id} value={a.slug}>
+                            {a.name} (Attar) — {a.subCategory} ({defVar?.size || '6ml'} · ₹
+                            {defVar?.price || 499})
+                          </option>
+                        );
+                      })}
+                  </optgroup>
+                </select>
+              </div>
+
+              {/* 2. Featured Image Override (Upload from Gallery or Studio Bottle Visual) */}
+              <div className="p-4 rounded-lg bg-[#FAF9F6] border border-[#E6DCB8] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-[#1A1513]">
+                      2. Featured Image (Custom Upload or Studio Bottle Visual)
+                    </label>
+                    <p className="text-[11px] text-[#524E48]">
+                      Leave empty to automatically display the luxury studio flacon/tola with dynamic label for "{heroForm.headlineTitle}".
+                    </p>
+                  </div>
+
+                  {heroForm.customImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setHeroForm({ ...heroForm, customImageUrl: '' })}
+                      className="text-[11px] font-semibold text-red-700 hover:underline cursor-pointer"
+                    >
+                      Use Default Studio Bottle Instead
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <label className="px-4 py-2.5 rounded bg-white hover:bg-[#F8F5EE] border border-[#C5A059] text-xs font-semibold text-[#1A1513] flex items-center justify-center gap-2 cursor-pointer shrink-0">
+                    <Upload className="w-4 h-4 text-[#9A752C]" />
+                    <span>
+                      {uploadingHeroImage ? 'Compressing...' : 'Upload Custom Photo'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleHeroImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+
+                  <input
+                    type="text"
+                    value={heroForm.customImageUrl}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, customImageUrl: e.target.value })
+                    }
+                    placeholder="Or paste custom image URL (leave blank for studio bottle)"
+                    className="flex-1 bg-white border border-[#E6DCB8] rounded px-3.5 py-2 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+              </div>
+
+              {/* 3. Full Custom Text, Size, Price & Destination Link Overrides */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Top Badge Text (Gold Pill Above Bottle) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={heroForm.topBadgeText}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, topBadgeText: e.target.value })
+                    }
+                    placeholder="e.g. CROWN FLACON • 20ML / 50ML / 100ML or PURE ROYAL ATTAR • 6ML / 12ML"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Headline Title (Perfume / Attar Name) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={heroForm.headlineTitle}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, headlineTitle: e.target.value })
+                    }
+                    placeholder="e.g. Imperial Oud"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm font-serif-luxury font-bold text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Bottle Silhouette Type (When Using Studio Visual)
+                  </label>
+                  <select
+                    value={heroForm.mainCategory}
+                    onChange={(e) =>
+                      setHeroForm({
+                        ...heroForm,
+                        mainCategory: e.target.value as MainCategory
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513]"
+                  >
+                    <option value="Perfume">Perfume Spray Flacon</option>
+                    <option value="Attar">Royal Attar Crystal Tola</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Subtitle / Key Fragrance Notes *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={heroForm.subtitleNotes}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, subtitleNotes: e.target.value })
+                    }
+                    placeholder="e.g. CAMBODIAN AGARWOOD & SAFFRON"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Size Pill Label *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={heroForm.sizePillLabel}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const matchNum = val.match(/(\d+(?:\.\d+)?)/);
+                      setHeroForm({
+                        ...heroForm,
+                        sizePillLabel: val,
+                        sizeMl: matchNum ? Math.round(parseFloat(matchNum[1])) : heroForm.sizeMl
+                      });
+                    }}
+                    placeholder="e.g. 50ml Flacon or 6ml Roll-On"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Featured Price Display (₹ INR) *
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={heroForm.priceDisplay}
+                    onChange={(e) =>
+                      setHeroForm({
+                        ...heroForm,
+                        priceDisplay: Math.max(1, Number(e.target.value) || 0)
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm font-mono-tabular font-bold text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Click Destination Link (Product URL) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={heroForm.targetLink}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, targetLink: e.target.value })
+                    }
+                    placeholder="e.g. /product/imperial-oud"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-2 flex flex-wrap items-center gap-3">
+                <button
+                  type="submit"
+                  className="px-6 py-3.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded cursor-pointer luxury-shadow flex items-center gap-2"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>Save &amp; Publish Hero Spotlight</span>
+                </button>
+                <Link
+                  to="/"
+                  className="px-4 py-3.5 bg-[#FAF9F6] hover:bg-[#F3ECE0] border border-[#E6DCB8] text-[#1A1513] font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 text-[#9A752C]" />
+                  <span>Preview on Homepage</span>
+                </Link>
+              </div>
+            </form>
+
+            {/* Right Column: Live Interactive Homepage Hero Card Preview */}
+            <div className="lg:col-span-5 bg-white border border-[#E6DCB8] rounded-lg p-6 space-y-4 luxury-shadow flex flex-col items-center">
+              <div className="w-full pb-3 border-b border-[#E6DCB8] flex items-center justify-between">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C]">
+                    Live Storefront Preview
+                  </p>
+                  <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513]">
+                    Homepage Hero Showcase Card
+                  </h3>
+                </div>
+                <span className="px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                  Real-Time Preview
+                </span>
+              </div>
+
+              <div className="w-full py-6 px-4 rounded-xl bg-gradient-to-b from-[#FFFFFF] via-[#FAF9F6] to-[#F5EFE2] border border-[#E6DCB8] flex flex-col items-center">
+                <div className="group relative w-full max-w-[320px] rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-white/95 via-[#FAF9F6]/95 to-[#F3ECE0]/95 border border-[#C5A059]/80 shadow-[0_22px_50px_-12px_rgba(180,136,45,0.32)]">
+                  <div className="flex flex-col w-full rounded-xl overflow-hidden border border-[#E6DCB8] bg-white">
+                    {/* Block 1: Bottle Image Stage */}
+                    <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF7F2]">
+                      {heroForm.customImageUrl ? (
+                        <img
+                          src={heroForm.customImageUrl}
+                          alt={heroForm.headlineTitle}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <PerfumeBottleDisplay
+                          perfumeName={heroForm.headlineTitle || 'Imperial Oud'}
+                          sizeMl={heroForm.sizeMl || 50}
+                          mainCategory={heroForm.mainCategory}
+                          hideBottomBadges
+                          className="w-full h-full"
+                        />
+                      )}
+
+                      {heroForm.topBadgeText && (
+                        <span className="absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#FFF2C2] to-[#C5A059] text-[#1A1513] text-[9.5px] font-bold uppercase tracking-widest shadow-xs border border-[#C5A059]/60">
+                          {heroForm.topBadgeText}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Block 2: Product Info Footer */}
+                    <div className="p-4 bg-[#FAF9F6]/95 border-t border-[#E6DCB8] flex items-center justify-between gap-3 text-left">
+                      <div className="min-w-0 flex-1">
+                        <p className="font-serif-luxury text-lg font-bold text-[#1A1513] leading-snug truncate">
+                          {heroForm.headlineTitle || 'Imperial Oud'}
+                        </p>
+                        <p className="text-[10.5px] font-semibold text-[#7A591E] tracking-wider uppercase leading-snug mt-0.5 truncate">
+                          {heroForm.subtitleNotes || 'Cambodian Agarwood & Saffron'}
+                        </p>
+                      </div>
+
+                      <div className="shrink-0 text-right bg-white border border-[#C5A059]/75 rounded-lg px-2.5 py-1.5 shadow-2xs">
+                        <span className="block text-[9px] font-semibold uppercase tracking-widest text-[#9A752C] leading-none">
+                          {heroForm.sizePillLabel || '50ml Flacon'}
+                        </span>
+                        <span className="font-mono-tabular text-sm font-bold text-[#1A1513] leading-tight mt-0.5 block">
+                          {formatINR(heroForm.priceDisplay || 999)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-[#524E48] mt-4 font-mono-tabular">
+                  Clicks navigate to: <strong className="text-[#1A1513]">{heroForm.targetLink}</strong>
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
         {/* TAB 5: STORE SETTINGS PANEL */}
         {/* =================================================================== */}
         {activeTab === 'settings' && (
           <div className="max-w-2xl space-y-6">
+            {/* Quick Link Card to Hero Spotlight Manager inside Store Settings */}
+            <div className="bg-white border border-[#C5A059] rounded-lg p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 luxury-shadow">
+              <div>
+                <span className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C] flex items-center gap-1.5">
+                  <Star className="w-3.5 h-3.5 fill-[#C5A059] text-[#C5A059]" />
+                  <span>Homepage Hero Featured Card</span>
+                </span>
+                <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513] mt-0.5">
+                  Currently Featuring: {heroSpotlight.headlineTitle} ({heroSpotlight.sizePillLabel} · {formatINR(heroSpotlight.priceDisplay)})
+                </h3>
+                <p className="text-xs text-[#524E48] mt-0.5">
+                  Change the featured Perfume or Attar, custom photo, badge text, scent notes, or price on the Homepage Hero showcase card.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab('hero')}
+                className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded shrink-0 cursor-pointer luxury-shadow"
+              >
+                Edit Hero Spotlight →
+              </button>
+            </div>
+
             <form
               onSubmit={handleSaveSettings}
               className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-5 luxury-shadow"
@@ -2113,17 +2997,30 @@ export const AdminDashboardPage: React.FC = () => {
                 </button>
               </div>
 
-              {/* Image Upload */}
-              <div className="p-4 rounded bg-[#FAF9F6] border border-[#E6DCB8] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
-                    Product Imagery
-                  </h3>
-                  <label className="px-3.5 py-1.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>{uploadingImage ? 'Uploading...' : 'Upload Image File'}</span>
+              {/* Multi-Image Gallery Upload & Cover Selector */}
+              <div className="p-4 sm:p-5 rounded-lg bg-[#FAF9F6] border border-[#C5A059] space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E6DCB8]">
+                  <div>
+                    <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513]">
+                      Multi-Image Product Gallery ({pImages.length}{' '}
+                      {pImages.length === 1 ? 'Photo' : 'Photos'})
+                    </h3>
+                    <p className="text-xs text-[#524E48]">
+                      Select multiple photos at once from your gallery. The first photo (★ Main) is displayed on Product Cards and as the main PDP photo.
+                    </p>
+                  </div>
+                  <label className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow shrink-0 self-start sm:self-auto">
+                    <Upload className="w-4 h-4" />
+                    <span>
+                      {uploadingImage
+                        ? 'Compressing & Uploading...'
+                        : pImages.length > 0
+                        ? '+ Add More Photos'
+                        : 'Select Multiple Photos'}
+                    </span>
                     <input
                       type="file"
+                      multiple
                       accept="image/*"
                       onChange={handleImageFileUpload}
                       className="hidden"
@@ -2131,40 +3028,97 @@ export const AdminDashboardPage: React.FC = () => {
                   </label>
                 </div>
 
+                {/* Optional Direct Image URL Input */}
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={newImageUrl}
                     onChange={(e) => setNewImageUrl(e.target.value)}
                     placeholder="Or paste direct high-res image URL..."
-                    className="flex-1 bg-white border border-[#E6DCB8] rounded px-3 py-1.5 text-xs"
+                    className="flex-1 bg-white border border-[#E6DCB8] rounded px-3 py-2 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
                   />
                   <button
                     type="button"
                     onClick={handleAddImageUrl}
-                    className="px-4 py-1.5 bg-[#F8F5EE] border border-[#C5A059] text-[#9A752C] text-xs font-semibold rounded cursor-pointer"
+                    className="px-4 py-2 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-[#9A752C] text-xs font-semibold rounded cursor-pointer shrink-0"
                   >
                     Add URL
                   </button>
                 </div>
 
-                <div className="flex flex-wrap gap-3 pt-1">
-                  {pImages.map((img, i) => (
-                    <div
-                      key={i}
-                      className="relative w-20 h-20 rounded border border-[#E6DCB8] overflow-hidden bg-white group"
-                    >
-                      <LuxuryImage src={img} alt={`Preview ${i + 1}`} />
-                      <button
-                        type="button"
-                        onClick={() => setPImages((prev) => prev.filter((_, idx) => idx !== i))}
-                        className="absolute top-1 right-1 bg-white/90 text-red-700 rounded-full p-0.5 cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
+                {/* Horizontal Multi-Image Preview Grid */}
+                {pImages.length > 0 ? (
+                  <div className="flex items-center gap-3 overflow-x-auto py-2">
+                    {pImages.map((img, i) => {
+                      const isPrimary = i === 0;
+                      return (
+                        <div
+                          key={i}
+                          className={`relative w-28 h-28 rounded-lg overflow-hidden bg-white shrink-0 border-2 transition-all ${
+                            isPrimary
+                              ? 'border-[#C5A059] ring-2 ring-[#C5A059]/35 shadow-sm'
+                              : 'border-[#E6DCB8]'
+                          }`}
+                        >
+                          <img
+                            src={img}
+                            alt={`Product gallery ${i + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+
+                          {/* Remove Individual Photo (✕) */}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setPImages((prev) => prev.filter((_, idx) => idx !== i))
+                            }
+                            title="Remove photo"
+                            className="absolute top-1.5 right-1.5 w-6 h-6 bg-white/95 hover:bg-red-50 border border-red-200 text-red-700 rounded-full flex items-center justify-center shadow-xs cursor-pointer"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+
+                          {/* Primary Cover Badge / Set as Main Button */}
+                          {isPrimary ? (
+                            <div className="absolute bottom-0 inset-x-0 bg-[#1A1513]/90 text-[#F3E5AB] text-[10px] font-bold uppercase tracking-wider py-1 flex items-center justify-center gap-1">
+                              <Star className="w-3 h-3 fill-[#D4AF37] text-[#D4AF37]" />
+                              <span>★ Main Cover</span>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleSetPrimaryCoverImage(i)}
+                              className="absolute bottom-0 inset-x-0 bg-white/95 hover:bg-[#C5A059] text-[#1A1513] hover:text-white text-[10px] font-semibold uppercase tracking-wider py-1 text-center border-t border-[#E6DCB8] transition-colors cursor-pointer"
+                            >
+                              Set as ★ Main
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                    {/* Quick + Add More Photos Tile */}
+                    <label className="w-28 h-28 rounded-lg border-2 border-dashed border-[#C5A059] bg-white hover:bg-[#F8F5EE] flex flex-col items-center justify-center gap-1.5 text-[#9A752C] cursor-pointer shrink-0 transition-colors">
+                      <Plus className="w-5 h-5" />
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-center px-2">
+                        + Add More Photos
+                      </span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        onChange={handleImageFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-lg bg-white border border-dashed border-[#E6DCB8] text-xs text-[#524E48] flex items-center justify-between gap-3">
+                    <span>
+                      No custom photos uploaded yet — storefront currently displays the studio crystal flacon visual. Upload 1 or more photos above to show your real product photography on Product Cards and the Product Detail Page.
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Status, Homepage Curation & Visibility Flags */}
@@ -2566,6 +3520,245 @@ export const AdminDashboardPage: React.FC = () => {
                 className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
               >
                 Yes, Delete Order
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* HOMEPAGE CATEGORY CREATE / EDIT MODAL */}
+      {/* ===================================================================== */}
+      {isCategoryModalOpen && (
+        <div className="fixed inset-0 z-[9998] flex items-center justify-center p-4 overflow-y-auto">
+          <div
+            className="fixed inset-0 bg-[#1A1513]/55 backdrop-blur-xs"
+            onClick={() => setIsCategoryModalOpen(false)}
+          />
+          <div className="relative w-full max-w-lg bg-white border border-[#C5A059] rounded-lg p-6 sm:p-8 z-10 space-y-5 luxury-shadow-lg">
+            <div className="flex items-center justify-between pb-3 border-b border-[#E6DCB8]">
+              <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                {editingCategoryId ? `Edit Category: ${catName}` : 'Add Homepage Category'}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsCategoryModalOpen(false)}
+                className="p-1.5 text-[#524E48] hover:text-[#1A1513] cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveCategorySubmit} className="space-y-4">
+              {/* Live Circular Preview + Image Upload from Gallery */}
+              <div className="p-4 rounded-lg bg-[#FAF7F2] border border-[#E6DCB8] flex items-center gap-5">
+                <div
+                  className="w-24 h-24 rounded-full overflow-hidden bg-[#FAF7F2] p-1 shrink-0 shadow-xs"
+                  style={{ border: '1.5px solid #C5A059' }}
+                >
+                  <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
+                    {catImageUrl ? (
+                      <img
+                        src={catImageUrl}
+                        alt={catName || 'Category preview'}
+                        className="w-full h-full object-cover rounded-full"
+                      />
+                    ) : (
+                      <PerfumeBottleDisplay
+                        perfumeName={catName || 'Imperial Oud'}
+                        sizeMl={catMainFallback === 'Attar' ? 6 : 50}
+                        mainCategory={catMainFallback}
+                        compact
+                        className="w-full h-full"
+                      />
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-2 flex-1">
+                  <p className="text-xs font-bold text-[#1A1513]">
+                    Circular Category Image
+                  </p>
+                  <p className="text-[11px] text-[#524E48]">
+                    Upload any custom photo from your gallery for this circular category icon.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="px-3.5 py-2 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold rounded flex items-center gap-1.5 cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingCategoryImage ? 'Compressing...' : 'Upload from Gallery'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={handleCategoryImageUpload}
+                        className="hidden"
+                      />
+                    </label>
+                    {catImageUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setCatImageUrl('')}
+                        className="px-3 py-2 bg-white hover:bg-red-50 border border-[#E6DCB8] text-red-700 text-xs font-semibold rounded cursor-pointer"
+                      >
+                        Reset to Studio Flacon
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  Category Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={catName}
+                  onChange={(e) => setCatName(e.target.value)}
+                  placeholder="e.g. Perfumes, Attars, Woody & Oudh, Bakhoor, Gift Sets"
+                  className="w-full bg-[#FAF9F6] border border-[#C5A059] rounded px-3.5 py-2.5 text-sm font-semibold text-[#1A1513] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  Quick Target Filter Preset
+                </label>
+                <select
+                  value={
+                    CATEGORY_FILTER_PRESETS.some((p) => p.url === catTargetUrl)
+                      ? catTargetUrl
+                      : '__CUSTOM__'
+                  }
+                  onChange={(e) => {
+                    if (e.target.value !== '__CUSTOM__') {
+                      setCatTargetUrl(e.target.value);
+                      if (e.target.value.includes('category=Attar')) {
+                        setCatMainFallback('Attar');
+                      } else {
+                        setCatMainFallback('Perfume');
+                      }
+                    }
+                  }}
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-xs text-[#1A1513] mb-2"
+                >
+                  {CATEGORY_FILTER_PRESETS.map((preset) => (
+                    <option key={preset.url} value={preset.url}>
+                      {preset.label}
+                    </option>
+                  ))}
+                  <option value="__CUSTOM__">Custom Target Link / Filter URL...</option>
+                </select>
+
+                <label className="block text-[11px] text-[#524E48] mb-1">
+                  Target Filter / Link URL *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={catTargetUrl}
+                  onChange={(e) => setCatTargetUrl(e.target.value)}
+                  placeholder="/shop?category=Perfume"
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-xs font-mono-tabular text-[#1A1513]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Display Order / Position #
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    required
+                    value={catDisplayOrder}
+                    onChange={(e) => setCatDisplayOrder(Math.max(1, Number(e.target.value) || 1))}
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm font-mono-tabular font-bold text-[#1A1513]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Fallback Bottle Style
+                  </label>
+                  <select
+                    value={catMainFallback}
+                    onChange={(e) => setCatMainFallback(e.target.value as MainCategory)}
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3 py-2 text-xs text-[#1A1513]"
+                  >
+                    <option value="Perfume">Perfume Spray Flacon</option>
+                    <option value="Attar">Royal Attar Roll-On</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E6DCB8]">
+                <button
+                  type="button"
+                  onClick={() => setIsCategoryModalOpen(false)}
+                  className="px-4 py-2 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer luxury-shadow"
+                >
+                  Save Category
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* CATEGORY DELETE CONFIRMATION MODAL */}
+      {/* ===================================================================== */}
+      {categoryToDelete && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-[#1A1513]/55 backdrop-blur-xs"
+            onClick={() => setCategoryToDelete(null)}
+          />
+          <div className="relative w-full max-w-md bg-white border border-[#C5A059] rounded-lg p-6 space-y-4 z-10 luxury-shadow-lg">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  Delete "{categoryToDelete.name}" Category?
+                </h3>
+                <p className="text-xs text-[#524E48] mt-1 leading-relaxed">
+                  Are you sure you want to remove{' '}
+                  <strong className="text-[#1A1513]">{categoryToDelete.name}</strong> from the Homepage circular category row?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E6DCB8]">
+              <button
+                type="button"
+                onClick={() => setCategoryToDelete(null)}
+                className="px-4 py-2 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = categoryToDelete;
+                  setCategoryToDelete(null);
+                  const res = await deleteHomepageCategoryAdmin(target.id);
+                  showToast(res.message);
+                }}
+                className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+              >
+                Yes, Delete Category
               </button>
             </div>
           </div>

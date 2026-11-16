@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight, MessageCircle, Check } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { getCustomUploadedImages } from '../data/perfumes';
 import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
 export const CartDrawer: React.FC = () => {
@@ -128,7 +129,9 @@ export const CartDrawer: React.FC = () => {
         ) : (
           <>
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
-              {cart.map((item) => (
+              {cart.map((item) => {
+                const customImgs = getCustomUploadedImages(item.perfume);
+                return (
                 <div
                   key={`${item.perfume.id}-${item.selectedSize}`}
                   className="flex gap-4 p-3.5 rounded bg-white border border-[#E6DCB8] hover:border-[#C5A059] transition-colors luxury-shadow"
@@ -138,11 +141,20 @@ export const CartDrawer: React.FC = () => {
                     onClick={() => setIsCartOpen(false)}
                     className="w-20 h-24 rounded overflow-hidden shrink-0 bg-[#F8F5EE] border border-[#E6DCB8]"
                   >
-                    <PerfumeBottleDisplay
-                      perfumeName={item.perfume.name}
-                      sizeMl={item.selectedSize}
-                      compact
-                    />
+                    {customImgs.length > 0 ? (
+                      <img
+                        src={customImgs[0]}
+                        alt={item.perfume.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <PerfumeBottleDisplay
+                        perfumeName={item.perfume.name}
+                        sizeMl={item.selectedSize}
+                        mainCategory={item.perfume.mainCategory}
+                        compact
+                      />
+                    )}
                   </Link>
 
                   <div className="flex-1 min-w-0 flex flex-col justify-between">
@@ -207,7 +219,8 @@ export const CartDrawer: React.FC = () => {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Footer Summary & Coupon */}

@@ -14,6 +14,7 @@ import {
   ArrowLeft
 } from 'lucide-react';
 import { BottleSize } from '../types/perfume';
+import { getCustomUploadedImages } from '../data/perfumes';
 import { useStore } from '../context/StoreContext';
 import { PerfumeBottleDisplay, normalizeBottleSizeMl } from '../components/PerfumeBottleDisplay';
 import { ProductCard } from '../components/ProductCard';
@@ -26,6 +27,7 @@ export const ProductDetailPage: React.FC = () => {
   const perfume = perfumes.find((p) => p.slug === slug) || perfumes[0];
   const isAttar = perfume?.mainCategory === 'Attar';
   const subCatLabel = perfume?.subCategory || perfume?.family || 'Woody & Oudh';
+  const customImages = getCustomUploadedImages(perfume);
 
   const getDefaultSizeForPerfume = (): BottleSize => {
     if (!perfume || !perfume.variants || perfume.variants.length === 0) {
@@ -42,12 +44,14 @@ export const ProductDetailPage: React.FC = () => {
   };
 
   const [selectedSize, setSelectedSize] = useState<BottleSize>(getDefaultSizeForPerfume);
+  const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [activePyramidLayer, setActivePyramidLayer] = useState<'ALL' | 'TOP' | 'HEART' | 'BASE'>('ALL');
 
   useEffect(() => {
     window.scrollTo(0, 0);
+    setActiveImageIndex(0);
     if (perfume && perfume.variants && perfume.variants.length > 0) {
       if (perfume.mainCategory === 'Attar') {
         const match6 = perfume.variants.find((v) => v.size.toLowerCase() === '6ml');
@@ -165,18 +169,26 @@ export const ProductDetailPage: React.FC = () => {
 
         {/* Contiguous Purchase Module */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          {/* Left Column: Dynamic Bottle + Custom Label Gallery */}
+          {/* Left Column: Real Uploaded Multi-Image Gallery OR Dynamic Bottle Gallery */}
           <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-4">
             <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] luxury-shadow">
-              <PerfumeBottleDisplay
-                perfumeName={perfume.name}
-                sizeMl={currentVariant.sizeMl || currentVariant.size}
-                sizeLabel={currentVariant.size}
-                mainCategory={perfume.mainCategory}
-                priority
-                showWatermark
-                className="w-full h-full transition-all duration-300"
-              />
+              {customImages.length > 0 ? (
+                <img
+                  src={customImages[activeImageIndex] || customImages[0]}
+                  alt={`${perfume.name} — Photo ${activeImageIndex + 1}`}
+                  className="w-full h-full object-cover transition-all duration-300"
+                />
+              ) : (
+                <PerfumeBottleDisplay
+                  perfumeName={perfume.name}
+                  sizeMl={currentVariant.sizeMl || currentVariant.size}
+                  sizeLabel={currentVariant.size}
+                  mainCategory={perfume.mainCategory}
+                  priority
+                  showWatermark
+                  className="w-full h-full transition-all duration-300"
+                />
+              )}
               <div className="absolute top-4 left-4 z-20 bg-white/90 backdrop-blur-xs border border-[#C5A059] px-3 py-1 text-xs font-semibold text-[#1A1513]">
                 {perfume.arabicTitle}
               </div>
@@ -185,8 +197,45 @@ export const ProductDetailPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Dynamic Bottle Preview Strip — Renders ONLY the variants configured for this perfume */}
-            {perfume.variants.length > 0 && (
+            {/* Interactive Multi-Image Thumbnail Gallery Switcher (when custom photos are uploaded) */}
+            {customImages.length > 0 && (
+              <div className="space-y-1.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A752C]">
+                  Product Gallery ({customImages.length} {customImages.length === 1 ? 'Photo' : 'Photos'})
+                </p>
+                <div className="flex items-center gap-3 overflow-x-auto pb-1">
+                  {customImages.map((imgUrl, idx) => {
+                    const isActive = activeImageIndex === idx;
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveImageIndex(idx)}
+                        className={`relative w-20 h-20 rounded-lg overflow-hidden border-2 shrink-0 transition-all cursor-pointer bg-white ${
+                          isActive
+                            ? 'border-[#C5A059] ring-2 ring-[#C5A059]/40 shadow-xs'
+                            : 'border-[#E6DCB8] opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        <img
+                          src={imgUrl}
+                          alt={`${perfume.name} thumbnail ${idx + 1}`}
+                          className="w-full h-full object-cover"
+                        />
+                        {idx === 0 && (
+                          <span className="absolute bottom-0 inset-x-0 bg-[#1A1513]/80 text-[#F3E5AB] text-[9px] font-semibold uppercase text-center py-0.5">
+                            Main
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Dynamic Bottle Preview Strip — Shown when using default bottle silhouettes */}
+            {customImages.length === 0 && perfume.variants.length > 0 && (
               <div
                 className={`grid gap-3 ${
                   perfume.variants.length === 1

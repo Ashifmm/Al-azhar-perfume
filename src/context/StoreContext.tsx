@@ -10,18 +10,21 @@ import {
   OrderStatus,
   PaymentMethodType,
   SizeVariant,
-  FragranceFamily,
   MainCategory,
   SubCategory,
   ATTAR_SUBCATEGORIES,
   GenderCategory,
   CustomerProfile,
-  HomepageFeatureBadge
+  HomepageFeatureBadge,
+  HomepageCategoryItem,
+  HeroSpotlightConfig
 } from '../types/perfume';
 import {
   PERFUMES as SEED_PERFUMES,
   DEFAULT_COUPONS,
   DEFAULT_STORE_SETTINGS,
+  DEFAULT_HOMEPAGE_CATEGORIES,
+  DEFAULT_HERO_SPOTLIGHT,
   HERO_IMAGE,
   resolvePerfumeImageUrl
 } from '../data/perfumes';
@@ -174,6 +177,13 @@ interface StoreContextType {
       homepageBadge?: HomepageFeatureBadge;
     }
   ) => Promise<void>;
+  homepageCategories: HomepageCategoryItem[];
+  saveHomepageCategoryAdmin: (
+    cat: Omit<HomepageCategoryItem, 'id'> & { id?: string }
+  ) => Promise<{ ok: boolean; message: string }>;
+  deleteHomepageCategoryAdmin: (catId: string) => Promise<{ ok: boolean; message: string }>;
+  heroSpotlight: HeroSpotlightConfig;
+  saveHeroSpotlightAdmin: (config: HeroSpotlightConfig) => Promise<{ ok: boolean; message: string }>;
   updateOrderStatusAdmin: (orderId: string, newStatus: OrderStatus) => Promise<void>;
   deleteOrderAdmin: (orderId: string) => Promise<{ ok: boolean; message: string }>;
   saveCouponAdmin: (coupon: Omit<CouponRecord, 'id'> & { id?: string }) => Promise<{ ok: boolean; message: string }>;
@@ -205,6 +215,9 @@ const LOCAL_SETTINGS_KEY = 'al_azhar_local_settings_v4';
 const LOCAL_CUSTOMERS_KEY = 'al_azhar_customers_v4';
 const ACTIVE_CUSTOMER_KEY = 'al_azhar_active_customer_v4';
 const DELETED_CUSTOMER_EMAILS_KEY = 'al_azhar_deleted_customer_emails_v4';
+const LOCAL_HOMEPAGE_CATEGORIES_KEY = 'al_azhar_homepage_categories_v1';
+const LOCAL_HERO_SPOTLIGHT_KEY = 'al_azhar_hero_spotlight_v1';
+const CUSTOM_PRODUCT_IMAGES_KEY = 'al_azhar_custom_product_images_v1';
 
 const HOMEPAGE_CURATION_STORAGE_KEY = 'al_azhar_homepage_curation_v1';
 
@@ -236,10 +249,34 @@ function saveHomepageCurationOverride(
   }
 }
 
+function getSavedCustomImagesMap(): Record<string, string[]> {
+  try {
+    const raw = localStorage.getItem(CUSTOM_PRODUCT_IMAGES_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCustomImagesOverride(slugOrId: string, images: string[]) {
+  try {
+    const map = getSavedCustomImagesMap();
+    if (images.length > 0) {
+      map[slugOrId] = images;
+    } else {
+      delete map[slugOrId];
+    }
+    localStorage.setItem(CUSTOM_PRODUCT_IMAGES_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [allPerfumesAdmin, setAllPerfumesAdmin] = useState<Perfume[]>(() => {
     try {
       const curationMap = getSavedHomepageCurationMap();
+      const customImgMap = getSavedCustomImagesMap();
       const saved = localStorage.getItem(LOCAL_PERFUMES_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
@@ -277,8 +314,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
                   ? p.homepageOrder
                   : idx + 1,
               homepageBadge: ov.homepageBadge || defaultBadge,
+              image_url:
+                (customImgMap[p.slug] || customImgMap[p.id])?.[0] || p.image_url || undefined,
               images:
-                Array.isArray(p.images) && p.images.length > 0
+                (customImgMap[p.slug] || customImgMap[p.id])?.length > 0
+                  ? customImgMap[p.slug] || customImgMap[p.id]
+                  : Array.isArray(p.images) && p.images.length > 0
                   ? p.images.map((img: string, i: number) => resolvePerfumeImageUrl(img, idx + i))
                   : [resolvePerfumeImageUrl(undefined, idx)]
             };
@@ -294,12 +335,42 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
+  const [homepageCategories, setHomepageCategories] = useState<HomepageCategoryItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(LOCAL_HOMEPAGE_CATEGORIES_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
+        }
+      }
+      return DEFAULT_HOMEPAGE_CATEGORIES;
+    } catch {
+      return DEFAULT_HOMEPAGE_CATEGORIES;
+    }
+  });
+
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => {
     try {
       const saved = localStorage.getItem(LOCAL_SETTINGS_KEY);
       return saved ? JSON.parse(saved) : DEFAULT_STORE_SETTINGS;
     } catch {
       return DEFAULT_STORE_SETTINGS;
+    }
+  });
+
+  const [heroSpotlight, setHeroSpotlight] = useState<HeroSpotlightConfig>(() => {
+    try {
+      const saved = localStorage.getItem(LOCAL_HERO_SPOTLIGHT_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed.headlineTitle === 'string') {
+          return { ...DEFAULT_HERO_SPOTLIGHT, ...parsed };
+        }
+      }
+      return DEFAULT_HERO_SPOTLIGHT;
+    } catch {
+      return DEFAULT_HERO_SPOTLIGHT;
     }
   });
 
@@ -422,6 +493,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // ignore
     }
   }, [storeSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        LOCAL_HOMEPAGE_CATEGORIES_KEY,
+        JSON.stringify(homepageCategories)
+      );
+    } catch {
+      // ignore
+    }
+  }, [homepageCategories]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOCAL_HERO_SPOTLIGHT_KEY, JSON.stringify(heroSpotlight));
+    } catch {
+      // ignore
+    }
+  }, [heroSpotlight]);
 
   useEffect(() => {
     try {
@@ -551,6 +641,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? 'Royal Pick'
         : 'New Arrival');
 
+    const customImgMap = getSavedCustomImagesMap();
+    const localCustomImgs = customImgMap[prod.slug] || customImgMap[prod.id] || [];
+    const mergedImages =
+      localCustomImgs.length > 0
+        ? localCustomImgs
+        : prodImages.length > 0
+        ? prodImages
+        : prod.image_url
+        ? [prod.image_url]
+        : [HERO_IMAGE];
+
     return {
       id: prod.id,
       slug: prod.slug || prod.id,
@@ -607,7 +708,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }))
       },
       variants: mappedVariants,
-      images: prodImages.length > 0 ? prodImages : [HERO_IMAGE],
+      images: mergedImages,
+      image_url: mergedImages[0],
       craftsmanshipNote:
         mainCat === 'Attar'
           ? '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
@@ -650,6 +752,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               settingsData.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
             )
           });
+          if (
+            settingsData.hero_spotlight &&
+            typeof settingsData.hero_spotlight === 'object' &&
+            settingsData.hero_spotlight.headlineTitle
+          ) {
+            setHeroSpotlight({
+              ...DEFAULT_HERO_SPOTLIGHT,
+              ...settingsData.hero_spotlight
+            });
+          }
         }
       }
 
@@ -1287,11 +1399,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const topNames = perfumeData.pyramid?.top.map((n) => n.name) || ['Kashmiri Saffron'];
     const heartNames = perfumeData.pyramid?.heart.map((n) => n.name) || ['Aged Cambodian Oudh'];
     const baseNames = perfumeData.pyramid?.base.map((n) => n.name) || ['Royal Amber', 'Mysore Sandalwood'];
-    const imagesList =
-      perfumeData.images && perfumeData.images.length > 0 ? perfumeData.images : [HERO_IMAGE];
+    const rawSubmittedImages = Array.isArray(perfumeData.images)
+      ? perfumeData.images.filter((img) => typeof img === 'string' && img.trim().length > 0)
+      : [];
+    const imagesList = rawSubmittedImages.length > 0 ? rawSubmittedImages : [HERO_IMAGE];
 
     let savedId = perfumeData.id || `azhar-${Date.now()}`;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedId);
+
+    saveCustomImagesOverride(slug, rawSubmittedImages);
+    saveCustomImagesOverride(savedId, rawSubmittedImages);
 
     const mainCategory: MainCategory =
       perfumeData.mainCategory === 'Attar' ? 'Attar' : 'Perfume';
@@ -1331,6 +1448,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (!insErr && insProd) {
             dbProdId = insProd.id;
             savedId = insProd.id;
+            saveCustomImagesOverride(savedId, rawSubmittedImages);
           }
         }
 
@@ -1446,6 +1564,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
       variants: variantsToSave,
       images: imagesList,
+      image_url: imagesList[0],
       craftsmanshipNote:
         mainCategory === 'Attar'
           ? '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
@@ -2013,6 +2132,96 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   };
 
+  const saveHomepageCategoryAdmin = async (
+    catInput: Omit<HomepageCategoryItem, 'id'> & { id?: string }
+  ): Promise<{ ok: boolean; message: string }> => {
+    const cleanName = catInput.name.trim();
+    if (!cleanName) {
+      return { ok: false, message: 'Category name is required.' };
+    }
+    const catId =
+      catInput.id ||
+      `cat-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+    const newCat: HomepageCategoryItem = {
+      id: catId,
+      name: cleanName,
+      imageUrl: (catInput.imageUrl || '').trim(),
+      targetUrl: (catInput.targetUrl || '/shop').trim(),
+      displayOrder: Math.max(1, Number(catInput.displayOrder) || 1),
+      perfumeNameFallback: catInput.perfumeNameFallback || cleanName,
+      sizeMlFallback: catInput.sizeMlFallback || 50,
+      mainCategoryFallback: catInput.mainCategoryFallback || 'Perfume'
+    };
+
+    setHomepageCategories((prev) => {
+      const exists = prev.some((c) => c.id === catId);
+      const updated = exists
+        ? prev.map((c) => (c.id === catId ? newCat : c))
+        : [...prev, newCat];
+      return [...updated].sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
+    });
+
+    return {
+      ok: true,
+      message: `Homepage Category "${cleanName}" saved and synced to storefront.`
+    };
+  };
+
+  const deleteHomepageCategoryAdmin = async (
+    catId: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    setHomepageCategories((prev) => prev.filter((c) => c.id !== catId));
+    return {
+      ok: true,
+      message: 'Category removed from Homepage showcase.'
+    };
+  };
+
+  const saveHeroSpotlightAdmin = async (
+    config: HeroSpotlightConfig
+  ): Promise<{ ok: boolean; message: string }> => {
+    const normalized: HeroSpotlightConfig = {
+      productId: config.productId || 'azhar-39',
+      productSlug: (config.productSlug || 'imperial-oud').trim(),
+      mainCategory: config.mainCategory === 'Attar' ? 'Attar' : 'Perfume',
+      customImageUrl: (config.customImageUrl || '').trim(),
+      topBadgeText:
+        (config.topBadgeText || '').trim() || 'Crown Flacon • 20ml / 50ml / 100ml',
+      headlineTitle: (config.headlineTitle || '').trim() || 'Imperial Oud',
+      subtitleNotes:
+        (config.subtitleNotes || '').trim() || 'Cambodian Agarwood & Saffron',
+      sizePillLabel: (config.sizePillLabel || '').trim() || '50ml Flacon',
+      sizeMl: Math.max(1, Number(config.sizeMl) || 50),
+      priceDisplay: Math.max(1, Number(config.priceDisplay) || 999),
+      targetLink:
+        (config.targetLink || '').trim() ||
+        `/product/${(config.productSlug || 'imperial-oud').trim()}`
+    };
+
+    setHeroSpotlight(normalized);
+    try {
+      localStorage.setItem(LOCAL_HERO_SPOTLIGHT_KEY, JSON.stringify(normalized));
+    } catch {
+      // ignore
+    }
+
+    if (isTableLiveInCloud(dbHealth, 'store_settings')) {
+      try {
+        await supabase
+          .from('store_settings')
+          .update({ hero_spotlight: normalized } as any)
+          .eq('id', 1);
+      } catch {
+        // Remote schema may not have optional hero_spotlight column; LocalStorage + state persist cleanly
+      }
+    }
+
+    return {
+      ok: true,
+      message: `Homepage Hero Spotlight updated to "${normalized.headlineTitle}"!`
+    };
+  };
+
   return (
     <StoreContext.Provider
       value={{
@@ -2055,6 +2264,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deletePerfumeAdmin,
         togglePerfumeFlagAdmin,
         updateHomepageCurationAdmin,
+        homepageCategories,
+        saveHomepageCategoryAdmin,
+        deleteHomepageCategoryAdmin,
+        heroSpotlight,
+        saveHeroSpotlightAdmin,
         updateOrderStatusAdmin,
         deleteOrderAdmin,
         saveCouponAdmin,

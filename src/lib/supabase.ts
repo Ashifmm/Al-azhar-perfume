@@ -1,7 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
 
-export const SUPABASE_PROJECT_ID = 'igqibbwjplsldhwtpzcs';
-
 export const SUPABASE_URL =
   import.meta.env.VITE_SUPABASE_URL || 'https://igqibbwjplsldhwtpzcs.supabase.co';
 

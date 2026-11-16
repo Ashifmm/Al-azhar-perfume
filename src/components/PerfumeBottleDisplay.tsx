@@ -5,14 +5,6 @@ import studioFlacon50mlAsset from '../assets/images/studio_flacon_50ml_179485213
 import studioFlacon100mlAsset from '../assets/images/studio_flacon_100ml_1794852134337.jpg';
 import studioFlaconAttarAsset from '../assets/images/studio_flacon_attar_1794852134060.jpg';
 
-export {
-  studioFlacon20mlAsset as bottle20mlAsset,
-  studioFlacon50mlAsset as bottle50mlAsset,
-  studioFlacon100mlAsset as bottle100mlAsset,
-  studioFlaconAttarAsset as bottleAttarAsset,
-  studioFlacon50mlAsset as labelStickerAsset
-};
-
 export interface PerfumeBottleDisplayProps {
   perfumeName: string;
   sizeMl?: BottleSize | number | string;
@@ -22,6 +14,7 @@ export interface PerfumeBottleDisplayProps {
   priority?: boolean;
   compact?: boolean;
   showWatermark?: boolean;
+  hideBottomBadges?: boolean;
 }
 
 /**
@@ -103,7 +96,8 @@ export const PerfumeBottleDisplay: React.FC<PerfumeBottleDisplayProps> = React.m
     className = '',
     priority = false,
     compact = false,
-    showWatermark = false
+    showWatermark = false,
+    hideBottomBadges = false
   }) => {
     const isAttar = mainCategory === 'Attar';
     const silhouette = normalizeBottleSizeMl(sizeLabel || sizeMl);
@@ -305,15 +299,15 @@ export const PerfumeBottleDisplay: React.FC<PerfumeBottleDisplayProps> = React.m
           </div>
         </div>
 
-        {/* Bottom-Left Flacon Size Badge (Hidden in compact / circular avatars) */}
-        {!compact && (
+        {/* Bottom-Left Flacon Size Badge (Hidden in compact / circular avatars or when hideBottomBadges is set) */}
+        {!compact && !hideBottomBadges && (
           <span className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 px-2.5 py-0.5 rounded-xs backdrop-blur-xs bg-[#1A1513]/85 border border-[#C5A059]/85 text-[10px] font-mono-tabular font-semibold tracking-wider uppercase text-[#F3E5AB] shadow-2xs">
             {displaySize} {isAttar ? 'Roll-On' : 'Flacon'}
           </span>
         )}
 
         {/* Optional Bottom-Right Brand Watermark Plaque */}
-        {showWatermark && !compact && (
+        {showWatermark && !compact && !hideBottomBadges && (
           <span className="pointer-events-none absolute bottom-2.5 right-2.5 z-10 px-2.5 py-1 rounded-xs backdrop-blur-sm bg-white/80 border border-[#C5A059]/85 text-[9.5px] sm:text-[10px] font-serif-luxury font-bold tracking-[0.16em] uppercase text-[#1A1513] shadow-2xs whitespace-nowrap">
             AL AZHAR PERFUMES
           </span>

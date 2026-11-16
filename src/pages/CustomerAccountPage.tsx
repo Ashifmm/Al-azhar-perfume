@@ -10,7 +10,6 @@ import {
   MessageCircle,
   LogOut,
   ShoppingBag,
-  CheckCircle2,
   ArrowRight,
   Clock
 } from 'lucide-react';

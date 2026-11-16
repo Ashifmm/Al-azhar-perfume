@@ -194,16 +194,6 @@ export const Footer: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {/* Subtle Floating Bottom-Right Management Icon */}
-      <Link
-        to="/admin"
-        aria-label="Management Portal"
-        title="Management Portal"
-        className="fixed bottom-4 right-4 z-30 w-9 h-9 rounded-full bg-white/90 hover:bg-[#F8F5EE] border border-[#E6DCB8] hover:border-[#C5A059] text-[#524E48] hover:text-[#9A752C] flex items-center justify-center shadow-sm transition-all opacity-75 hover:opacity-100"
-      >
-        <Lock className="w-3.5 h-3.5" />
-      </Link>
     </footer>
   );
 };

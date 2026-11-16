@@ -13,11 +13,11 @@ import { motion } from 'motion/react';
 import {
   HERITAGE_IMAGE,
   TESTIMONIALS,
-  resolvePerfumeImageUrl
+  resolvePerfumeImageUrl,
+  getCustomUploadedImages
 } from '../data/perfumes';
 import {
   CollectionTier,
-  PerfumeSubCategory,
   AttarSubCategory,
   ATTAR_SUBCATEGORIES
 } from '../types/perfume';
@@ -121,74 +121,15 @@ const OLFACTORY_NOTES_SHOWCASE: OlfactoryNoteShowcaseItem[] = [
   }
 ];
 
-const CIRCULAR_CATEGORIES: {
-  id: string;
-  title: string;
-  perfumeName: string;
-  sizeMl: number;
-  mainCategory: 'Perfume' | 'Attar';
-  targetUrl: string;
-}[] = [
-  {
-    id: 'cat-perfumes',
-    title: 'Perfumes',
-    perfumeName: 'Imperial Oud',
-    sizeMl: 50,
-    mainCategory: 'Perfume',
-    targetUrl: '/shop?category=Perfume'
-  },
-  {
-    id: 'cat-attars',
-    title: 'Attars',
-    perfumeName: 'Ruh Khus Royal',
-    sizeMl: 6,
-    mainCategory: 'Attar',
-    targetUrl: '/shop?category=Attar'
-  },
-  {
-    id: 'cat-woody-oudh',
-    title: 'Woody & Oudh',
-    perfumeName: 'Majestic Oud',
-    sizeMl: 100,
-    mainCategory: 'Perfume',
-    targetUrl: '/shop?category=Perfume&subCategory=Woody+%26+Oudh'
-  },
-  {
-    id: 'cat-amber-oriental',
-    title: 'Amber & Oriental',
-    perfumeName: "Sheikh's Reserve",
-    sizeMl: 50,
-    mainCategory: 'Perfume',
-    targetUrl: '/shop?category=Perfume&subCategory=Amber+%26+Oriental'
-  },
-  {
-    id: 'cat-floral-musky',
-    title: 'Floral & Musky',
-    perfumeName: 'Rose Resala',
-    sizeMl: 20,
-    mainCategory: 'Perfume',
-    targetUrl: '/shop?category=Perfume&subCategory=Floral+%26+Musky'
-  },
-  {
-    id: 'cat-fresh-aquatic',
-    title: 'Fresh & Aquatic',
-    perfumeName: 'Aqua Sultan',
-    sizeMl: 50,
-    mainCategory: 'Perfume',
-    targetUrl: '/shop?category=Perfume&subCategory=Fresh+%26+Aquatic'
-  },
-  {
-    id: 'cat-royal-reserves',
-    title: 'Royal Reserves',
-    perfumeName: "Millionaire's Gold",
-    sizeMl: 100,
-    mainCategory: 'Perfume',
-    targetUrl: '/shop?category=Perfume&subCategory=Royal+Reserves'
-  }
-];
-
 export const HomePage: React.FC = () => {
-  const { perfumes, storeSettings, getFormattedWhatsAppNumber, formatINR } = useStore();
+  const {
+    perfumes,
+    homepageCategories,
+    heroSpotlight,
+    storeSettings,
+    getFormattedWhatsAppNumber,
+    formatINR
+  } = useStore();
   const [activeCollection, setActiveCollection] = useState<'All' | CollectionTier>('All');
   const [activeAttarSubCat, setActiveAttarSubCat] = useState<'All' | AttarSubCategory>('All');
   const [activePyramidFilter, setActivePyramidFilter] = useState<
@@ -291,6 +232,18 @@ export const HomePage: React.FC = () => {
     [getFormattedWhatsAppNumber, storeSettings.store_name]
   );
 
+  // Resolve custom uploaded photo for the Hero Spotlight product (if admin uploaded one or set customImageUrl)
+  const heroResolvedImage = useMemo(() => {
+    if (heroSpotlight.customImageUrl && heroSpotlight.customImageUrl.trim()) {
+      return heroSpotlight.customImageUrl.trim();
+    }
+    const linkedProd = perfumes.find(
+      (p) => p.id === heroSpotlight.productId || p.slug === heroSpotlight.productSlug
+    );
+    const customProdImgs = getCustomUploadedImages(linkedProd);
+    return customProdImgs.length > 0 ? customProdImgs[0] : '';
+  }, [heroSpotlight, perfumes]);
+
   return (
     <div className="bg-[#FAF9F6] text-[#1A1513]">
       {/* Section 1: Dynamic Interactive Hero Masterpiece */}
@@ -371,12 +324,12 @@ export const HomePage: React.FC = () => {
         />
 
         {/* Central Executive Composition */}
-        <div className="relative z-10 w-full max-w-4xl mx-auto flex flex-col items-center text-center">
+        <div className="relative z-10 w-full max-w-4xl mx-auto flex flex-col items-center text-center py-2 sm:py-4">
           {/* TOP: Seamless Levitating Brand Crest with Radial Gold Halo (Zero Black Box) */}
-          <div className="relative mb-3 sm:mb-4 flex items-center justify-center">
+          <div className="relative mb-3.5 sm:mb-5 flex items-center justify-center">
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute w-44 h-44 sm:w-56 sm:h-56 rounded-full"
+              className="pointer-events-none absolute w-40 h-40 sm:w-56 sm:h-56 rounded-full"
               style={{
                 background:
                   'radial-gradient(circle, rgba(212,175,55,0.20) 0%, rgba(197,160,89,0.08) 48%, transparent 70%)'
@@ -387,46 +340,46 @@ export const HomePage: React.FC = () => {
               floating
               showHalo
               priority
-              className="w-28 h-28 sm:w-36 sm:h-36"
+              className="w-24 h-24 sm:w-34 sm:h-34"
             />
           </div>
 
-          {/* MIDDLE: Metallic Shimmer Gold Title + Filigree "Haute Parfumerie Orientale" Tag */}
+          {/* MIDDLE: Metallic Shimmer Gold Title + Filigree "Haute Parfumerie & Pure Royal Attars" Tag */}
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-2.5 sm:space-y-3"
+            className="space-y-2.5 sm:space-y-3.5 px-2"
           >
             <h1
-              className="font-serif-luxury font-bold uppercase tracking-[0.25em] leading-[1.08] gold-shimmer-title pl-[0.25em]"
-              style={{ fontSize: 'clamp(1.85rem, 5.2vw, 3.85rem)' }}
+              className="font-serif-luxury font-bold uppercase tracking-[0.2em] sm:tracking-[0.25em] leading-[1.12] gold-shimmer-title pl-[0.2em] sm:pl-[0.25em]"
+              style={{ fontSize: 'clamp(1.75rem, 5.2vw, 3.85rem)' }}
             >
               AL AZHAR PERFUMES
             </h1>
 
-            {/* Delicate Gold Filigree Divider & Tag (— ❖ Haute Parfumerie Orientale ❖ —) */}
-            <div className="flex items-center justify-center gap-3 sm:gap-4 text-[#9A752C]">
-              <span className="h-px w-10 sm:w-20 bg-gradient-to-r from-transparent via-[#C5A059] to-[#D4AF37]" />
-              <span className="text-xs sm:text-sm text-[#C5A059]" aria-hidden="true">
+            {/* Delicate Gold Filigree Divider & Tag */}
+            <div className="flex items-center justify-center gap-2 sm:gap-4 text-[#9A752C]">
+              <span className="h-px w-6 sm:w-20 bg-gradient-to-r from-transparent via-[#C5A059] to-[#D4AF37] shrink-0" />
+              <span className="text-xs sm:text-sm text-[#C5A059] shrink-0" aria-hidden="true">
                 ❖
               </span>
-              <span className="text-[11px] sm:text-xs font-semibold uppercase tracking-[0.32em] text-[#7A591E]">
+              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-[0.22em] sm:tracking-[0.32em] text-[#7A591E] leading-relaxed">
                 Haute Parfumerie &amp; Pure Royal Attars
               </span>
-              <span className="text-xs sm:text-sm text-[#C5A059]" aria-hidden="true">
+              <span className="text-xs sm:text-sm text-[#C5A059] shrink-0" aria-hidden="true">
                 ❖
               </span>
-              <span className="h-px w-10 sm:w-20 bg-gradient-to-l from-transparent via-[#C5A059] to-[#D4AF37]" />
+              <span className="h-px w-6 sm:w-20 bg-gradient-to-l from-transparent via-[#C5A059] to-[#D4AF37] shrink-0" />
             </div>
           </motion.div>
 
-          {/* INTERACTIVE 3D-STYLED FLOATING CRYSTAL FLACON SHOWCASE */}
+          {/* INTERACTIVE 3D-STYLED FLOATING CRYSTAL FLACON SHOWCASE CARD (2 Non-Overlapping Flex Blocks) */}
           <motion.div
             initial={{ opacity: 0, scale: 0.96, y: 14 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-            className="my-6 sm:my-8 flex flex-col items-center"
+            className="my-6 sm:my-8 w-full flex flex-col items-center"
             style={{ perspective: '1100px' }}
           >
             <div
@@ -436,7 +389,7 @@ export const HomePage: React.FC = () => {
                 transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg)`,
                 transformStyle: 'preserve-3d'
               }}
-              className="group relative w-64 sm:w-80 rounded-2xl p-3 bg-gradient-to-b from-white/95 via-[#FAF9F6]/90 to-[#F3ECE0]/90 border border-[#C5A059]/75 shadow-[0_22px_50px_-12px_rgba(180,136,45,0.32)] transition-transform duration-200 ease-out cursor-pointer animate-flacon-float"
+              className="group relative w-full max-w-[300px] sm:max-w-[340px] rounded-2xl p-2.5 sm:p-3 bg-gradient-to-b from-white/95 via-[#FAF9F6]/95 to-[#F3ECE0]/95 border border-[#C5A059]/80 shadow-[0_22px_50px_-12px_rgba(180,136,45,0.32)] transition-transform duration-200 ease-out cursor-pointer animate-flacon-float"
             >
               {/* Interactive Specular Glint Overlay */}
               <div
@@ -447,31 +400,58 @@ export const HomePage: React.FC = () => {
                 }}
               />
 
-              {/* Flacon Visual Stage */}
+              {/* Two-Block Vertical Flex Structure: 1. Bottle Image Area + 2. Product Info Footer */}
               <Link
-                to="/product/imperial-oud"
-                className="block relative aspect-[4/3] w-full rounded-xl overflow-hidden border border-[#E6DCB8]"
+                to={heroSpotlight.targetLink || '/product/imperial-oud'}
+                className="flex flex-col w-full rounded-xl overflow-hidden border border-[#E6DCB8] bg-white"
               >
-                <PerfumeBottleDisplay
-                  perfumeName="Imperial Oud"
-                  sizeMl={50}
-                  priority
-                  showWatermark
-                  className="w-full h-full group-hover:scale-105 transition-transform duration-700"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#1A1513]/70 via-transparent to-transparent pointer-events-none" />
+                {/* Block 1: Bottle Image Stage with Single Top Pill */}
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF7F2]">
+                  {heroResolvedImage ? (
+                    <img
+                      src={heroResolvedImage}
+                      alt={heroSpotlight.headlineTitle}
+                      fetchPriority="high"
+                      decoding="async"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                    />
+                  ) : (
+                    <PerfumeBottleDisplay
+                      perfumeName={heroSpotlight.headlineTitle}
+                      sizeMl={heroSpotlight.sizeMl || 50}
+                      mainCategory={heroSpotlight.mainCategory}
+                      priority
+                      hideBottomBadges
+                      className="w-full h-full group-hover:scale-105 transition-transform duration-700"
+                    />
+                  )}
 
-                <span className="absolute top-2.5 left-2.5 z-20 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#FFF2C2] to-[#C5A059] text-[#1A1513] text-[9.5px] font-bold uppercase tracking-widest shadow-xs">
-                  Crown Flacon · 20ml / 50ml / 100ml
-                </span>
+                  {heroSpotlight.topBadgeText && (
+                    <span className="absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#FFF2C2] to-[#C5A059] text-[#1A1513] text-[9.5px] font-bold uppercase tracking-widest shadow-xs border border-[#C5A059]/60">
+                      {heroSpotlight.topBadgeText}
+                    </span>
+                  )}
+                </div>
 
-                <div className="absolute bottom-2.5 left-3 z-20 text-left">
-                  <p className="font-serif-luxury text-base sm:text-lg font-bold text-white leading-tight">
-                    Imperial Oud
-                  </p>
-                  <p className="text-[10px] text-[#F3E5AB] tracking-wider uppercase">
-                    Cambodian Agarwood &amp; Saffron · ₹999
-                  </p>
+                {/* Block 2: Solid/Frosted Warm Ivory Product Info Footer Bar (Zero Collision) */}
+                <div className="p-4 bg-[#FAF9F6]/95 backdrop-blur-xs border-t border-[#E6DCB8] flex items-center justify-between gap-3 text-left">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-serif-luxury text-lg sm:text-xl font-bold text-[#1A1513] leading-snug truncate group-hover:text-[#9A752C] transition-colors">
+                      {heroSpotlight.headlineTitle}
+                    </p>
+                    <p className="text-[10.5px] sm:text-[11px] font-semibold text-[#7A591E] tracking-wider uppercase leading-snug mt-0.5 truncate">
+                      {heroSpotlight.subtitleNotes}
+                    </p>
+                  </div>
+
+                  <div className="shrink-0 text-right bg-white border border-[#C5A059]/75 rounded-lg px-2.5 py-1.5 shadow-2xs">
+                    <span className="block text-[9px] font-semibold uppercase tracking-widest text-[#9A752C] leading-none">
+                      {heroSpotlight.sizePillLabel}
+                    </span>
+                    <span className="font-mono-tabular text-sm sm:text-base font-bold text-[#1A1513] leading-tight mt-0.5 block">
+                      {formatINR(heroSpotlight.priceDisplay)}
+                    </span>
+                  </div>
                 </div>
               </Link>
             </div>
@@ -513,53 +493,67 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Section 2: SHOP BY CATEGORY — Horizontal Circular Luxury Category Row */}
-      <section className="py-10 lg:py-14 border-b border-[#E6DCB8] bg-white">
-        <div className="max-w-[1280px] mx-auto">
-          <RevealOnScroll>
-            <div className="px-4 sm:px-8 text-center mb-7">
-              <p className="text-[11px] font-semibold text-[#9A752C] tracking-[0.26em] uppercase">
-                Royal Olfactory Collections
-              </p>
-              <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1B1816] mt-1">
-                Shop by Category
-              </h2>
-            </div>
+      {/* Section 2: SHOP BY CATEGORY — Horizontal Circular Luxury Category Row (Synced with Admin Categories Tab) */}
+      {homepageCategories.length > 0 && (
+        <section className="py-10 lg:py-14 border-b border-[#E6DCB8] bg-white">
+          <div className="max-w-[1280px] mx-auto">
+            <RevealOnScroll>
+              <div className="px-4 sm:px-8 text-center mb-7">
+                <p className="text-[11px] font-semibold text-[#9A752C] tracking-[0.26em] uppercase">
+                  Royal Olfactory Collections
+                </p>
+                <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1B1816] mt-1">
+                  Shop by Category
+                </h2>
+              </div>
 
-            {/* Horizontal scrollable row on mobile, centered 7-item showcase on desktop */}
-            <div className="overflow-x-auto no-scrollbar flex items-start lg:justify-center gap-5 sm:gap-6 lg:gap-8 px-4 sm:px-8 pb-2">
-              {CIRCULAR_CATEGORIES.map((cat) => (
-                <Link
-                  key={cat.id}
-                  to={cat.targetUrl}
-                  className="group flex flex-col items-center shrink-0 w-[92px] sm:w-[106px] lg:w-[134px] text-center focus:outline-none"
-                >
-                  {/* Circular Avatar (88px-100px mobile, 130px desktop) with 1.5px solid #C5A059 & #FAF7F2 warm cream backdrop */}
-                  <div
-                    className="w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] lg:w-[130px] lg:h-[130px] rounded-full overflow-hidden bg-[#FAF7F2] p-1 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_12px_28px_-8px_rgba(197,160,89,0.45)]"
-                    style={{ border: '1.5px solid #C5A059' }}
-                  >
-                    <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
-                      <PerfumeBottleDisplay
-                        perfumeName={cat.perfumeName}
-                        sizeMl={cat.sizeMl}
-                        mainCategory={cat.mainCategory}
-                        compact
-                        className="w-full h-full group-hover:scale-110 transition-transform duration-500 ease-out"
-                      />
-                    </div>
-                  </div>
+              {/* Horizontal scrollable row on mobile, centered showcase on desktop */}
+              <div className="overflow-x-auto no-scrollbar flex items-start lg:justify-center gap-5 sm:gap-6 lg:gap-8 px-4 sm:px-8 pb-2">
+                {[...homepageCategories]
+                  .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
+                  .map((cat) => (
+                    <Link
+                      key={cat.id}
+                      to={cat.targetUrl || '/shop'}
+                      className="group flex flex-col items-center shrink-0 w-[92px] sm:w-[106px] lg:w-[134px] text-center focus:outline-none"
+                    >
+                      {/* Circular Avatar (88px-100px mobile, 130px desktop) with 1.5px solid #C5A059 & #FAF7F2 warm cream backdrop */}
+                      <div
+                        className="w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] lg:w-[130px] lg:h-[130px] rounded-full overflow-hidden bg-[#FAF7F2] p-1 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_12px_28px_-8px_rgba(197,160,89,0.45)]"
+                        style={{ border: '1.5px solid #C5A059' }}
+                      >
+                        <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
+                          {cat.imageUrl ? (
+                            <img
+                              src={cat.imageUrl}
+                              alt={cat.name}
+                              loading="lazy"
+                              decoding="async"
+                              className="w-full h-full object-cover rounded-full group-hover:scale-110 transition-transform duration-500 ease-out"
+                            />
+                          ) : (
+                            <PerfumeBottleDisplay
+                              perfumeName={cat.perfumeNameFallback || cat.name}
+                              sizeMl={cat.sizeMlFallback || 50}
+                              mainCategory={cat.mainCategoryFallback || 'Perfume'}
+                              compact
+                              className="w-full h-full group-hover:scale-110 transition-transform duration-500 ease-out"
+                            />
+                          )}
+                        </div>
+                      </div>
 
-                  {/* Clean centered category title underneath */}
-                  <span className="mt-2.5 font-medium text-xs sm:text-sm text-[#1B1816] group-hover:text-[#9A752C] transition-colors leading-tight">
-                    {cat.title}
-                  </span>
-                </Link>
-              ))}
-            </div>
-          </RevealOnScroll>
-        </div>
-      </section>
+                      {/* Clean centered category title underneath */}
+                      <span className="mt-2.5 font-medium text-xs sm:text-sm text-[#1B1816] group-hover:text-[#9A752C] transition-colors leading-tight">
+                        {cat.name}
+                      </span>
+                    </Link>
+                  ))}
+              </div>
+            </RevealOnScroll>
+          </div>
+        </section>
+      )}
 
       {/* Section 3: Bestsellers & Royal Editions (Perfumes Showcase) */}
       <section className="py-14 lg:py-22 border-b border-[#E6DCB8] bg-[#FAF9F6]">

@@ -5,9 +5,10 @@ import {
   CouponRecord,
   FragranceFamily,
   GenderCategory,
-  CollectionTier
+  CollectionTier,
+  HomepageCategoryItem,
+  HeroSpotlightConfig
 } from '../types/perfume';
-import heroArabianOudhAsset from '../assets/images/hero_arabian_oudh_1794381140642.jpg';
 import heritageDistilleryAsset from '../assets/images/heritage_distillery_craft_1794381145860.jpg';
 import productSultanAsset from '../assets/images/product_sultan_al_oudh_1794381141652.jpg';
 import productAmberAsset from '../assets/images/product_royal_amber_noir_1794381143427.jpg';
@@ -28,7 +29,19 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   shipping_charge: 79
 };
 
-export const WHATSAPP_NUMBER = '917017652090';
+export const DEFAULT_HERO_SPOTLIGHT: HeroSpotlightConfig = {
+  productId: 'azhar-39',
+  productSlug: 'imperial-oud',
+  mainCategory: 'Perfume',
+  customImageUrl: '',
+  topBadgeText: 'Crown Flacon • 20ml / 50ml / 100ml',
+  headlineTitle: 'Imperial Oud',
+  subtitleNotes: 'Cambodian Agarwood & Saffron',
+  sizePillLabel: '50ml Flacon',
+  sizeMl: 50,
+  priceDisplay: 999,
+  targetLink: '/product/imperial-oud'
+};
 
 export const DEFAULT_COUPONS: CouponRecord[] = [
   {
@@ -85,7 +98,7 @@ export const UNSPLASH_FALLBACK_LIST: string[] = [
   studioFlaconAttarAsset
 ];
 
-export const HERO_IMAGE = studioFlacon50mlAsset || heroArabianOudhAsset;
+export const HERO_IMAGE = studioFlacon50mlAsset;
 export const HERITAGE_IMAGE = heritageDistilleryAsset || productSultanAsset;
 
 const IMG_SULTAN = productSultanAsset || studioFlacon50mlAsset;
@@ -94,7 +107,7 @@ const IMG_ROSE = productRoseAsset || studioFlacon50mlAsset;
 const IMG_DEHN = productDehnAsset || studioFlaconAttarAsset;
 
 const LEGACY_ASSET_PATH_MAP: Record<string, string> = {
-  '/src/assets/images/hero_arabian_oudh_1794381140642.jpg': heroArabianOudhAsset,
+  '/src/assets/images/hero_arabian_oudh_1794381140642.jpg': studioFlacon50mlAsset,
   '/src/assets/images/heritage_distillery_craft_1794381145860.jpg': HERITAGE_IMAGE,
   '/src/assets/images/product_sultan_al_oudh_1794381141652.jpg': IMG_SULTAN,
   '/src/assets/images/product_royal_amber_noir_1794381143427.jpg': IMG_AMBER,
@@ -109,6 +122,143 @@ const LEGACY_ASSET_PATH_MAP: Record<string, string> = {
   '/src/assets/images/studio_flacon_100ml_1794852134337.jpg': studioFlacon100mlAsset,
   '/src/assets/images/studio_flacon_attar_1794852134060.jpg': studioFlaconAttarAsset
 };
+
+const BUILTIN_PLACEHOLDER_ASSETS = new Set<string>([
+  studioFlacon20mlAsset,
+  studioFlacon50mlAsset,
+  studioFlacon100mlAsset,
+  studioFlaconAttarAsset,
+  heritageDistilleryAsset,
+  productSultanAsset,
+  productAmberAsset,
+  productRoseAsset,
+  productDehnAsset,
+  ...Object.keys(LEGACY_ASSET_PATH_MAP)
+]);
+
+/**
+ * Checks whether an image URL is one of the default seeded studio flacon placeholders
+ * rather than a real photo uploaded by the store owner.
+ */
+export function isDefaultPlaceholderImageUrl(rawUrl?: string): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return true;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return true;
+  if (BUILTIN_PLACEHOLDER_ASSETS.has(trimmed)) return true;
+  if (
+    trimmed.includes('studio_flacon_') ||
+    trimmed.includes('hero_arabian_oudh') ||
+    trimmed.includes('product_sultan_al_oudh') ||
+    trimmed.includes('product_royal_amber_noir') ||
+    trimmed.includes('product_imperial_rose_musk') ||
+    trimmed.includes('product_dehn_al_oudh') ||
+    trimmed.includes('/src/assets/bottles/')
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Returns all real custom product photos uploaded by the Admin for this product.
+ * If the product only has default seeded studio bottle placeholders, returns [].
+ */
+export function getCustomUploadedImages(perfume?: Partial<Perfume> | null): string[] {
+  if (!perfume) return [];
+  const candidates: string[] = [];
+  if (perfume.image_url && typeof perfume.image_url === 'string') {
+    candidates.push(perfume.image_url.trim());
+  }
+  if (Array.isArray(perfume.images)) {
+    for (const img of perfume.images) {
+      if (typeof img === 'string' && img.trim()) {
+        candidates.push(img.trim());
+      }
+    }
+  }
+  const uniqueCustom: string[] = [];
+  const seen = new Set<string>();
+  for (const url of candidates) {
+    if (!isDefaultPlaceholderImageUrl(url) && !seen.has(url)) {
+      seen.add(url);
+      uniqueCustom.push(url);
+    }
+  }
+  return uniqueCustom;
+}
+
+export const DEFAULT_HOMEPAGE_CATEGORIES: HomepageCategoryItem[] = [
+  {
+    id: 'cat-perfumes',
+    name: 'Perfumes',
+    imageUrl: '',
+    targetUrl: '/shop?category=Perfume',
+    displayOrder: 1,
+    perfumeNameFallback: 'Imperial Oud',
+    sizeMlFallback: 50,
+    mainCategoryFallback: 'Perfume'
+  },
+  {
+    id: 'cat-attars',
+    name: 'Attars',
+    imageUrl: '',
+    targetUrl: '/shop?category=Attar',
+    displayOrder: 2,
+    perfumeNameFallback: 'Ruh Khus Royal',
+    sizeMlFallback: 6,
+    mainCategoryFallback: 'Attar'
+  },
+  {
+    id: 'cat-woody-oudh',
+    name: 'Woody & Oudh',
+    imageUrl: '',
+    targetUrl: '/shop?category=Perfume&subCategory=Woody+%26+Oudh',
+    displayOrder: 3,
+    perfumeNameFallback: 'Majestic Oud',
+    sizeMlFallback: 100,
+    mainCategoryFallback: 'Perfume'
+  },
+  {
+    id: 'cat-amber-oriental',
+    name: 'Amber & Oriental',
+    imageUrl: '',
+    targetUrl: '/shop?category=Perfume&subCategory=Amber+%26+Oriental',
+    displayOrder: 4,
+    perfumeNameFallback: "Sheikh's Reserve",
+    sizeMlFallback: 50,
+    mainCategoryFallback: 'Perfume'
+  },
+  {
+    id: 'cat-floral-musky',
+    name: 'Floral & Musky',
+    imageUrl: '',
+    targetUrl: '/shop?category=Perfume&subCategory=Floral+%26+Musky',
+    displayOrder: 5,
+    perfumeNameFallback: 'Rose Resala',
+    sizeMlFallback: 20,
+    mainCategoryFallback: 'Perfume'
+  },
+  {
+    id: 'cat-fresh-aquatic',
+    name: 'Fresh & Aquatic',
+    imageUrl: '',
+    targetUrl: '/shop?category=Perfume&subCategory=Fresh+%26+Aquatic',
+    displayOrder: 6,
+    perfumeNameFallback: 'Aqua Sultan',
+    sizeMlFallback: 50,
+    mainCategoryFallback: 'Perfume'
+  },
+  {
+    id: 'cat-royal-reserves',
+    name: 'Royal Reserves',
+    imageUrl: '',
+    targetUrl: '/shop?category=Perfume&subCategory=Royal+Reserves',
+    displayOrder: 7,
+    perfumeNameFallback: "Millionaire's Gold",
+    sizeMlFallback: 100,
+    mainCategoryFallback: 'Perfume'
+  }
+];
 
 export function resolvePerfumeImageUrl(rawUrl?: string, fallbackSeed = 0): string {
   if (!rawUrl || typeof rawUrl !== 'string') {

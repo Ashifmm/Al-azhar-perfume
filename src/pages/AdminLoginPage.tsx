@@ -15,13 +15,31 @@ export const AdminLoginPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    let isMounted = true;
     const checkExisting = async () => {
-      const { data } = await supabase.auth.getSession();
-      if (data.session) {
-        navigate('/admin');
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!isMounted) return;
+        if (data.session) {
+          localStorage.setItem(
+            ADMIN_SESSION_STORAGE_KEY,
+            JSON.stringify({ email: data.session.user?.email, mode: 'supabase', ts: Date.now() })
+          );
+          navigate('/admin', { replace: true });
+          return;
+        }
+        const savedSession = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
+        if (savedSession) {
+          navigate('/admin', { replace: true });
+        }
+      } catch {
+        // stay on login page
       }
     };
     checkExisting();
+    return () => {
+      isMounted = false;
+    };
   }, [navigate]);
 
   const handleSubmit = async (e: React.FormEvent) => {
