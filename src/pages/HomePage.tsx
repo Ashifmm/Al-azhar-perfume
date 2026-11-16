@@ -12,9 +12,13 @@ import {
 import { motion } from 'motion/react';
 import {
   HERITAGE_IMAGE,
+  NOTE_DEHN_IMAGE,
+  NOTE_ROSE_IMAGE,
+  NOTE_AMBER_IMAGE,
+  NOTE_SANDALWOOD_IMAGE,
   TESTIMONIALS,
-  resolvePerfumeImageUrl,
-  getCustomUploadedImages
+  getCustomUploadedImages,
+  isDefaultPlaceholderImageUrl
 } from '../data/perfumes';
 import {
   CollectionTier,
@@ -73,9 +77,7 @@ const OLFACTORY_NOTES_SHOWCASE: OlfactoryNoteShowcaseItem[] = [
     concentration: '45% Pure Reserve',
     description:
       'Hydro-distilled in copper alembics over slow wood fires, yielding a warm, resinous gold elixir with 18+ hours of sillage.',
-    image: resolvePerfumeImageUrl(
-      '/src/assets/images/product_dehn_al_oudh_1794381146191.jpg'
-    )
+    image: NOTE_DEHN_IMAGE
   },
   {
     id: 'taif-rose',
@@ -87,9 +89,7 @@ const OLFACTORY_NOTES_SHOWCASE: OlfactoryNoteShowcaseItem[] = [
     concentration: '35% Extrait de Parfum',
     description:
       'Hand-picked before dawn at 2,000 meters elevation. Delivers an intoxicating honeyed-crimson floral heart over velvet white musk.',
-    image: resolvePerfumeImageUrl(
-      '/src/assets/images/product_imperial_rose_musk_1794381144312.jpg'
-    )
+    image: NOTE_ROSE_IMAGE
   },
   {
     id: 'royal-ambergris',
@@ -101,9 +101,7 @@ const OLFACTORY_NOTES_SHOWCASE: OlfactoryNoteShowcaseItem[] = [
     concentration: '36% Extrait de Parfum',
     description:
       'Luminous golden ambergris infused with crimson Kashmiri saffron threads and roasted tonka bean for an opulent warm-skin aura.',
-    image: resolvePerfumeImageUrl(
-      '/src/assets/images/product_royal_amber_noir_1794381143427.jpg'
-    )
+    image: NOTE_AMBER_IMAGE
   },
   {
     id: 'royal-sandalwood',
@@ -115,9 +113,7 @@ const OLFACTORY_NOTES_SHOWCASE: OlfactoryNoteShowcaseItem[] = [
     concentration: '38% Extrait de Parfum',
     description:
       'Creamy, meditative sacred santal album heartwood that anchors volatile florals and spices into a velvety second-skin trail.',
-    image: resolvePerfumeImageUrl(
-      '/src/assets/images/product_sultan_al_oudh_1794381141652.jpg'
-    )
+    image: NOTE_SANDALWOOD_IMAGE
   }
 ];
 
@@ -232,17 +228,30 @@ export const HomePage: React.FC = () => {
     [getFormattedWhatsAppNumber, storeSettings.store_name]
   );
 
+  const [heroImgFailed, setHeroImgFailed] = useState(false);
+  const [failedCatIds, setFailedCatIds] = useState<Record<string, boolean>>({});
+
   // Resolve custom uploaded photo for the Hero Spotlight product (if admin uploaded one or set customImageUrl)
+  const heroLinkedProduct = useMemo(
+    () =>
+      perfumes.find(
+        (p) => p.id === heroSpotlight.productId || p.slug === heroSpotlight.productSlug
+      ),
+    [perfumes, heroSpotlight.productId, heroSpotlight.productSlug]
+  );
+
   const heroResolvedImage = useMemo(() => {
-    if (heroSpotlight.customImageUrl && heroSpotlight.customImageUrl.trim()) {
+    setHeroImgFailed(false);
+    if (
+      heroSpotlight.customImageUrl &&
+      heroSpotlight.customImageUrl.trim() &&
+      !isDefaultPlaceholderImageUrl(heroSpotlight.customImageUrl)
+    ) {
       return heroSpotlight.customImageUrl.trim();
     }
-    const linkedProd = perfumes.find(
-      (p) => p.id === heroSpotlight.productId || p.slug === heroSpotlight.productSlug
-    );
-    const customProdImgs = getCustomUploadedImages(linkedProd);
+    const customProdImgs = getCustomUploadedImages(heroLinkedProduct);
     return customProdImgs.length > 0 ? customProdImgs[0] : '';
-  }, [heroSpotlight, perfumes]);
+  }, [heroSpotlight.customImageUrl, heroLinkedProduct]);
 
   return (
     <div className="bg-[#FAF9F6] text-[#1A1513]">
@@ -407,12 +416,13 @@ export const HomePage: React.FC = () => {
               >
                 {/* Block 1: Bottle Image Stage with Single Top Pill */}
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF7F2]">
-                  {heroResolvedImage ? (
+                  {heroResolvedImage && !heroImgFailed ? (
                     <img
                       src={heroResolvedImage}
                       alt={heroSpotlight.headlineTitle}
                       fetchPriority="high"
                       decoding="async"
+                      onError={() => setHeroImgFailed(true)}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                     />
                   ) : (
@@ -420,6 +430,9 @@ export const HomePage: React.FC = () => {
                       perfumeName={heroSpotlight.headlineTitle}
                       sizeMl={heroSpotlight.sizeMl || 50}
                       mainCategory={heroSpotlight.mainCategory}
+                      subCategory={heroLinkedProduct?.subCategory || heroSpotlight.subtitleNotes}
+                      productId={heroSpotlight.productId}
+                      keyNotes={heroLinkedProduct?.keyNotes}
                       priority
                       hideBottomBadges
                       className="w-full h-full group-hover:scale-105 transition-transform duration-700"
@@ -523,19 +536,29 @@ export const HomePage: React.FC = () => {
                         style={{ border: '1.5px solid #C5A059' }}
                       >
                         <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
-                          {cat.imageUrl ? (
+                          {cat.imageUrl &&
+                          !isDefaultPlaceholderImageUrl(cat.imageUrl) &&
+                          !failedCatIds[cat.id] ? (
                             <img
                               src={cat.imageUrl}
                               alt={cat.name}
                               loading="lazy"
                               decoding="async"
+                              onError={() =>
+                                setFailedCatIds((prev) => ({ ...prev, [cat.id]: true }))
+                              }
                               className="w-full h-full object-cover rounded-full group-hover:scale-110 transition-transform duration-500 ease-out"
                             />
                           ) : (
                             <PerfumeBottleDisplay
                               perfumeName={cat.perfumeNameFallback || cat.name}
                               sizeMl={cat.sizeMlFallback || 50}
-                              mainCategory={cat.mainCategoryFallback || 'Perfume'}
+                              mainCategory={
+                                cat.mainCategoryFallback ||
+                                (cat.name.toLowerCase().includes('attar') ? 'Attar' : 'Perfume')
+                              }
+                              subCategory={cat.name}
+                              productId={cat.id}
                               compact
                               className="w-full h-full group-hover:scale-110 transition-transform duration-500 ease-out"
                             />

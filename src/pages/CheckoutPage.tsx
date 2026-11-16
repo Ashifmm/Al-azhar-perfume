@@ -527,6 +527,10 @@ export const CheckoutPage: React.FC = () => {
                     <PerfumeBottleDisplay
                       perfumeName={item.perfume.name}
                       sizeMl={item.selectedSize}
+                      mainCategory={item.perfume.mainCategory}
+                      subCategory={item.perfume.subCategory || item.perfume.family}
+                      productId={item.perfume.id}
+                      keyNotes={item.perfume.keyNotes}
                       compact
                     />
                   </div>

@@ -1303,6 +1303,9 @@ export const AdminDashboardPage: React.FC = () => {
                               perfumeName={perfume.name}
                               sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
                               mainCategory={perfume.mainCategory}
+                              subCategory={perfume.subCategory || perfume.family}
+                              productId={perfume.id}
+                              keyNotes={perfume.keyNotes}
                               compact
                             />
                           )}
@@ -1562,7 +1565,7 @@ export const AdminDashboardPage: React.FC = () => {
                         style={{ border: '1.5px solid #C5A059' }}
                       >
                         <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
-                          {cat.imageUrl ? (
+                          {cat.imageUrl && !isDefaultPlaceholderImageUrl(cat.imageUrl) ? (
                             <img
                               src={cat.imageUrl}
                               alt={cat.name}
@@ -1573,6 +1576,8 @@ export const AdminDashboardPage: React.FC = () => {
                               perfumeName={cat.perfumeNameFallback || cat.name}
                               sizeMl={cat.sizeMlFallback || 50}
                               mainCategory={cat.mainCategoryFallback || 'Perfume'}
+                              subCategory={cat.name}
+                              productId={cat.id}
                               compact
                               className="w-full h-full"
                             />
@@ -1606,7 +1611,7 @@ export const AdminDashboardPage: React.FC = () => {
                         style={{ border: '1.5px solid #C5A059' }}
                       >
                         <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
-                          {cat.imageUrl ? (
+                          {cat.imageUrl && !isDefaultPlaceholderImageUrl(cat.imageUrl) ? (
                             <img
                               src={cat.imageUrl}
                               alt={cat.name}
@@ -1617,6 +1622,8 @@ export const AdminDashboardPage: React.FC = () => {
                               perfumeName={cat.perfumeNameFallback || cat.name}
                               sizeMl={cat.sizeMlFallback || 50}
                               mainCategory={cat.mainCategoryFallback || 'Perfume'}
+                              subCategory={cat.name}
+                              productId={cat.id}
                               compact
                               className="w-full h-full"
                             />
@@ -2358,7 +2365,7 @@ export const AdminDashboardPage: React.FC = () => {
                   <div className="flex flex-col w-full rounded-xl overflow-hidden border border-[#E6DCB8] bg-white">
                     {/* Block 1: Bottle Image Stage */}
                     <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF7F2]">
-                      {heroForm.customImageUrl ? (
+                      {heroForm.customImageUrl && !isDefaultPlaceholderImageUrl(heroForm.customImageUrl) ? (
                         <img
                           src={heroForm.customImageUrl}
                           alt={heroForm.headlineTitle}
@@ -2369,6 +2376,8 @@ export const AdminDashboardPage: React.FC = () => {
                           perfumeName={heroForm.headlineTitle || 'Imperial Oud'}
                           sizeMl={heroForm.sizeMl || 50}
                           mainCategory={heroForm.mainCategory}
+                          subCategory={heroForm.subtitleNotes}
+                          productId={heroForm.productId}
                           hideBottomBadges
                           className="w-full h-full"
                         />
@@ -3333,6 +3342,9 @@ export const AdminDashboardPage: React.FC = () => {
                             perfumeName={perfume.name}
                             sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
                             mainCategory={perfume.mainCategory}
+                            subCategory={perfume.subCategory || perfume.family}
+                            productId={perfume.id}
+                            keyNotes={perfume.keyNotes}
                             compact
                           />
                         </div>
@@ -3557,7 +3569,7 @@ export const AdminDashboardPage: React.FC = () => {
                   style={{ border: '1.5px solid #C5A059' }}
                 >
                   <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
-                    {catImageUrl ? (
+                    {catImageUrl && !isDefaultPlaceholderImageUrl(catImageUrl) ? (
                       <img
                         src={catImageUrl}
                         alt={catName || 'Category preview'}
@@ -3568,6 +3580,7 @@ export const AdminDashboardPage: React.FC = () => {
                         perfumeName={catName || 'Imperial Oud'}
                         sizeMl={catMainFallback === 'Attar' ? 6 : 50}
                         mainCategory={catMainFallback}
+                        subCategory={catName}
                         compact
                         className="w-full h-full"
                       />

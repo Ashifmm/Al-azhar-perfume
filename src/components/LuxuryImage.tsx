@@ -4,6 +4,7 @@ import {
   getUnsplashFallbackByUrl,
   UNSPLASH_PERFUME_FLACONS
 } from '../data/perfumes';
+import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
 interface LuxuryImageProps {
   src: string;
@@ -16,16 +17,6 @@ interface LuxuryImageProps {
   plaquePosition?: 'bottom-right' | 'bottom-left' | 'top-right';
 }
 
-function buildUnsplashSrcSet(url: string): string | undefined {
-  if (!url.includes('images.unsplash.com')) return undefined;
-  const baseUrl = url.split('?')[0];
-  return [
-    `${baseUrl}?auto=format&fit=crop&w=420&q=78 420w`,
-    `${baseUrl}?auto=format&fit=crop&w=760&q=80 760w`,
-    `${baseUrl}?auto=format&fit=crop&w=1100&q=84 1100w`
-  ].join(', ');
-}
-
 export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
   ({
     src,
@@ -33,7 +24,6 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
     className = 'w-full h-full object-cover',
     fallbackLabel,
     priority = false,
-    sizes = '(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 380px',
     showBrandPlaque = false,
     plaquePosition = 'bottom-right'
   }) => {
@@ -56,8 +46,6 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
       if (!triedBackup) {
         setTriedBackup(true);
         setActiveSrc(unsplashBackup || UNSPLASH_PERFUME_FLACONS.sultan);
-      } else if (activeSrc !== UNSPLASH_PERFUME_FLACONS.sultan) {
-        setActiveSrc(UNSPLASH_PERFUME_FLACONS.sultan);
       } else {
         setHasFinalError(true);
       }
@@ -70,15 +58,11 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
         ? 'top-2.5 right-2.5'
         : 'bottom-2.5 right-2.5';
 
-    const srcSet = buildUnsplashSrcSet(activeSrc);
-
     return (
       <div className="relative w-full h-full overflow-hidden bg-[#F8F5EE]">
         {!hasFinalError ? (
           <img
             src={activeSrc}
-            srcSet={srcSet}
-            sizes={srcSet ? sizes : undefined}
             alt={alt}
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
@@ -91,18 +75,12 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
             }`}
           />
         ) : (
-          <div
-            className={`flex flex-col items-center justify-center bg-gradient-to-br from-[#FAF9F6] via-[#F8F5EE] to-[#EFE9DA] text-[#9A752C] p-6 text-center ${className}`}
-            role="img"
-            aria-label={alt}
-          >
-            <span className="font-serif-luxury text-sm font-semibold tracking-wider text-[#1A1513]">
-              {fallbackLabel || alt}
-            </span>
-            <span className="text-[10px] tracking-[0.18em] uppercase text-[#9A752C] mt-1">
-              AL AZHAR PERFUMES
-            </span>
-          </div>
+          <PerfumeBottleDisplay
+            perfumeName={fallbackLabel || alt}
+            sizeMl={50}
+            hideBottomBadges
+            className="w-full h-full"
+          />
         )}
 
         {showBrandPlaque && (

@@ -30,7 +30,12 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
 
   const [selectedSize, setSelectedSize] = useState<BottleSize>(getInitialSize);
   const [justAdded, setJustAdded] = useState(false);
+  const [customImgFailed, setCustomImgFailed] = useState(false);
   const { addToCart, formatINR } = useStore();
+
+  useEffect(() => {
+    setCustomImgFailed(false);
+  }, [customImages[0]]);
 
   // Keep selectedSize synced if the admin updates this perfume's variants dynamically
   useEffect(() => {
@@ -98,13 +103,14 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
           to={`/product/${perfume.slug}`}
           className="block relative aspect-[4/3] w-full bg-[#F8F5EE] overflow-hidden border-b border-[#E6DCB8]/60"
         >
-          {customImages.length > 0 ? (
+          {customImages.length > 0 && !customImgFailed ? (
             <div className="relative w-full h-full overflow-hidden bg-[#FAF7F2]">
               <img
                 src={customImages[0]}
                 alt={perfume.name}
                 loading="lazy"
                 decoding="async"
+                onError={() => setCustomImgFailed(true)}
                 className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-700 ease-out"
               />
               {customImages.length > 1 && (
@@ -119,6 +125,9 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
               sizeMl={currentVariant.sizeMl || currentVariant.size}
               sizeLabel={currentVariant.size}
               mainCategory={perfume.mainCategory}
+              subCategory={subCatLabel}
+              productId={perfume.id}
+              keyNotes={perfume.keyNotes}
               showWatermark
               className="w-full h-full group-hover:scale-[1.03] transition-transform duration-700 ease-out"
             />

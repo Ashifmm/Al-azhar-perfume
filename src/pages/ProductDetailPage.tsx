@@ -45,6 +45,7 @@ export const ProductDetailPage: React.FC = () => {
 
   const [selectedSize, setSelectedSize] = useState<BottleSize>(getDefaultSizeForPerfume);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
+  const [customImgError, setCustomImgError] = useState<boolean>(false);
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [activePyramidLayer, setActivePyramidLayer] = useState<'ALL' | 'TOP' | 'HEART' | 'BASE'>('ALL');
@@ -52,6 +53,7 @@ export const ProductDetailPage: React.FC = () => {
   useEffect(() => {
     window.scrollTo(0, 0);
     setActiveImageIndex(0);
+    setCustomImgError(false);
     if (perfume && perfume.variants && perfume.variants.length > 0) {
       if (perfume.mainCategory === 'Attar') {
         const match6 = perfume.variants.find((v) => v.size.toLowerCase() === '6ml');
@@ -172,10 +174,11 @@ export const ProductDetailPage: React.FC = () => {
           {/* Left Column: Real Uploaded Multi-Image Gallery OR Dynamic Bottle Gallery */}
           <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-4">
             <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] luxury-shadow">
-              {customImages.length > 0 ? (
+              {customImages.length > 0 && !customImgError ? (
                 <img
                   src={customImages[activeImageIndex] || customImages[0]}
                   alt={`${perfume.name} — Photo ${activeImageIndex + 1}`}
+                  onError={() => setCustomImgError(true)}
                   className="w-full h-full object-cover transition-all duration-300"
                 />
               ) : (
@@ -184,6 +187,9 @@ export const ProductDetailPage: React.FC = () => {
                   sizeMl={currentVariant.sizeMl || currentVariant.size}
                   sizeLabel={currentVariant.size}
                   mainCategory={perfume.mainCategory}
+                  subCategory={subCatLabel}
+                  productId={perfume.id}
+                  keyNotes={perfume.keyNotes}
                   priority
                   showWatermark
                   className="w-full h-full transition-all duration-300"
@@ -198,7 +204,7 @@ export const ProductDetailPage: React.FC = () => {
             </div>
 
             {/* Interactive Multi-Image Thumbnail Gallery Switcher (when custom photos are uploaded) */}
-            {customImages.length > 0 && (
+            {customImages.length > 0 && !customImgError && (
               <div className="space-y-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A752C]">
                   Product Gallery ({customImages.length} {customImages.length === 1 ? 'Photo' : 'Photos'})
@@ -220,6 +226,7 @@ export const ProductDetailPage: React.FC = () => {
                         <img
                           src={imgUrl}
                           alt={`${perfume.name} thumbnail ${idx + 1}`}
+                          onError={() => setCustomImgError(true)}
                           className="w-full h-full object-cover"
                         />
                         {idx === 0 && (
@@ -235,7 +242,7 @@ export const ProductDetailPage: React.FC = () => {
             )}
 
             {/* Dynamic Bottle Preview Strip — Shown when using default bottle silhouettes */}
-            {customImages.length === 0 && perfume.variants.length > 0 && (
+            {(customImages.length === 0 || customImgError) && perfume.variants.length > 0 && (
               <div
                 className={`grid gap-3 ${
                   perfume.variants.length === 1
@@ -266,6 +273,9 @@ export const ProductDetailPage: React.FC = () => {
                           sizeMl={variant.sizeMl || variant.size}
                           sizeLabel={variant.size}
                           mainCategory={perfume.mainCategory}
+                          subCategory={subCatLabel}
+                          productId={perfume.id}
+                          keyNotes={perfume.keyNotes}
                           compact
                         />
                       </div>

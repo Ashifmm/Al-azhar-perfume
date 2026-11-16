@@ -101,10 +101,15 @@ export const UNSPLASH_FALLBACK_LIST: string[] = [
 export const HERO_IMAGE = studioFlacon50mlAsset;
 export const HERITAGE_IMAGE = heritageDistilleryAsset || productSultanAsset;
 
-const IMG_SULTAN = productSultanAsset || studioFlacon50mlAsset;
-const IMG_AMBER = productAmberAsset || studioFlacon100mlAsset;
-const IMG_ROSE = productRoseAsset || studioFlacon50mlAsset;
-const IMG_DEHN = productDehnAsset || studioFlaconAttarAsset;
+export const NOTE_SANDALWOOD_IMAGE = productSultanAsset || studioFlacon50mlAsset;
+export const NOTE_AMBER_IMAGE = productAmberAsset || studioFlacon100mlAsset;
+export const NOTE_ROSE_IMAGE = productRoseAsset || studioFlacon50mlAsset;
+export const NOTE_DEHN_IMAGE = productDehnAsset || studioFlaconAttarAsset;
+
+const IMG_SULTAN = NOTE_SANDALWOOD_IMAGE;
+const IMG_AMBER = NOTE_AMBER_IMAGE;
+const IMG_ROSE = NOTE_ROSE_IMAGE;
+const IMG_DEHN = NOTE_DEHN_IMAGE;
 
 const LEGACY_ASSET_PATH_MAP: Record<string, string> = {
   '/src/assets/images/hero_arabian_oudh_1794381140642.jpg': studioFlacon50mlAsset,
@@ -120,7 +125,13 @@ const LEGACY_ASSET_PATH_MAP: Record<string, string> = {
   '/src/assets/images/studio_flacon_20ml_1794852134615.jpg': studioFlacon20mlAsset,
   '/src/assets/images/studio_flacon_50ml_1794852134460.jpg': studioFlacon50mlAsset,
   '/src/assets/images/studio_flacon_100ml_1794852134337.jpg': studioFlacon100mlAsset,
-  '/src/assets/images/studio_flacon_attar_1794852134060.jpg': studioFlaconAttarAsset
+  '/src/assets/images/studio_flacon_attar_1794852134060.jpg': studioFlaconAttarAsset,
+  '/images/studio-flacon-20ml.jpg': studioFlacon20mlAsset,
+  '/images/studio-flacon-50ml.jpg': studioFlacon50mlAsset,
+  '/images/studio-flacon-100ml.jpg': studioFlacon100mlAsset,
+  '/images/studio-flacon-attar.jpg': studioFlaconAttarAsset,
+  '/images/perfume-flacon.jpg': studioFlacon50mlAsset,
+  '/images/attar-vial.jpg': studioFlaconAttarAsset
 };
 
 const BUILTIN_PLACEHOLDER_ASSETS = new Set<string>([
@@ -138,7 +149,8 @@ const BUILTIN_PLACEHOLDER_ASSETS = new Set<string>([
 
 /**
  * Checks whether an image URL is one of the default seeded studio flacon placeholders
- * rather than a real photo uploaded by the store owner.
+ * or a temporary/relative path rather than a real persistent photo (base64 Data URL or HTTPS URL)
+ * uploaded by the store owner.
  */
 export function isDefaultPlaceholderImageUrl(rawUrl?: string): boolean {
   if (!rawUrl || typeof rawUrl !== 'string') return true;
@@ -146,17 +158,27 @@ export function isDefaultPlaceholderImageUrl(rawUrl?: string): boolean {
   if (!trimmed) return true;
   if (BUILTIN_PLACEHOLDER_ASSETS.has(trimmed)) return true;
   if (
+    trimmed.startsWith('blob:') ||
+    trimmed.startsWith('/src/') ||
+    trimmed.startsWith('/assets/') ||
+    trimmed.startsWith('/public/') ||
+    trimmed.startsWith('/images/studio-flacon') ||
+    trimmed.startsWith('/images/perfume-flacon') ||
+    trimmed.startsWith('/images/attar-vial') ||
     trimmed.includes('studio_flacon_') ||
     trimmed.includes('hero_arabian_oudh') ||
     trimmed.includes('product_sultan_al_oudh') ||
     trimmed.includes('product_royal_amber_noir') ||
     trimmed.includes('product_imperial_rose_musk') ||
     trimmed.includes('product_dehn_al_oudh') ||
-    trimmed.includes('/src/assets/bottles/')
+    trimmed.includes('/src/assets/bottles/') ||
+    trimmed.includes('images.unsplash.com')
   ) {
     return true;
   }
-  return false;
+  const isDataUri = trimmed.startsWith('data:image/');
+  const isHttpsUrl = trimmed.startsWith('https://') || trimmed.startsWith('http://');
+  return !isDataUri && !isHttpsUrl;
 }
 
 /**
