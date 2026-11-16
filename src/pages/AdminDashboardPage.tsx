@@ -19,12 +19,16 @@ import {
   Search,
   Users,
   Printer,
-  AlertTriangle
+  AlertTriangle,
+  Droplets
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
   Perfume,
-  FragranceFamily,
+  MainCategory,
+  SubCategory,
+  PERFUME_SUBCATEGORIES,
+  ATTAR_SUBCATEGORIES,
   GenderCategory,
   OrderStatus,
   SizeVariant,
@@ -39,14 +43,6 @@ import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
 
 type AdminTab = 'overview' | 'perfumes' | 'orders' | 'customers' | 'coupons' | 'settings';
-
-const FAMILIES: FragranceFamily[] = [
-  'Woody & Oudh',
-  'Fresh & Aquatic',
-  'Amber & Oriental',
-  'Floral & Musky',
-  'Sweet & Gourmand'
-];
 const GENDERS: GenderCategory[] = ['Unisex', 'Men', 'Women'];
 const LONGEVITIES: ('10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours')[] = [
   '10-14 Hours',
@@ -94,13 +90,17 @@ export const AdminDashboardPage: React.FC = () => {
   const [customerToDelete, setCustomerToDelete] = useState<CustomerProfile | null>(null);
   const [orderToDelete, setOrderToDelete] = useState<ConfirmedOrder | null>(null);
 
-  // Perfume Editor Modal State
+  // Perfume & Attar Editor Modal State + Filter Tabs
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
+  const [adminCategoryFilter, setAdminCategoryFilter] = useState<'ALL' | MainCategory>('ALL');
   const [isPerfumeModalOpen, setIsPerfumeModalOpen] = useState(false);
   const [editingPerfumeId, setEditingPerfumeId] = useState<string | null>(null);
   const [pTitle, setPTitle] = useState('');
   const [pSlug, setPSlug] = useState('');
-  const [pFamily, setPFamily] = useState<FragranceFamily>('Woody & Oudh');
+  const [pMainCategory, setPMainCategory] = useState<MainCategory>('Perfume');
+  const [pSubCategory, setPSubCategory] = useState<SubCategory>('Woody & Oudh');
+  const [isCustomSubCategory, setIsCustomSubCategory] = useState(false);
+  const [customSubCategoryInput, setCustomSubCategoryInput] = useState('');
   const [pGender, setPGender] = useState<GenderCategory>('Unisex');
   const [pLongevity, setPLongevity] = useState<'10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours'>('12-16 Hours');
   const [pDescription, setPDescription] = useState('');
@@ -114,6 +114,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [newImageUrl, setNewImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [pVariants, setPVariants] = useState<SizeVariant[]>([]);
+  const [variantFormError, setVariantFormError] = useState<string | null>(null);
 
   // Coupon Form State
   const [cCode, setCCode] = useState('');
@@ -157,16 +158,97 @@ export const AdminDashboardPage: React.FC = () => {
     navigate('/admin/login');
   };
 
-  // Open Perfume Editor for Create or Edit
-  const openCreatePerfumeModal = () => {
+  const getDefaultAttarVariants = (skuPrefix = 'ATTAR'): SizeVariant[] => [
+    {
+      size: '6ml',
+      sizeMl: 6,
+      price: 499,
+      originalPrice: 699,
+      stockQuantity: 45,
+      sku: `AZ-${skuPrefix}-06ML`,
+      inStock: true,
+      concentrationLabel: '6ml Roll-On · Pure Non-Alcoholic Attar'
+    },
+    {
+      size: '12ml',
+      sizeMl: 12,
+      price: 899,
+      originalPrice: 1199,
+      stockQuantity: 35,
+      sku: `AZ-${skuPrefix}-12ML`,
+      inStock: true,
+      concentrationLabel: '12ml Tola · Pure Non-Alcoholic Attar'
+    }
+  ];
+
+  const getDefaultPerfumeVariants = (skuPrefix = 'NEW'): SizeVariant[] => [
+    {
+      size: '50ml',
+      sizeMl: 50,
+      price: 999,
+      originalPrice: 1399,
+      stockQuantity: 45,
+      sku: `AZ-${skuPrefix}-050`,
+      inStock: true,
+      concentrationLabel: '50ml Flacon · Extrait de Parfum'
+    }
+  ];
+
+  // Smart Main Category Switcher inside the Add/Edit Modal
+  const handleSelectMainCategoryInModal = (nextMain: MainCategory) => {
+    setPMainCategory(nextMain);
+    setIsCustomSubCategory(false);
+    setCustomSubCategoryInput('');
+
+    if (nextMain === 'Attar') {
+      // Automatically switch available sub-category to Attar options
+      if (!ATTAR_SUBCATEGORIES.includes(pSubCategory as any)) {
+        setPSubCategory('Pure Ruh & Oudh');
+      }
+      setPLongevity('18+ Hours');
+      // Smart Size Suggestion: Pre-fill default size as 6ml / 12ml when switching to Attar on a new product or untouched default
+      const isUntouchedPerfumeDefault =
+        !editingPerfumeId &&
+        pVariants.length === 1 &&
+        pVariants[0].size.toLowerCase() === '50ml';
+      if (isUntouchedPerfumeDefault || pVariants.length === 0) {
+        setPVariants(getDefaultAttarVariants());
+      }
+    } else {
+      // Automatically switch available sub-category to Perfume options
+      if (!PERFUME_SUBCATEGORIES.includes(pSubCategory as any)) {
+        setPSubCategory('Woody & Oudh');
+      }
+      setPLongevity('12-16 Hours');
+      const isUntouchedAttarDefault =
+        !editingPerfumeId &&
+        pVariants.length === 2 &&
+        pVariants[0].size.toLowerCase() === '6ml' &&
+        pVariants[1].size.toLowerCase() === '12ml';
+      if (isUntouchedAttarDefault || pVariants.length === 0) {
+        setPVariants(getDefaultPerfumeVariants());
+      }
+    }
+  };
+
+  // Open Perfume / Attar Editor for Create or Edit
+  const openCreatePerfumeModal = (initialMainCategory: MainCategory = 'Perfume') => {
     setEditingPerfumeId(null);
+    setVariantFormError(null);
     setPTitle('');
     setPSlug('');
-    setPFamily('Woody & Oudh');
+    setPMainCategory(initialMainCategory);
+    setPSubCategory(
+      initialMainCategory === 'Attar' ? 'Pure Ruh & Oudh' : 'Woody & Oudh'
+    );
+    setIsCustomSubCategory(false);
+    setCustomSubCategoryInput('');
     setPGender('Unisex');
-    setPLongevity('12-16 Hours');
+    setPLongevity(initialMainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours');
     setPDescription(
-      'Hand-blended Arabian Extrait de Parfum macerated with rare agarwood, saffron, and natural resins.'
+      initialMainCategory === 'Attar'
+        ? '100% non-alcoholic pure concentrated royal attar oil hydro-distilled in copper Deg-Bhapka alembics.'
+        : 'Hand-blended Arabian Extrait de Parfum macerated with rare agarwood, saffron, and natural resins.'
     );
     setPIsFeatured(true);
     setPIsBestseller(false);
@@ -174,47 +256,35 @@ export const AdminDashboardPage: React.FC = () => {
     setPTopNotes('Kashmiri Saffron, Black Cardamom');
     setPHeartNotes('Aged Cambodian Oudh, Taif Rose Otto');
     setPBaseNotes('Royal Ambergris, Mysore Sandalwood');
-    setPImages(['/src/assets/bottles/bottle-50ml.png']);
-    setPVariants([
-      {
-        size: '20ml',
-        sizeMl: 20,
-        price: 499,
-        originalPrice: 699,
-        stockQuantity: 35,
-        sku: 'AZ-NEW-020',
-        inStock: true,
-        concentrationLabel: '20ml Travel Flacon · Extrait de Parfum'
-      },
-      {
-        size: '50ml',
-        sizeMl: 50,
-        price: 999,
-        originalPrice: 1399,
-        stockQuantity: 45,
-        sku: 'AZ-NEW-050',
-        inStock: true,
-        concentrationLabel: '50ml Signature Flacon · Extrait de Parfum'
-      },
-      {
-        size: '100ml',
-        sizeMl: 100,
-        price: 1699,
-        originalPrice: 2299,
-        stockQuantity: 25,
-        sku: 'AZ-NEW-100',
-        inStock: true,
-        concentrationLabel: '100ml Royal Reserve · Extrait de Parfum'
-      }
+    setPImages([
+      initialMainCategory === 'Attar'
+        ? '/src/assets/bottles/bottle-20ml.png'
+        : '/src/assets/bottles/bottle-50ml.png'
     ]);
+    // Smart default variants: 6ml / 12ml for Attar, 50ml for Perfume
+    setPVariants(
+      initialMainCategory === 'Attar'
+        ? getDefaultAttarVariants()
+        : getDefaultPerfumeVariants()
+    );
     setIsPerfumeModalOpen(true);
   };
 
   const openEditPerfumeModal = (perfume: Perfume) => {
+    const mainCat: MainCategory = perfume.mainCategory === 'Attar' ? 'Attar' : 'Perfume';
+    const subCat: SubCategory =
+      perfume.subCategory || perfume.family || (mainCat === 'Attar' ? 'Pure Ruh & Oudh' : 'Woody & Oudh');
+    const standardSubs: readonly string[] = mainCat === 'Attar' ? ATTAR_SUBCATEGORIES : PERFUME_SUBCATEGORIES;
+    const isCustom = !standardSubs.includes(subCat);
+
     setEditingPerfumeId(perfume.id);
+    setVariantFormError(null);
     setPTitle(perfume.name);
     setPSlug(perfume.slug);
-    setPFamily(perfume.family);
+    setPMainCategory(mainCat);
+    setPSubCategory(subCat);
+    setIsCustomSubCategory(isCustom);
+    setCustomSubCategoryInput(isCustom ? subCat : '');
     setPGender(perfume.gender);
     setPLongevity(perfume.longevity);
     setPDescription(perfume.story || perfume.shortDescription);
@@ -226,22 +296,100 @@ export const AdminDashboardPage: React.FC = () => {
     setPBaseNotes(perfume.pyramid.base.map((n) => n.name).join(', '));
     setPImages(perfume.images);
     setPVariants(
-      perfume.variants.map((v) => ({
-        ...v,
-        sizeMl: v.sizeMl || (parseInt(v.size, 10) as 20 | 50 | 100) || 50
-      }))
+      perfume.variants && perfume.variants.length > 0
+        ? perfume.variants.map((v) => {
+            const matchNum = String(v.size || '').match(/(\d+(?:\.\d+)?)/);
+            const parsedMl = matchNum ? Math.round(parseFloat(matchNum[1])) : v.sizeMl || 50;
+            return {
+              ...v,
+              sizeMl: parsedMl,
+              inStock: v.inStock !== false && (v.stockQuantity ?? 30) > 0
+            };
+          })
+        : mainCat === 'Attar'
+        ? getDefaultAttarVariants()
+        : getDefaultPerfumeVariants()
     );
     setIsPerfumeModalOpen(true);
   };
 
   const handleVariantChange = (
     idx: number,
-    field: 'price' | 'originalPrice' | 'stockQuantity' | 'sku',
-    val: string | number
+    field: 'size' | 'price' | 'originalPrice' | 'stockQuantity' | 'sku' | 'inStock',
+    val: string | number | boolean
   ) => {
+    setVariantFormError(null);
     setPVariants((prev) =>
-      prev.map((v, i) => (i === idx ? { ...v, [field]: val } : v))
+      prev.map((v, i) => {
+        if (i !== idx) return v;
+        if (field === 'size') {
+          const rawLabel = String(val);
+          const matchNum = rawLabel.match(/(\d+(?:\.\d+)?)/);
+          const parsedMl = matchNum ? Math.max(1, Math.round(parseFloat(matchNum[1]))) : v.sizeMl || 50;
+          return {
+            ...v,
+            size: rawLabel,
+            sizeMl: parsedMl,
+            concentrationLabel: `${rawLabel.trim() || `${parsedMl}ml`} Flacon · Extrait de Parfum`
+          };
+        }
+        if (field === 'inStock') {
+          const nextInStock = Boolean(val);
+          return {
+            ...v,
+            inStock: nextInStock,
+            stockQuantity: nextInStock ? Math.max(1, v.stockQuantity || 25) : 0
+          };
+        }
+        if (field === 'stockQuantity') {
+          const qty = Math.max(0, Number(val) || 0);
+          return {
+            ...v,
+            stockQuantity: qty,
+            inStock: qty > 0
+          };
+        }
+        return { ...v, [field]: val };
+      })
     );
+  };
+
+  const handleAddVariantRow = (
+    presetSize?: string,
+    presetPrice?: number,
+    presetMrp?: number
+  ) => {
+    setVariantFormError(null);
+    const label = presetSize || '';
+    const matchNum = label.match(/(\d+(?:\.\d+)?)/);
+    const parsedMl = matchNum ? Math.round(parseFloat(matchNum[1])) : 50;
+    const prefix = (pTitle || 'NEW')
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .slice(0, 3)
+      .toUpperCase() || 'NEW';
+
+    setPVariants((prev) => [
+      ...prev,
+      {
+        size: label,
+        sizeMl: parsedMl,
+        price: presetPrice ?? 499,
+        originalPrice: presetMrp ?? 699,
+        stockQuantity: 30,
+        sku: `AZ-${prefix}-${parsedMl || prev.length + 1}`,
+        inStock: true,
+        concentrationLabel: `${label || 'Custom'} Flacon · Extrait de Parfum`
+      }
+    ]);
+  };
+
+  const handleRemoveVariantRow = (idx: number) => {
+    if (pVariants.length <= 1) {
+      setVariantFormError('At least 1 bottle size variant is required per perfume.');
+      return;
+    }
+    setVariantFormError(null);
+    setPVariants((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -288,6 +436,44 @@ export const AdminDashboardPage: React.FC = () => {
     e.preventDefault();
     if (!pTitle.trim()) return;
 
+    // Validate that at least 1 valid bottle size & selling price is configured
+    const cleanedVariants: SizeVariant[] = pVariants
+      .map((v, idx) => {
+        const rawSize = String(v.size || '').trim();
+        if (!rawSize) return null;
+        const formattedSize = /^\d+$/.test(rawSize) ? `${rawSize}ml` : rawSize;
+        const matchNum = formattedSize.match(/(\d+(?:\.\d+)?)/);
+        const parsedMl = matchNum ? Math.max(1, Math.round(parseFloat(matchNum[1]))) : v.sizeMl || 50;
+        const sellingPrice = Number(v.price);
+        if (Number.isNaN(sellingPrice) || sellingPrice <= 0) return null;
+        const mrpPrice =
+          Number(v.originalPrice) >= sellingPrice ? Number(v.originalPrice) : sellingPrice;
+        const stockQty =
+          v.inStock === false ? 0 : Math.max(0, Number(v.stockQuantity ?? 30));
+
+        return {
+          ...v,
+          size: formattedSize,
+          sizeMl: parsedMl,
+          price: sellingPrice,
+          originalPrice: mrpPrice,
+          stockQuantity: stockQty,
+          inStock: v.inStock !== false && stockQty > 0,
+          sku:
+            v.sku?.trim() ||
+            `AZ-${pTitle.trim().slice(0, 3).toUpperCase()}-${parsedMl}-${idx + 1}`,
+          concentrationLabel: `${formattedSize} Flacon · Extrait de Parfum`
+        };
+      })
+      .filter((v): v is SizeVariant => v !== null);
+
+    if (cleanedVariants.length === 0) {
+      setVariantFormError(
+        'Please configure at least 1 valid bottle size (e.g., 50ml) with a selling price greater than ₹0.'
+      );
+      return;
+    }
+
     const topArr = pTopNotes
       .split(',')
       .map((s) => s.trim())
@@ -301,6 +487,11 @@ export const AdminDashboardPage: React.FC = () => {
       .map((s) => s.trim())
       .filter(Boolean);
 
+    const resolvedSubCategory: SubCategory = isCustomSubCategory
+      ? customSubCategoryInput.trim() ||
+        (pMainCategory === 'Attar' ? 'Pure Ruh & Oudh' : 'Woody & Oudh')
+      : pSubCategory;
+
     const res = await savePerfumeAdmin({
       id: editingPerfumeId || undefined,
       name: pTitle.trim(),
@@ -310,7 +501,9 @@ export const AdminDashboardPage: React.FC = () => {
           .trim()
           .toLowerCase()
           .replace(/[^a-z0-9]+/g, '-'),
-      family: pFamily,
+      mainCategory: pMainCategory,
+      subCategory: resolvedSubCategory,
+      family: resolvedSubCategory,
       gender: pGender,
       longevity: pLongevity,
       story: pDescription,
@@ -319,7 +512,7 @@ export const AdminDashboardPage: React.FC = () => {
       isBestseller: pIsBestseller,
       status: pStatus,
       images: pImages,
-      variants: pVariants,
+      variants: cleanedVariants,
       pyramid: {
         top: topArr.map((name) => ({
           name,
@@ -591,114 +784,187 @@ export const AdminDashboardPage: React.FC = () => {
         )}
 
         {/* =================================================================== */}
-        {/* TAB 2: PERFUME MANAGEMENT (CRUD) */}
+        {/* TAB 2: PERFUMES & ATTARS MANAGEMENT (CRUD) */}
         {/* =================================================================== */}
         {activeTab === 'perfumes' && (
           <div className="space-y-6">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white border border-[#E6DCB8] rounded-lg p-6 luxury-shadow">
-              <div>
-                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                  Perfume Vault &amp; Variant Inventory ({allPerfumesAdmin.length} Scents)
-                </h2>
-                <p className="text-xs text-[#524E48] mt-1">
-                  Manage fragrance profiles, Top/Heart/Base olfactory notes, and 20ml (₹499) / 50ml (₹999) / 100ml (₹1,699) pricing.
-                </p>
+            <div className="flex flex-col gap-5 bg-white border border-[#E6DCB8] rounded-lg p-6 luxury-shadow">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                    Perfumes &amp; Royal Attars Vault ({allPerfumesAdmin.length} Total Products)
+                  </h2>
+                  <p className="text-xs text-[#524E48] mt-1">
+                    Manage Spray Extraits de Parfum and 100% Non-Alcoholic Roll-On Attars, sub-categories, and custom bottle/tola variants.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => openCreatePerfumeModal('Perfume')}
+                    className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-1.5 cursor-pointer luxury-shadow shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add New Perfume</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openCreatePerfumeModal('Attar')}
+                    className="px-4 py-2.5 bg-[#1A1513] hover:bg-[#2E2622] text-[#F3E5AB] border border-[#C5A059] font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-1.5 cursor-pointer luxury-shadow shrink-0"
+                  >
+                    <Droplets className="w-4 h-4 text-[#C5A059]" />
+                    <span>Add New Attar</span>
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <div className="relative">
+
+              {/* Quick Filter Tabs: All Products | Perfumes | Attars + Search Bar */}
+              <div className="pt-4 border-t border-[#E6DCB8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-1.5 p-1 bg-[#FAF9F6] border border-[#E6DCB8] rounded-lg overflow-x-auto">
+                  {(
+                    [
+                      {
+                        id: 'ALL',
+                        label: `All Products (${allPerfumesAdmin.length})`
+                      },
+                      {
+                        id: 'Perfume',
+                        label: `Perfumes (${
+                          allPerfumesAdmin.filter((p) => (p.mainCategory || 'Perfume') === 'Perfume').length
+                        })`
+                      },
+                      {
+                        id: 'Attar',
+                        label: `Attars (${
+                          allPerfumesAdmin.filter((p) => p.mainCategory === 'Attar').length
+                        })`
+                      }
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setAdminCategoryFilter(tab.id)}
+                      className={`px-4 py-2 rounded-md text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                        adminCategoryFilter === tab.id
+                          ? 'bg-[#C5A059] text-white shadow-2xs'
+                          : 'text-[#524E48] hover:text-[#1A1513]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full sm:w-72">
                   <Search className="w-4 h-4 text-[#9A752C] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={adminSearchQuery}
                     onChange={(e) => setAdminSearchQuery(e.target.value)}
-                    placeholder="Filter 83 perfumes..."
-                    className="bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-9 pr-3 py-2 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                    placeholder="Search Perfumes, Attars, or sub-category..."
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-9 pr-3 py-2 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={openCreatePerfumeModal}
-                  className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow shrink-0"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add New Perfume</span>
-                </button>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {allPerfumesAdmin
                 .filter((p) => {
+                  const prodMain = p.mainCategory || 'Perfume';
+                  if (adminCategoryFilter !== 'ALL' && prodMain !== adminCategoryFilter) {
+                    return false;
+                  }
                   const q = adminSearchQuery.trim().toLowerCase();
                   if (!q) return true;
                   return (
                     p.name.toLowerCase().includes(q) ||
-                    p.family.toLowerCase().includes(q) ||
+                    (p.subCategory || p.family).toLowerCase().includes(q) ||
+                    prodMain.toLowerCase().includes(q) ||
                     p.subtitle.toLowerCase().includes(q)
                   );
                 })
-                .map((perfume) => (
-                <div
-                  key={perfume.id}
-                  className="bg-white border border-[#E6DCB8] rounded-lg p-5 flex flex-col justify-between gap-4 luxury-shadow"
-                >
-                  <div className="flex gap-4">
-                    <div className="w-24 h-24 rounded overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] shrink-0">
-                      <PerfumeBottleDisplay
-                        perfumeName={perfume.name}
-                        sizeMl={50}
-                        compact
-                      />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513] truncate">
-                            {perfume.name}
-                          </h3>
-                          <p className="text-xs text-[#524E48]">
-                            {perfume.family} · {perfume.gender} · {perfume.longevity}
-                          </p>
+                .map((perfume) => {
+                  const isAttar = perfume.mainCategory === 'Attar';
+                  const subCat = perfume.subCategory || perfume.family;
+                  return (
+                    <div
+                      key={perfume.id}
+                      className="bg-white border border-[#E6DCB8] rounded-lg p-5 flex flex-col justify-between gap-4 luxury-shadow"
+                    >
+                      <div className="flex gap-4">
+                        <div className="w-24 h-24 rounded overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] shrink-0">
+                          <PerfumeBottleDisplay
+                            perfumeName={perfume.name}
+                            sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
+                            mainCategory={perfume.mainCategory}
+                            compact
+                          />
                         </div>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => openEditPerfumeModal(perfume)}
-                            className="p-2 text-[#9A752C] hover:bg-[#F8F5EE] rounded cursor-pointer"
-                            title="Edit Perfume"
-                          >
-                            <Edit3 className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => deletePerfumeAdmin(perfume.id)}
-                            className="p-2 text-red-700 hover:bg-red-50 rounded cursor-pointer"
-                            title="Delete Perfume"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Variants Summary */}
-                      <div className="mt-3 grid grid-cols-3 gap-2">
-                        {perfume.variants.map((v) => (
-                          <div
-                            key={v.size}
-                            className="p-2 rounded bg-[#FAF9F6] border border-[#E6DCB8] text-[11px]"
-                          >
-                            <span className="font-bold text-[#1A1513] block">{v.size}</span>
-                            <span className="font-mono-tabular text-[#9A752C] font-semibold">
-                              {formatINR(v.price)}
-                            </span>
-                            <span className="block text-[10px] text-[#524E48] font-mono-tabular">
-                              Stock: {v.stockQuantity}
-                            </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                <span
+                                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
+                                    isAttar
+                                      ? 'bg-[#1A1513] text-[#F3E5AB] border-[#C5A059]'
+                                      : 'bg-[#F8F5EE] text-[#9A752C] border-[#C5A059]'
+                                  }`}
+                                >
+                                  {isAttar ? 'Attar (Roll-On)' : 'Perfume (Spray)'}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-[#FAF9F6] border border-[#E6DCB8] text-[10px] font-semibold text-[#524E48] truncate">
+                                  {subCat}
+                                </span>
+                              </div>
+                              <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513] truncate">
+                                {perfume.name}
+                              </h3>
+                              <p className="text-xs text-[#524E48]">
+                                {perfume.gender} · {perfume.longevity}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => openEditPerfumeModal(perfume)}
+                                className="p-2 text-[#9A752C] hover:bg-[#F8F5EE] rounded cursor-pointer"
+                                title="Edit Product"
+                              >
+                                <Edit3 className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => deletePerfumeAdmin(perfume.id)}
+                                className="p-2 text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                                title="Delete Product"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
-                        ))}
+
+                          {/* Variants Summary */}
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {perfume.variants.map((v) => (
+                              <div
+                                key={v.size}
+                                className="px-2.5 py-1.5 rounded bg-[#FAF9F6] border border-[#E6DCB8] text-[11px]"
+                              >
+                                <span className="font-bold text-[#1A1513]">{v.size}: </span>
+                                <span className="font-mono-tabular text-[#9A752C] font-semibold">
+                                  {formatINR(v.price)}
+                                </span>
+                                <span className="block text-[10px] text-[#524E48] font-mono-tabular">
+                                  Stock: {v.stockQuantity}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
 
                   {/* Quick Toggles */}
                   <div className="pt-3 border-t border-[#E6DCB8] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -755,7 +1021,8 @@ export const AdminDashboardPage: React.FC = () => {
                     </span>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
@@ -1299,7 +1566,9 @@ export const AdminDashboardPage: React.FC = () => {
           <div className="relative w-full max-w-3xl bg-white border border-[#C5A059] rounded-lg p-6 sm:p-8 max-h-[90vh] overflow-y-auto z-10 space-y-6 luxury-shadow-lg">
             <div className="flex items-center justify-between pb-3 border-b border-[#E6DCB8]">
               <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                {editingPerfumeId ? `Edit Perfume: ${pTitle}` : 'Create New Luxury Perfume'}
+                {editingPerfumeId
+                  ? `Edit ${pMainCategory}: ${pTitle}`
+                  : `Create New Luxury ${pMainCategory}`}
               </h2>
               <button
                 type="button"
@@ -1311,18 +1580,116 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleSavePerfumeSubmit} className="space-y-6">
+              {/* STEP 1 & STEP 2: MAIN CATEGORY (PERFUME VS ATTAR) & DYNAMIC SUB-CATEGORY */}
+              <div className="p-4 sm:p-5 rounded-lg bg-[#F8F5EE] border border-[#C5A059] space-y-4">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#9A752C] mb-2">
+                    Step 1 — Select Main Category *
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectMainCategoryInModal('Perfume')}
+                      className={`p-3.5 rounded-lg border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                        pMainCategory === 'Perfume'
+                          ? 'bg-white border-2 border-[#C5A059] shadow-xs'
+                          : 'bg-[#FAF9F6] border-[#E6DCB8] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <div className="w-9 h-9 rounded-full bg-[#F8F5EE] border border-[#C5A059] flex items-center justify-center text-[#9A752C] shrink-0 mt-0.5">
+                        <Sparkles className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="font-serif-luxury text-base font-bold text-[#1A1513] block">
+                          Perfume (Spray / Extrait)
+                        </span>
+                        <span className="text-[11px] text-[#524E48] block mt-0.5">
+                          Extrait de Parfum Spray Flacons (Default 50ml or 20ml / 50ml / 100ml)
+                        </span>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectMainCategoryInModal('Attar')}
+                      className={`p-3.5 rounded-lg border text-left transition-all cursor-pointer flex items-start gap-3 ${
+                        pMainCategory === 'Attar'
+                          ? 'bg-white border-2 border-[#C5A059] shadow-xs'
+                          : 'bg-[#FAF9F6] border-[#E6DCB8] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <div className="w-9 h-9 rounded-full bg-[#1A1513] border border-[#C5A059] flex items-center justify-center text-[#F3E5AB] shrink-0 mt-0.5">
+                        <Droplets className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <span className="font-serif-luxury text-base font-bold text-[#1A1513] block">
+                          Attar (Pure Non-Alcoholic Roll-On)
+                        </span>
+                        <span className="text-[11px] text-[#524E48] block mt-0.5">
+                          Concentrated Heritage Oils (Pre-fills 6ml / 12ml roll-on sizes)
+                        </span>
+                      </div>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Step 2 — Dynamic Sub-Category Dropdown + Custom Sub-Category Option */}
+                <div className="pt-3 border-t border-[#E6DCB8]">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-[#9A752C] mb-1.5">
+                    Step 2 — Select {pMainCategory} Sub-Category (Fragrance Family / Collection) *
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <select
+                      value={isCustomSubCategory ? '__CUSTOM__' : pSubCategory}
+                      onChange={(e) => {
+                        if (e.target.value === '__CUSTOM__') {
+                          setIsCustomSubCategory(true);
+                        } else {
+                          setIsCustomSubCategory(false);
+                          setPSubCategory(e.target.value as SubCategory);
+                        }
+                      }}
+                      className="w-full bg-white border border-[#C5A059] rounded px-3.5 py-2.5 text-sm font-semibold text-[#1A1513] focus:outline-none"
+                    >
+                      {(pMainCategory === 'Attar'
+                        ? ATTAR_SUBCATEGORIES
+                        : PERFUME_SUBCATEGORIES
+                      ).map((sub) => (
+                        <option key={sub} value={sub}>
+                          {sub}
+                        </option>
+                      ))}
+                      <option value="__CUSTOM__">+ Type Custom Sub-Category...</option>
+                    </select>
+
+                    {isCustomSubCategory && (
+                      <input
+                        type="text"
+                        required
+                        value={customSubCategoryInput}
+                        onChange={(e) => setCustomSubCategoryInput(e.target.value)}
+                        placeholder={`Enter custom ${pMainCategory} sub-category...`}
+                        className="w-full bg-white border border-[#C5A059] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none"
+                      />
+                    )}
+                  </div>
+                </div>
+              </div>
+
               {/* Basic Info */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-[#524E48] mb-1">
-                    Perfume Title *
+                    {pMainCategory} Title *
                   </label>
                   <input
                     type="text"
                     required
                     value={pTitle}
                     onChange={(e) => setPTitle(e.target.value)}
-                    placeholder="e.g. Sultan Al Oudh"
+                    placeholder={
+                      pMainCategory === 'Attar' ? 'e.g. Ruh Khus Royal' : 'e.g. Sultan Al Oudh'
+                    }
                     className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513]"
                   />
                 </div>
@@ -1335,62 +1702,45 @@ export const AdminDashboardPage: React.FC = () => {
                     type="text"
                     value={pSlug}
                     onChange={(e) => setPSlug(e.target.value)}
-                    placeholder="sultan-al-oudh"
+                    placeholder={
+                      pMainCategory === 'Attar' ? 'ruh-khus-royal' : 'sultan-al-oudh'
+                    }
                     className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm font-mono-tabular text-[#1A1513]"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-[#524E48] mb-1">
-                    Fragrance Family
+                    Gender Profile
                   </label>
                   <select
-                    value={pFamily}
-                    onChange={(e) => setPFamily(e.target.value as FragranceFamily)}
-                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513]"
+                    value={pGender}
+                    onChange={(e) => setPGender(e.target.value as GenderCategory)}
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3 py-2 text-sm text-[#1A1513]"
                   >
-                    {FAMILIES.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
+                    {GENDERS.map((g) => (
+                      <option key={g} value={g}>
+                        {g}
                       </option>
                     ))}
                   </select>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-xs font-medium text-[#524E48] mb-1">
-                      Gender
-                    </label>
-                    <select
-                      value={pGender}
-                      onChange={(e) => setPGender(e.target.value as GenderCategory)}
-                      className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3 py-2 text-sm text-[#1A1513]"
-                    >
-                      {GENDERS.map((g) => (
-                        <option key={g} value={g}>
-                          {g}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-medium text-[#524E48] mb-1">
-                      Longevity
-                    </label>
-                    <select
-                      value={pLongevity}
-                      onChange={(e) => setPLongevity(e.target.value as any)}
-                      className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3 py-2 text-sm text-[#1A1513]"
-                    >
-                      {LONGEVITIES.map((l) => (
-                        <option key={l} value={l}>
-                          {l}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Longevity Performance
+                  </label>
+                  <select
+                    value={pLongevity}
+                    onChange={(e) => setPLongevity(e.target.value as any)}
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3 py-2 text-sm text-[#1A1513]"
+                  >
+                    {LONGEVITIES.map((l) => (
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="sm:col-span-2">
@@ -1448,65 +1798,182 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Multi-Variant Size Manager (20ml, 50ml, 100ml) */}
-              <div className="p-4 rounded bg-[#FAF9F6] border border-[#E6DCB8] space-y-3">
-                <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
-                  Multi-Variant Size Manager (20ml, 50ml, 100ml)
-                </h3>
-                <div className="space-y-2.5">
+              {/* Dynamic Bottle Sizes & Pricing Variants Repeater */}
+              <div className="p-4 sm:p-5 rounded-lg bg-[#FAF9F6] border border-[#C5A059] space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#E6DCB8]">
+                  <div>
+                    <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513]">
+                      Bottle / Roll-On Sizes &amp; Pricing Variants ({pVariants.length})
+                    </h3>
+                    <p className="text-xs text-[#524E48]">
+                      Add any custom sizes (e.g., 3ml, 6ml, 12ml for Attars; 20ml, 30ml, 50ml, 100ml, 250ml for Perfumes).
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleAddVariantRow('', 499, 699)}
+                    className="px-3.5 py-2 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>+ Add Another Bottle Size</span>
+                  </button>
+                </div>
+
+                {/* Quick-Add Size Presets Bar */}
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-[#524E48] font-medium mr-1">Quick Add Preset:</span>
+                  {[
+                    { label: '3ml', price: 299, mrp: 399 },
+                    { label: '6ml', price: 499, mrp: 699 },
+                    { label: '12ml', price: 899, mrp: 1199 },
+                    { label: '20ml', price: 499, mrp: 699 },
+                    { label: '30ml', price: 699, mrp: 999 },
+                    { label: '50ml', price: 999, mrp: 1399 },
+                    { label: '100ml', price: 1699, mrp: 2299 },
+                    { label: '250ml', price: 3499, mrp: 4499 }
+                  ].map((preset) => (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() =>
+                        handleAddVariantRow(preset.label, preset.price, preset.mrp)
+                      }
+                      className="px-2.5 py-1 rounded bg-white hover:bg-[#F8F5EE] border border-[#E6DCB8] hover:border-[#C5A059] text-[#1A1513] font-mono-tabular font-semibold transition-colors cursor-pointer"
+                    >
+                      + {preset.label} (₹{preset.price})
+                    </button>
+                  ))}
+                </div>
+
+                {variantFormError && (
+                  <div className="p-3 rounded bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
+                    {variantFormError}
+                  </div>
+                )}
+
+                {/* Dynamic Variant Rows */}
+                <div className="space-y-3">
                   {pVariants.map((v, idx) => (
                     <div
-                      key={v.size}
-                      className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 items-center bg-white p-3 rounded border border-[#E6DCB8]"
+                      key={idx}
+                      className="grid grid-cols-2 sm:grid-cols-12 gap-3 items-end bg-white p-3.5 rounded-lg border border-[#E6DCB8] hover:border-[#C5A059]/70 transition-colors"
                     >
-                      <div className="font-mono-tabular font-bold text-sm text-[#9A752C]">
-                        {v.size} ({v.sizeMl}ml)
-                      </div>
-                      <div>
-                        <label className="block text-[10px] text-[#524E48]">MRP Price (₹)</label>
+                      {/* 1. Size / Volume Label */}
+                      <div className="col-span-2 sm:col-span-3">
+                        <label className="block text-[11px] font-semibold text-[#1A1513] mb-1">
+                          Size / Volume Label *
+                        </label>
                         <input
-                          type="number"
-                          value={v.originalPrice}
+                          type="text"
+                          required
+                          value={v.size}
                           onChange={(e) =>
-                            handleVariantChange(idx, 'originalPrice', Number(e.target.value))
+                            handleVariantChange(idx, 'size', e.target.value)
                           }
-                          className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-2 py-1 text-xs font-mono-tabular"
+                          placeholder="e.g. 6ml, 12ml, 50ml, 100ml"
+                          className="w-full bg-[#FAF9F6] border border-[#C5A059] rounded px-2.5 py-2 text-xs font-mono-tabular font-bold text-[#1A1513] focus:outline-none"
                         />
                       </div>
-                      <div>
-                        <label className="block text-[10px] text-[#524E48]">Sale Price (₹)</label>
+
+                      {/* 2. Selling Price in ₹ */}
+                      <div className="col-span-1 sm:col-span-3">
+                        <label className="block text-[11px] font-semibold text-[#9A752C] mb-1">
+                          Selling Price (₹) *
+                        </label>
                         <input
                           type="number"
+                          required
+                          min={1}
                           value={v.price}
                           onChange={(e) =>
                             handleVariantChange(idx, 'price', Number(e.target.value))
                           }
-                          className="w-full bg-[#FAF9F6] border border-[#C5A059] rounded px-2 py-1 text-xs font-mono-tabular font-bold"
+                          placeholder="999"
+                          className="w-full bg-[#FAF9F6] border border-[#C5A059] rounded px-2.5 py-2 text-xs font-mono-tabular font-bold text-[#1A1513] focus:outline-none"
                         />
                       </div>
-                      <div>
-                        <label className="block text-[10px] text-[#524E48]">Stock Qty</label>
+
+                      {/* 3. Original MRP in ₹ (Optional) */}
+                      <div className="col-span-1 sm:col-span-2">
+                        <label className="block text-[11px] text-[#524E48] mb-1">
+                          Original MRP (₹)
+                        </label>
                         <input
                           type="number"
-                          value={v.stockQuantity}
+                          min={0}
+                          value={v.originalPrice || ''}
                           onChange={(e) =>
-                            handleVariantChange(idx, 'stockQuantity', Number(e.target.value))
+                            handleVariantChange(
+                              idx,
+                              'originalPrice',
+                              e.target.value ? Number(e.target.value) : 0
+                            )
                           }
-                          className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-2 py-1 text-xs font-mono-tabular"
+                          placeholder="Optional"
+                          className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-2.5 py-2 text-xs font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
                         />
                       </div>
-                      <div>
-                        <label className="block text-[10px] text-[#524E48]">SKU Code</label>
-                        <input
-                          type="text"
-                          value={v.sku}
-                          onChange={(e) => handleVariantChange(idx, 'sku', e.target.value)}
-                          className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-2 py-1 text-xs font-mono-tabular"
-                        />
+
+                      {/* 4. Stock Status / Quantity */}
+                      <div className="col-span-2 sm:col-span-3 flex items-end gap-2">
+                        <div className="flex-1">
+                          <label className="block text-[11px] text-[#524E48] mb-1">
+                            Stock Qty
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={v.stockQuantity}
+                            onChange={(e) =>
+                              handleVariantChange(
+                                idx,
+                                'stockQuantity',
+                                Number(e.target.value)
+                              )
+                            }
+                            className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-2.5 py-2 text-xs font-mono-tabular text-[#1A1513]"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleVariantChange(idx, 'inStock', !(v.inStock !== false && v.stockQuantity > 0))
+                          }
+                          className={`px-2.5 py-2 rounded text-[11px] font-semibold border whitespace-nowrap cursor-pointer ${
+                            v.inStock !== false && v.stockQuantity > 0
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : 'bg-stone-100 text-stone-600 border-stone-300'
+                          }`}
+                        >
+                          {v.inStock !== false && v.stockQuantity > 0 ? 'In Stock' : 'Out'}
+                        </button>
+                      </div>
+
+                      {/* 5. Delete Variant (✕) Button */}
+                      <div className="col-span-2 sm:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveVariantRow(idx)}
+                          title="Remove this bottle size"
+                          aria-label="Remove bottle size variant"
+                          className="w-full sm:w-9 h-9 rounded bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 flex items-center justify-center transition-colors cursor-pointer"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
                   ))}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleAddVariantRow('', 499, 699)}
+                  className="w-full py-2.5 px-4 rounded border border-dashed border-[#C5A059] bg-white hover:bg-[#F8F5EE] text-[#9A752C] text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>+ Add Another Bottle Size</span>
+                </button>
               </div>
 
               {/* Image Upload */}

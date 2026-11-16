@@ -1011,7 +1011,7 @@ function createSkuPrefix(name: string, index: number): string {
   return `${letters || 'AZ'}${numStr}`;
 }
 
-export const PERFUMES: Perfume[] = RAW_83_PERFUMES.map((seed, idx) => {
+export const SEEDED_PERFUMES_ONLY: Perfume[] = RAW_83_PERFUMES.map((seed, idx) => {
   const id = `azhar-${String(idx + 1).padStart(2, '0')}`;
   const slug = seed.name
     .toLowerCase()
@@ -1037,6 +1037,8 @@ export const PERFUMES: Perfume[] = RAW_83_PERFUMES.map((seed, idx) => {
     name: seed.name,
     arabicTitle: 'عطر الأزهر الملكي الفاخر',
     subtitle: seed.tagline,
+    mainCategory: 'Perfume',
+    subCategory: seed.family,
     family: seed.family,
     gender: seed.gender,
     collectionTier,
@@ -1126,6 +1128,216 @@ export const PERFUMES: Perfume[] = RAW_83_PERFUMES.map((seed, idx) => {
     craftsmanshipNote: 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
   };
 });
+
+// ============================================================================
+// 6 AUTHENTIC ROYAL ATTARS (100% NON-ALCOHOLIC HERITAGE OILS · 3ML, 6ML, 12ML)
+// ============================================================================
+interface RawAttarSeed {
+  id: string;
+  name: string;
+  arabicTitle: string;
+  subCategory:
+    | 'Pure Ruh & Oudh'
+    | 'Floral Attars'
+    | 'Musk & Amber'
+    | 'Traditional Heritage'
+    | 'Daily Roll-On';
+  gender: GenderCategory;
+  longevity: '14+ Hours' | '18+ Hours';
+  top: [string, string];
+  heart: [string, string];
+  base: [string, string];
+  tagline: string;
+  prices: { p3: number; m3: number; p6: number; m6: number; p12: number; m12: number };
+}
+
+const RAW_ATTARS: RawAttarSeed[] = [
+  {
+    id: 'attar-01',
+    name: 'Ruh Khus Royal',
+    arabicTitle: 'روح خس الملكي الأصلي',
+    subCategory: 'Pure Ruh & Oudh',
+    gender: 'Unisex',
+    longevity: '18+ Hours',
+    top: ['Wild North Indian Vetiver Root', 'Cooling Earth Dew'],
+    heart: ['Copper-Alembic Distilled Khus', 'Green Forest Moss'],
+    base: ['Aged Mysore Sandalwood', 'Deep Root Fixative'],
+    tagline: '100% Pure Copper-Distilled Wild Vetiver (Ruh Khus) · Non-Alcoholic',
+    prices: { p3: 349, m3: 499, p6: 599, m6: 799, p12: 1099, m12: 1499 }
+  },
+  {
+    id: 'attar-02',
+    name: 'Shamama-tul-Amber Attar',
+    arabicTitle: 'شمامة العنبر الملكية المعتقة',
+    subCategory: 'Traditional Heritage',
+    gender: 'Unisex',
+    longevity: '18+ Hours',
+    top: ['Kashmiri Mongra Saffron', 'Cardamom & Clove Bud'],
+    heart: ['42-Herb Kannauj Shamama', 'Omani Hojari Luban'],
+    base: ['Golden Ambergris Resin', 'Aged Assam Dehn Al Oudh'],
+    tagline: 'Heritage Deg-Bhapka 42-Herb Royal Shamama & Golden Ambergris',
+    prices: { p3: 399, m3: 549, p6: 699, m6: 949, p12: 1299, m12: 1699 }
+  },
+  {
+    id: 'attar-03',
+    name: 'Mukhallat Al Azhar',
+    arabicTitle: 'مخلط الأزهر الملكي الخاص',
+    subCategory: 'Musk & Amber',
+    gender: 'Unisex',
+    longevity: '18+ Hours',
+    top: ['Khorasan Saffron Threads', 'Taif Rose Otto'],
+    heart: ['Cambodian Agarwood Oil', 'Red Honeyed Amber'],
+    base: ['Royal Tahara Musk', 'Aged Mysore Santal'],
+    tagline: 'Signature House Mukhallat of Cambodian Oudh, Taif Rose & Royal Musk',
+    prices: { p3: 349, m3: 499, p6: 599, m6: 799, p12: 1099, m12: 1499 }
+  },
+  {
+    id: 'attar-04',
+    name: 'White Kasturi Pure',
+    arabicTitle: 'مسك الكستوري الأبيض الصافي',
+    subCategory: 'Musk & Amber',
+    gender: 'Unisex',
+    longevity: '14+ Hours',
+    top: ['Crystalline White Lotus', 'Soft Aldehydic Dew'],
+    heart: ['Pure Tahara White Kasturi', 'Kashmiri Iris Root'],
+    base: ['Creamy Sandalwood Oil', 'Velvet Ambrette Seed'],
+    tagline: 'Silky Non-Alcoholic Tahara White Kasturi Musk & Mysore Sandalwood',
+    prices: { p3: 299, m3: 399, p6: 499, m6: 699, p12: 899, m12: 1199 }
+  },
+  {
+    id: 'attar-05',
+    name: 'Taif Rose Attar',
+    arabicTitle: 'دهن ورد الطائف الملكي',
+    subCategory: 'Floral Attars',
+    gender: 'Unisex',
+    longevity: '14+ Hours',
+    top: ['First-Flush Dawn Rosebud', 'Pink Saffron Dew'],
+    heart: ['High-Altitude Taif Damask Rose', 'Honeyed Rose Otto'],
+    base: ['Sandalwood Receiver Oil', 'Sheer White Musk'],
+    tagline: 'First-Harvest Al Hada Mountain Taif Rose Distilled into Pure Santal',
+    prices: { p3: 349, m3: 499, p6: 599, m6: 799, p12: 1099, m12: 1499 }
+  },
+  {
+    id: 'attar-06',
+    name: 'Oudh & Saffron Roll-On',
+    arabicTitle: 'دهن العود والزعفران اليومي',
+    subCategory: 'Daily Roll-On',
+    gender: 'Unisex',
+    longevity: '14+ Hours',
+    top: ['Crimson Kashmiri Saffron', 'Green Cardamom'],
+    heart: ['Smooth White Agarwood', 'Damask Rose Petal'],
+    base: ['Golden Amber Oil', 'Creamy Sandalwood'],
+    tagline: 'Everyday Luxury Alcohol-Free Roll-On of White Oudh & Saffron',
+    prices: { p3: 299, m3: 399, p6: 499, m6: 699, p12: 899, m12: 1199 }
+  }
+];
+
+export const SEEDED_ATTARS: Perfume[] = RAW_ATTARS.map((seed, idx) => {
+  const slug = seed.name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  const skuBase = `ATR${String(idx + 1).padStart(2, '0')}`;
+
+  return {
+    id: seed.id,
+    slug,
+    name: seed.name,
+    arabicTitle: seed.arabicTitle,
+    subtitle: seed.tagline,
+    mainCategory: 'Attar',
+    subCategory: seed.subCategory,
+    family: seed.subCategory,
+    gender: seed.gender,
+    collectionTier: idx < 3 ? 'Royal Editions' : 'Bestsellers',
+    isFeatured: true,
+    isBestseller: idx < 4,
+    status: 'active',
+    concentration: 'Pure Dehn Al Oudh',
+    oilConcentrationPct: 100,
+    longevity: seed.longevity,
+    sillage: 'Royal Trail',
+    rating: 4.97,
+    reviewCount: 92 + idx * 19,
+    shortDescription: `${seed.name} is a 100% non-alcoholic concentrated royal attar oil hydro-distilled with ${seed.top[0]}, ${seed.heart[0]}, and ${seed.base[0]}.`,
+    story: `Distilled using time-honored copper Deg-Bhapka alembics at the AL AZHAR PERFUMES sanctuary, ${seed.name} is a 100% alcohol-free pure concentrated attar. Opening with ${seed.top[0]} and ${seed.top[1]}, it blossoms into ${seed.heart[0]} over a timeless sandalwood and ${seed.base[0]} base that clings to pulse points and attire for ${seed.longevity.toLowerCase()}.`,
+    keyNotes: [seed.top[0], seed.heart[0], seed.base[0]],
+    pyramid: {
+      top: [
+        {
+          name: seed.top[0],
+          origin: 'First-Press Botanical',
+          description: `Pure aromatic opening of ${seed.top[0]}.`
+        },
+        {
+          name: seed.top[1],
+          origin: 'Heritage Harvest',
+          description: `Delicate natural top note.`
+        }
+      ],
+      heart: [
+        {
+          name: seed.heart[0],
+          origin: 'Deg-Bhapka Copper Alembic',
+          description: `Concentrated heart of ${seed.heart[0]} matured in camel-skin kuppis.`
+        },
+        {
+          name: seed.heart[1],
+          origin: 'Artisanal Reserve',
+          description: `Rich middle accord.`
+        }
+      ],
+      base: [
+        {
+          name: seed.base[0],
+          origin: 'Aged Sandalwood Receiver',
+          description: `100% pure oil fixative delivering ${seed.longevity} of intimate projection.`
+        },
+        {
+          name: seed.base[1],
+          origin: 'Royal Vault',
+          description: `Lingering sacred base note.`
+        }
+      ]
+    },
+    variants: [
+      {
+        size: '3ml',
+        sizeMl: 3,
+        price: seed.prices.p3,
+        originalPrice: seed.prices.m3,
+        stockQuantity: 40,
+        sku: `AZ-${skuBase}-03ML`,
+        inStock: true,
+        concentrationLabel: '3ml Roll-On Tola · 100% Pure Non-Alcoholic Attar'
+      },
+      {
+        size: '6ml',
+        sizeMl: 6,
+        price: seed.prices.p6,
+        originalPrice: seed.prices.m6,
+        stockQuantity: 50,
+        sku: `AZ-${skuBase}-06ML`,
+        inStock: true,
+        concentrationLabel: '6ml Half-Tola Roll-On · 100% Pure Non-Alcoholic Attar'
+      },
+      {
+        size: '12ml',
+        sizeMl: 12,
+        price: seed.prices.p12,
+        originalPrice: seed.prices.m12,
+        stockQuantity: 30,
+        sku: `AZ-${skuBase}-12ML`,
+        inStock: true,
+        concentrationLabel: '12ml Full-Tola Crystal · 100% Pure Non-Alcoholic Attar'
+      }
+    ],
+    images: [bottle20mlAsset, bottle50mlAsset, labelStickerAsset],
+    craftsmanshipNote: '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
+  };
+});
+
+export const PERFUMES: Perfume[] = [...SEEDED_PERFUMES_ONLY, ...SEEDED_ATTARS];
 
 export const TESTIMONIALS: CustomerTestimonial[] = [
   {

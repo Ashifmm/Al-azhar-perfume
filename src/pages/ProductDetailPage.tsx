@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { BottleSize } from '../types/perfume';
 import { useStore } from '../context/StoreContext';
-import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
+import { PerfumeBottleDisplay, normalizeBottleSizeMl } from '../components/PerfumeBottleDisplay';
 import { ProductCard } from '../components/ProductCard';
 
 export const ProductDetailPage: React.FC = () => {
@@ -24,24 +24,68 @@ export const ProductDetailPage: React.FC = () => {
   const { perfumes, storeSettings, addToCart, formatINR, buildWhatsAppProductUrl } = useStore();
 
   const perfume = perfumes.find((p) => p.slug === slug) || perfumes[0];
+  const isAttar = perfume?.mainCategory === 'Attar';
+  const subCatLabel = perfume?.subCategory || perfume?.family || 'Woody & Oudh';
 
-  const [selectedSize, setSelectedSize] = useState<BottleSize>('50ml');
+  const getDefaultSizeForPerfume = (): BottleSize => {
+    if (!perfume || !perfume.variants || perfume.variants.length === 0) {
+      return isAttar ? '6ml' : '50ml';
+    }
+    if (isAttar) {
+      const match6 = perfume.variants.find((v) => v.size.toLowerCase() === '6ml');
+      if (match6) return match6.size;
+    } else {
+      const match50 = perfume.variants.find((v) => v.size.toLowerCase() === '50ml');
+      if (match50) return match50.size;
+    }
+    return perfume.variants[0].size;
+  };
+
+  const [selectedSize, setSelectedSize] = useState<BottleSize>(getDefaultSizeForPerfume);
   const [quantity, setQuantity] = useState(1);
   const [addedFeedback, setAddedFeedback] = useState(false);
   const [activePyramidLayer, setActivePyramidLayer] = useState<'ALL' | 'TOP' | 'HEART' | 'BASE'>('ALL');
 
   useEffect(() => {
     window.scrollTo(0, 0);
-    setSelectedSize('50ml');
+    if (perfume && perfume.variants && perfume.variants.length > 0) {
+      if (perfume.mainCategory === 'Attar') {
+        const match6 = perfume.variants.find((v) => v.size.toLowerCase() === '6ml');
+        setSelectedSize(match6 ? match6.size : perfume.variants[0].size);
+      } else {
+        const match50 = perfume.variants.find((v) => v.size.toLowerCase() === '50ml');
+        setSelectedSize(match50 ? match50.size : perfume.variants[0].size);
+      }
+    }
     setQuantity(1);
   }, [perfume?.id]);
+
+  // Keep selectedSize valid if variants change dynamically
+  useEffect(() => {
+    if (perfume && perfume.variants && perfume.variants.length > 0) {
+      const exists = perfume.variants.some((v) => v.size === selectedSize);
+      if (!exists) {
+        setSelectedSize(perfume.variants[0].size);
+      }
+    }
+  }, [perfume, selectedSize]);
 
   if (!perfume) return null;
 
   const currentVariant =
     perfume.variants.find((v) => v.size === selectedSize) ||
-    perfume.variants[1] ||
-    perfume.variants[0];
+    perfume.variants[0] || {
+      size: isAttar ? '6ml' : '50ml',
+      sizeMl: isAttar ? 6 : 50,
+      price: isAttar ? 599 : 999,
+      originalPrice: isAttar ? 799 : 1399,
+      stockQuantity: 25,
+      sku: isAttar ? 'AZ-ATR-06' : 'AZ-050',
+      inStock: true,
+      concentrationLabel: isAttar ? '6ml · Pure Royal Attar' : '50ml · Extrait de Parfum'
+    };
+
+  const isAvailable = currentVariant.inStock !== false && currentVariant.stockQuantity > 0;
 
   const savingsAmount = Math.max(0, currentVariant.originalPrice - currentVariant.price);
   const savingsPct =
@@ -50,13 +94,15 @@ export const ProductDetailPage: React.FC = () => {
       : 0;
 
   const handleAddToCart = () => {
-    addToCart(perfume, selectedSize, quantity, true);
+    if (!isAvailable) return;
+    addToCart(perfume, currentVariant.size, quantity, true);
     setAddedFeedback(true);
     setTimeout(() => setAddedFeedback(false), 1600);
   };
 
   const handleQuickBuy = () => {
-    addToCart(perfume, selectedSize, quantity, false);
+    if (!isAvailable) return;
+    addToCart(perfume, currentVariant.size, quantity, false);
     navigate('/checkout');
   };
 
@@ -64,7 +110,9 @@ export const ProductDetailPage: React.FC = () => {
     .filter(
       (p) =>
         p.id !== perfume.id &&
-        (p.family === perfume.family || p.collectionTier === perfume.collectionTier)
+        (p.mainCategory === perfume.mainCategory ||
+          p.subCategory === perfume.subCategory ||
+          p.family === perfume.family)
     )
     .slice(0, 3);
 
@@ -78,27 +126,38 @@ export const ProductDetailPage: React.FC = () => {
   const sillageFillPct =
     perfume.sillage === 'Royal Trail' ? 95 : perfume.sillage === 'Commanding' ? 85 : 74;
 
-  const sizeGalleryOptions: { size: BottleSize; label: string; subtitle: string }[] = [
-    { size: '20ml', label: '20ml Travel Flacon', subtitle: 'Slim Pocket Crystal' },
-    { size: '50ml', label: '50ml Signature', subtitle: 'Frosted Square Flacon' },
-    { size: '100ml', label: '100ml Royal Reserve', subtitle: 'Sovereign Decanter' }
-  ];
+  const getFlaconStyleSubtitle = (sizeLabel: string, sizeMlNum?: number) => {
+    if (isAttar) return 'Pure Roll-On Crystal';
+    const silhouette = normalizeBottleSizeMl(sizeLabel || sizeMlNum);
+    if (silhouette === 20) return 'Slim Pocket Crystal';
+    if (silhouette === 100) return 'Sovereign Decanter';
+    return 'Frosted Square Flacon';
+  };
+
+  const availableSizesSummary = perfume.variants.map((v) => v.size).join(' / ');
 
   return (
     <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-8 lg:py-14">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
         {/* Breadcrumb */}
-        <nav className="flex items-center gap-2 text-xs text-[#524E48] mb-8">
+        <nav className="flex flex-wrap items-center gap-2 text-xs text-[#524E48] mb-8">
           <Link to="/shop" className="hover:text-[#9A752C] flex items-center gap-1.5 transition-colors font-medium">
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Back to Vault (83 Scents)</span>
+            <span>Back to Vault ({perfumes.length} Creations)</span>
           </Link>
           <span>/</span>
           <Link
-            to={`/shop?family=${encodeURIComponent(perfume.family)}`}
+            to={`/shop?category=${encodeURIComponent(perfume.mainCategory || 'Perfume')}`}
+            className="hover:text-[#9A752C] transition-colors font-semibold text-[#9A752C]"
+          >
+            {isAttar ? 'Pure Royal Attars' : 'Perfumes'}
+          </Link>
+          <span>/</span>
+          <Link
+            to={`/shop?category=${encodeURIComponent(perfume.mainCategory || 'Perfume')}&subCategory=${encodeURIComponent(subCatLabel)}`}
             className="hover:text-[#9A752C] transition-colors"
           >
-            {perfume.family}
+            {subCatLabel}
           </Link>
           <span>/</span>
           <span className="text-[#1A1513] font-medium truncate">{perfume.name}</span>
@@ -111,7 +170,9 @@ export const ProductDetailPage: React.FC = () => {
             <div className="relative aspect-[4/3] w-full rounded-lg overflow-hidden bg-[#F8F5EE] border border-[#E6DCB8] luxury-shadow">
               <PerfumeBottleDisplay
                 perfumeName={perfume.name}
-                sizeMl={selectedSize}
+                sizeMl={currentVariant.sizeMl || currentVariant.size}
+                sizeLabel={currentVariant.size}
+                mainCategory={perfume.mainCategory}
                 priority
                 showWatermark
                 className="w-full h-full transition-all duration-300"
@@ -124,45 +185,59 @@ export const ProductDetailPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Interactive 20ml / 50ml / 100ml Bottle Preview Strip */}
-            <div className="grid grid-cols-3 gap-3">
-              {sizeGalleryOptions.map((opt) => {
-                const isSelected = selectedSize === opt.size;
-                return (
-                  <button
-                    key={opt.size}
-                    type="button"
-                    onClick={() => setSelectedSize(opt.size)}
-                    className={`group relative rounded-lg overflow-hidden border text-left transition-all cursor-pointer bg-white ${
-                      isSelected
-                        ? 'border-[#C5A059] ring-2 ring-[#C5A059]/40 shadow-xs'
-                        : 'border-[#E6DCB8] opacity-75 hover:opacity-100'
-                    }`}
-                  >
-                    <div className="aspect-[4/3] w-full overflow-hidden">
-                      <PerfumeBottleDisplay
-                        perfumeName={perfume.name}
-                        sizeMl={opt.size}
-                        compact
-                      />
-                    </div>
-                    <div className="p-2 bg-[#FAF9F6] border-t border-[#E6DCB8] flex items-center justify-between">
-                      <div>
-                        <span className="font-mono-tabular text-xs font-bold text-[#1A1513] block leading-tight">
-                          {opt.label}
-                        </span>
-                        <span className="text-[10px] text-[#524E48] block truncate">
-                          {opt.subtitle}
-                        </span>
+            {/* Dynamic Bottle Preview Strip — Renders ONLY the variants configured for this perfume */}
+            {perfume.variants.length > 0 && (
+              <div
+                className={`grid gap-3 ${
+                  perfume.variants.length === 1
+                    ? 'grid-cols-1 max-w-xs'
+                    : perfume.variants.length === 2
+                    ? 'grid-cols-2'
+                    : perfume.variants.length === 4
+                    ? 'grid-cols-2 sm:grid-cols-4'
+                    : 'grid-cols-3'
+                }`}
+              >
+                {perfume.variants.map((variant) => {
+                  const isSelected = currentVariant.size === variant.size;
+                  return (
+                    <button
+                      key={variant.size}
+                      type="button"
+                      onClick={() => setSelectedSize(variant.size)}
+                      className={`group relative rounded-lg overflow-hidden border text-left transition-all cursor-pointer bg-white ${
+                        isSelected
+                          ? 'border-[#C5A059] ring-2 ring-[#C5A059]/40 shadow-xs'
+                          : 'border-[#E6DCB8] opacity-75 hover:opacity-100'
+                      }`}
+                    >
+                      <div className="aspect-[4/3] w-full overflow-hidden">
+                        <PerfumeBottleDisplay
+                          perfumeName={perfume.name}
+                          sizeMl={variant.sizeMl || variant.size}
+                          sizeLabel={variant.size}
+                          mainCategory={perfume.mainCategory}
+                          compact
+                        />
                       </div>
-                      {isSelected && (
-                        <span className="w-2 h-2 rounded-full bg-[#C5A059] shrink-0" />
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+                      <div className="p-2 bg-[#FAF9F6] border-t border-[#E6DCB8] flex items-center justify-between">
+                        <div className="min-w-0">
+                          <span className="font-mono-tabular text-xs font-bold text-[#1A1513] block leading-tight truncate">
+                            {variant.size} {isAttar ? 'Roll-On' : 'Flacon'}
+                          </span>
+                          <span className="text-[10px] text-[#524E48] block truncate">
+                            {getFlaconStyleSubtitle(variant.size, variant.sizeMl)}
+                          </span>
+                        </div>
+                        {isSelected && (
+                          <span className="w-2 h-2 rounded-full bg-[#C5A059] shrink-0" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Craftsmanship Provenance Note */}
             <div className="p-4 rounded bg-white border border-[#E6DCB8] flex items-center justify-between text-xs text-[#524E48] luxury-shadow">
@@ -178,9 +253,11 @@ export const ProductDetailPage: React.FC = () => {
             {/* Unboxed Metadata Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#9A752C] font-medium">
               <div className="flex items-center gap-2">
-                <span>{perfume.family}</span>
+                <span className="px-2 py-0.5 rounded bg-[#F8F5EE] border border-[#C5A059] text-[#1A1513] font-bold uppercase tracking-wider text-[10px]">
+                  {isAttar ? 'Pure Non-Alcoholic Attar' : 'Extrait de Parfum'}
+                </span>
                 <span aria-hidden="true">·</span>
-                <span>{perfume.concentration}</span>
+                <span>{subCatLabel}</span>
                 <span aria-hidden="true">·</span>
                 <span>{perfume.gender}</span>
               </div>
@@ -224,27 +301,47 @@ export const ProductDetailPage: React.FC = () => {
               </div>
 
               <div className="text-right">
-                <span className="text-xs font-semibold text-emerald-700 block">
-                  In Stock ({currentVariant.stockQuantity} left)
-                </span>
+                {isAvailable ? (
+                  <span className="text-xs font-semibold text-emerald-700 block">
+                    In Stock ({currentVariant.stockQuantity} left)
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold text-red-700 block">
+                    Out of Stock
+                  </span>
+                )}
                 <span className="text-[11px] font-mono-tabular text-[#524E48]">
                   SKU: {currentVariant.sku}
                 </span>
               </div>
             </div>
 
-            {/* Bottle Size Variation Switcher (20ml, 50ml, 100ml) */}
+            {/* Dynamic Bottle Size Variation Switcher — Renders ONLY sizes configured for this perfume */}
             <div className="space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold uppercase tracking-wider text-[#9A752C]">
-                  Select Flacon Volume (20ml / 50ml / 100ml)
+                  Select Flacon Volume ({availableSizesSummary})
                 </span>
-                <span className="text-[#524E48]">{currentVariant.concentrationLabel}</span>
+                <span className="text-[#524E48]">
+                  {currentVariant.concentrationLabel || `${currentVariant.size} · Extrait de Parfum`}
+                </span>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div
+                className={`grid gap-3 ${
+                  perfume.variants.length === 1
+                    ? 'grid-cols-1'
+                    : perfume.variants.length === 2
+                    ? 'grid-cols-2'
+                    : 'grid-cols-2 sm:grid-cols-3'
+                }`}
+              >
                 {perfume.variants.map((variant) => {
-                  const isSelected = selectedSize === variant.size;
+                  const isSelected = currentVariant.size === variant.size;
+                  const sil = normalizeBottleSizeMl(variant.size);
+                  const tierTag =
+                    sil === 20 ? 'Travel' : sil === 100 ? 'Reserve' : 'Signature';
+
                   return (
                     <button
                       key={variant.size}
@@ -256,25 +353,13 @@ export const ProductDetailPage: React.FC = () => {
                           : 'bg-[#FAF9F6] border-[#E6DCB8] hover:border-[#C5A059]'
                       }`}
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono-tabular text-sm font-bold text-[#1A1513]">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-mono-tabular text-sm font-bold text-[#1A1513] truncate">
                           {variant.size}
                         </span>
-                        {variant.size === '20ml' && (
-                          <span className="text-[10px] font-semibold text-[#524E48] uppercase">
-                            Travel
-                          </span>
-                        )}
-                        {variant.size === '50ml' && (
-                          <span className="text-[10px] font-semibold text-[#9A752C] uppercase">
-                            Signature
-                          </span>
-                        )}
-                        {variant.size === '100ml' && (
-                          <span className="text-[10px] font-semibold text-[#9A752C] uppercase">
-                            Reserve
-                          </span>
-                        )}
+                        <span className="text-[10px] font-semibold text-[#9A752C] uppercase shrink-0">
+                          {tierTag}
+                        </span>
                       </div>
                       <div className="flex items-baseline gap-1.5 mt-1">
                         <span className="font-mono-tabular text-xs font-bold text-[#9A752C]">
@@ -321,11 +406,14 @@ export const ProductDetailPage: React.FC = () => {
                 {/* Add to Cart Button */}
                 <button
                   type="button"
+                  disabled={!isAvailable}
                   onClick={handleAddToCart}
-                  className={`flex-1 h-12 px-6 rounded font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer luxury-shadow ${
-                    addedFeedback
-                      ? 'bg-emerald-700 text-white'
-                      : 'bg-[#C5A059] hover:bg-[#B38E46] text-white'
+                  className={`flex-1 h-12 px-6 rounded font-semibold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors luxury-shadow ${
+                    !isAvailable
+                      ? 'bg-stone-200 text-stone-500 cursor-not-allowed'
+                      : addedFeedback
+                      ? 'bg-emerald-700 text-white cursor-pointer'
+                      : 'bg-[#C5A059] hover:bg-[#B38E46] text-white cursor-pointer'
                   }`}
                 >
                   {addedFeedback ? (
@@ -337,7 +425,9 @@ export const ProductDetailPage: React.FC = () => {
                     <>
                       <ShoppingBag className="w-4 h-4" />
                       <span>
-                        Add to Bag · {formatINR(currentVariant.price * quantity)}
+                        {isAvailable
+                          ? `Add to Bag · ${formatINR(currentVariant.price * quantity)}`
+                          : 'Out of Stock'}
                       </span>
                     </>
                   )}
@@ -348,15 +438,20 @@ export const ProductDetailPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
+                  disabled={!isAvailable}
                   onClick={handleQuickBuy}
-                  className="py-3.5 px-4 rounded bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-[#1A1513] text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className={`py-3.5 px-4 rounded border text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors ${
+                    !isAvailable
+                      ? 'bg-stone-100 border-stone-200 text-stone-400 cursor-not-allowed'
+                      : 'bg-[#F8F5EE] hover:bg-[#EFE9DA] border-[#C5A059] text-[#1A1513] cursor-pointer'
+                  }`}
                 >
                   <Zap className="w-4 h-4 text-[#9A752C]" />
                   <span>Quick Buy (COD / Online)</span>
                 </button>
 
                 <a
-                  href={buildWhatsAppProductUrl(perfume, selectedSize, quantity)}
+                  href={buildWhatsAppProductUrl(perfume, currentVariant.size, quantity)}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="py-3.5 px-4 rounded bg-white hover:bg-[#F8F5EE] border border-[#C5A059] text-[#9A752C] text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors"
@@ -566,7 +661,7 @@ export const ProductDetailPage: React.FC = () => {
               </h2>
             </div>
             <Link to="/shop" className="text-xs font-semibold text-[#9A752C] hover:underline">
-              View All 83 Fragrances
+              View All {perfumes.length} Fragrances
             </Link>
           </div>
 
@@ -582,7 +677,7 @@ export const ProductDetailPage: React.FC = () => {
       <div className="fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 backdrop-blur-md border-t border-[#E6DCB8] px-4 py-2.5 flex items-center justify-between gap-3 luxury-shadow-lg">
         <div className="min-w-0">
           <p className="font-serif-luxury text-sm font-bold text-[#1A1513] truncate">
-            {perfume.name} ({selectedSize})
+            {perfume.name} ({currentVariant.size})
           </p>
           <p className="font-mono-tabular text-xs font-semibold text-[#9A752C]">
             {formatINR(currentVariant.price)}
@@ -591,13 +686,15 @@ export const ProductDetailPage: React.FC = () => {
         <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
+            disabled={!isAvailable}
             onClick={handleAddToCart}
-            className="px-4 py-2 bg-[#C5A059] text-white font-semibold text-xs rounded whitespace-nowrap cursor-pointer"
+            className="px-4 py-2 bg-[#C5A059] disabled:bg-stone-300 text-white font-semibold text-xs rounded whitespace-nowrap cursor-pointer"
           >
-            Add to Bag
+            {isAvailable ? 'Add to Bag' : 'Sold Out'}
           </button>
           <button
             type="button"
+            disabled={!isAvailable}
             onClick={handleQuickBuy}
             className="px-3 py-2 bg-[#F8F5EE] border border-[#C5A059] text-[#1A1513] font-semibold text-xs rounded whitespace-nowrap cursor-pointer"
           >

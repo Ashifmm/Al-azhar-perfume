@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ShoppingBag, Check } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -11,27 +11,65 @@ interface ProductCardProps {
 }
 
 export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) => {
-  const [selectedSize, setSelectedSize] = useState<BottleSize>('50ml');
+  const isAttar = perfume.mainCategory === 'Attar';
+  const subCatLabel = perfume.subCategory || perfume.family;
+
+  const getInitialSize = (): BottleSize => {
+    if (!perfume.variants || perfume.variants.length === 0) return isAttar ? '6ml' : '50ml';
+    if (isAttar) {
+      const has6ml = perfume.variants.find((v) => v.size.toLowerCase() === '6ml');
+      if (has6ml) return has6ml.size;
+    } else {
+      const has50ml = perfume.variants.find((v) => v.size.toLowerCase() === '50ml');
+      if (has50ml) return has50ml.size;
+    }
+    return perfume.variants[0].size;
+  };
+
+  const [selectedSize, setSelectedSize] = useState<BottleSize>(getInitialSize);
   const [justAdded, setJustAdded] = useState(false);
   const { addToCart, formatINR } = useStore();
 
+  // Keep selectedSize synced if the admin updates this perfume's variants dynamically
+  useEffect(() => {
+    if (perfume.variants && perfume.variants.length > 0) {
+      const stillExists = perfume.variants.some((v) => v.size === selectedSize);
+      if (!stillExists) {
+        setSelectedSize(perfume.variants[0].size);
+      }
+    }
+  }, [perfume.variants, selectedSize]);
+
   const currentVariant =
     perfume.variants.find((v) => v.size === selectedSize) ||
-    perfume.variants[1] ||
-    perfume.variants[0];
+    perfume.variants[0] || {
+      size: isAttar ? '6ml' : '50ml',
+      sizeMl: isAttar ? 6 : 50,
+      price: isAttar ? 599 : 999,
+      originalPrice: isAttar ? 799 : 1399,
+      stockQuantity: 25,
+      sku: isAttar ? 'AZ-ATR-06' : 'AZ-050',
+      inStock: true,
+      concentrationLabel: isAttar ? '6ml · Pure Royal Attar' : '50ml · Extrait de Parfum'
+    };
+
+  const isAvailable = currentVariant.inStock !== false && currentVariant.stockQuantity > 0;
 
   const handleQuickAdd = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      addToCart(perfume, selectedSize, 1, true);
+      if (!isAvailable) return;
+      addToCart(perfume, currentVariant.size, 1, true);
       setJustAdded(true);
       setTimeout(() => setJustAdded(false), 1400);
     },
-    [addToCart, perfume, selectedSize]
+    [addToCart, perfume, currentVariant.size, isAvailable]
   );
 
-  const primaryBadgeLabel = perfume.isBestseller
+  const primaryBadgeLabel = isAttar
+    ? 'Pure Royal Attar'
+    : perfume.isBestseller
     ? '★ Bestseller'
     : perfume.isFeatured
     ? 'Royal Edition'
@@ -46,14 +84,16 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
       className="group bg-white border border-[#E6DCB8] hover:border-[#C5A059] rounded-lg overflow-hidden flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 luxury-shadow"
     >
       <div>
-        {/* Dynamic Bottle + Custom Sticker Label Stage (Updates live on 20ml / 50ml / 100ml click) */}
+        {/* Dynamic Bottle + Custom Sticker Label Stage (Updates live for any custom size) */}
         <Link
           to={`/product/${perfume.slug}`}
           className="block relative aspect-[4/3] w-full bg-[#F8F5EE] overflow-hidden border-b border-[#E6DCB8]/60"
         >
           <PerfumeBottleDisplay
             perfumeName={perfume.name}
-            sizeMl={selectedSize}
+            sizeMl={currentVariant.sizeMl || currentVariant.size}
+            sizeLabel={currentVariant.size}
+            mainCategory={perfume.mainCategory}
             showWatermark
             className="w-full h-full group-hover:scale-[1.03] transition-transform duration-700 ease-out"
           />
@@ -68,9 +108,11 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
         <div className="p-5">
           {/* Unboxed Metadata with typographic separators */}
           <div className="flex items-center gap-1.5 text-xs text-[#524E48] truncate">
-            <span>{perfume.family}</span>
+            <span className="font-semibold text-[#9A752C]">
+              {isAttar ? 'Attar' : 'Perfume'}
+            </span>
             <span aria-hidden="true">·</span>
-            <span>{perfume.gender}</span>
+            <span>{subCatLabel}</span>
             <span aria-hidden="true">·</span>
             <span>{perfume.longevity}</span>
           </div>
@@ -89,16 +131,16 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
             Notes: {perfume.keyNotes.join(' · ')}
           </p>
 
-          {/* Smooth Interactive Size Variant Switcher (20ml, 50ml, 100ml) */}
-          <div className="mt-4 flex items-center gap-1.5 p-1 bg-[#F8F5EE] rounded border border-[#E6DCB8]">
+          {/* Dynamic Size Variant Switcher — Renders ONLY sizes configured for this perfume */}
+          <div className="mt-4 flex flex-wrap items-center gap-1.5 p-1 bg-[#F8F5EE] rounded border border-[#E6DCB8]">
             {perfume.variants.map((v) => {
-              const isSelected = selectedSize === v.size;
+              const isSelected = currentVariant.size === v.size;
               return (
                 <button
                   key={v.size}
                   type="button"
                   onClick={() => setSelectedSize(v.size)}
-                  className={`flex-1 py-1.5 text-xs font-mono-tabular rounded transition-all duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`flex-1 min-w-[54px] py-1.5 px-2 text-xs font-mono-tabular rounded transition-all duration-200 cursor-pointer whitespace-nowrap ${
                     isSelected
                       ? 'bg-white text-[#1A1513] border border-[#C5A059] font-semibold shadow-2xs'
                       : 'text-[#524E48] hover:text-[#1A1513] border border-transparent'
@@ -112,7 +154,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
         </div>
       </div>
 
-      {/* Fixed-Height Price, Stock Display & Add to Bag Footer (Zero Layout Jump) */}
+      {/* Fixed-Height Price, Stock Display & Add to Bag Footer */}
       <div className="px-5 pb-5 pt-3 min-h-[68px] flex items-center justify-between gap-3 border-t border-[#E6DCB8]/60 bg-[#FAF9F6]/60">
         <div className="min-w-0">
           <div className="flex items-baseline gap-2">
@@ -125,18 +167,27 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
               </span>
             )}
           </div>
-          <span className="text-[11px] font-mono-tabular text-emerald-800 font-medium block truncate">
-            In Stock ({currentVariant.stockQuantity} left) · {currentVariant.size}
-          </span>
+          {isAvailable ? (
+            <span className="text-[11px] font-mono-tabular text-emerald-800 font-medium block truncate">
+              In Stock ({currentVariant.stockQuantity} left) · {currentVariant.size}
+            </span>
+          ) : (
+            <span className="text-[11px] font-mono-tabular text-red-700 font-medium block truncate">
+              Out of Stock · {currentVariant.size}
+            </span>
+          )}
         </div>
 
         <button
           type="button"
+          disabled={!isAvailable}
           onClick={handleQuickAdd}
-          className={`px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer ${
-            justAdded
-              ? 'bg-emerald-700 text-white'
-              : 'gold-foil-btn text-white'
+          className={`px-4 py-2 rounded text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 ${
+            !isAvailable
+              ? 'bg-stone-200 text-stone-500 cursor-not-allowed'
+              : justAdded
+              ? 'bg-emerald-700 text-white cursor-pointer'
+              : 'gold-foil-btn text-white cursor-pointer'
           }`}
         >
           {justAdded ? (
@@ -147,7 +198,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
           ) : (
             <>
               <ShoppingBag className="w-3.5 h-3.5" />
-              <span>Add to Bag</span>
+              <span>{isAvailable ? 'Add to Bag' : 'Sold Out'}</span>
             </>
           )}
         </button>

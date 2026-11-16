@@ -11,6 +11,9 @@ import {
   PaymentMethodType,
   SizeVariant,
   FragranceFamily,
+  MainCategory,
+  SubCategory,
+  ATTAR_SUBCATEGORIES,
   GenderCategory,
   CustomerProfile
 } from '../types/perfume';
@@ -200,14 +203,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const saved = localStorage.getItem(LOCAL_PERFUMES_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length >= SEED_PERFUMES.length) {
-          return parsed.map((p: Perfume, idx: number) => ({
-            ...p,
-            images:
-              Array.isArray(p.images) && p.images.length > 0
-                ? p.images.map((img, i) => resolvePerfumeImageUrl(img, idx + i))
-                : [resolvePerfumeImageUrl(undefined, idx)]
-          }));
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const normalizedSaved: Perfume[] = parsed.map((p: any, idx: number) => {
+            const rawFam = p.subCategory || p.family || 'Woody & Oudh';
+            const inferredMain: MainCategory =
+              p.mainCategory === 'Attar' ||
+              ATTAR_SUBCATEGORIES.includes(rawFam as any)
+                ? 'Attar'
+                : 'Perfume';
+            return {
+              ...p,
+              mainCategory: inferredMain,
+              subCategory: rawFam,
+              family: rawFam,
+              images:
+                Array.isArray(p.images) && p.images.length > 0
+                  ? p.images.map((img: string, i: number) => resolvePerfumeImageUrl(img, idx + i))
+                  : [resolvePerfumeImageUrl(undefined, idx)]
+            };
+          });
+          const savedSlugs = new Set(normalizedSaved.map((p) => p.slug));
+          const missingSeeds = SEED_PERFUMES.filter((s) => !savedSlugs.has(s.slug));
+          return [...normalizedSaved, ...missingSeeds];
         }
       }
       return SEED_PERFUMES;
@@ -379,31 +396,23 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       prodVariants.length > 0
         ? prodVariants.map((v) => {
             const rawSize = Number(v.size_ml);
-            const sizeMl = (rawSize === 20 || rawSize === 30
-              ? 20
-              : rawSize === 100
-              ? 100
-              : 50) as 20 | 50 | 100;
-            const sizeLabel = `${sizeMl}ml` as BottleSize;
-            const defaultSale = sizeMl === 20 ? 499 : sizeMl === 100 ? 1699 : 999;
-            const defaultMrp = sizeMl === 20 ? 699 : sizeMl === 100 ? 2299 : 1399;
-            const regularPrice = Number(v.price) || defaultMrp;
-            const salePrice = Number(v.sale_price) > 0 ? Number(v.sale_price) : defaultSale;
+            const sizeMl = rawSize > 0 ? Math.round(rawSize) : 50;
+            const sizeLabel = (v.size_label || `${sizeMl}ml`) as BottleSize;
+            const defaultSale = sizeMl <= 25 ? 499 : sizeMl >= 80 ? 1699 : 999;
+            const defaultMrp = sizeMl <= 25 ? 699 : sizeMl >= 80 ? 2299 : 1399;
+            const salePrice = Number(v.sale_price) > 0 ? Number(v.sale_price) : Number(v.price) > 0 ? Number(v.price) : defaultSale;
+            const regularPrice = Number(v.price) >= salePrice ? Number(v.price) : defaultMrp;
+            const stockQty = Number(v.stock_quantity ?? 30);
             return {
               id: v.id,
               size: sizeLabel,
               sizeMl,
               price: salePrice,
-              originalPrice: regularPrice >= salePrice ? regularPrice : defaultMrp,
-              stockQuantity: Number(v.stock_quantity ?? 30),
+              originalPrice: regularPrice,
+              stockQuantity: stockQty,
               sku: v.sku || `AZ-${sizeMl}`,
-              inStock: Number(v.stock_quantity ?? 30) > 0,
-              concentrationLabel:
-                sizeMl === 20
-                  ? '20ml Travel Flacon · Extrait de Parfum'
-                  : sizeMl === 100
-                  ? '100ml Royal Reserve · Extrait de Parfum'
-                  : '50ml Signature Flacon · Extrait de Parfum'
+              inStock: stockQty > 0,
+              concentrationLabel: `${sizeLabel} Flacon · Extrait de Parfum`
             };
           })
         : [
@@ -457,28 +466,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     ];
 
     const rawFam = String(prod.fragrance_family || '');
-    const normalizedFamily: FragranceFamily =
-      rawFam === 'Fresh & Aquatic' ||
-      rawFam === 'Woody & Oudh' ||
-      rawFam === 'Amber & Oriental' ||
-      rawFam === 'Floral & Musky' ||
-      rawFam === 'Sweet & Gourmand'
-        ? (rawFam as FragranceFamily)
-        : rawFam.includes('Fresh')
-        ? 'Fresh & Aquatic'
-        : rawFam.includes('Amber')
-        ? 'Amber & Oriental'
-        : rawFam.includes('Floral')
-        ? 'Floral & Musky'
-        : 'Woody & Oudh';
+    const isAttarFromFam =
+      prod.main_category === 'Attar' ||
+      rawFam.startsWith('Attar::') ||
+      ATTAR_SUBCATEGORIES.includes(rawFam as any);
+
+    const mainCat: MainCategory = isAttarFromFam ? 'Attar' : 'Perfume';
+    const cleanSubCat: SubCategory = rawFam.startsWith('Attar::')
+      ? rawFam.replace(/^Attar::/i, '').trim() || 'Pure Ruh & Oudh'
+      : rawFam.trim() || (mainCat === 'Attar' ? 'Pure Ruh & Oudh' : 'Woody & Oudh');
 
     return {
       id: prod.id,
       slug: prod.slug || prod.id,
       name: prod.title,
-      arabicTitle: 'عطر الأزهر الملكي الفاخر',
-      subtitle: `${normalizedFamily} · ${prod.longevity || '12-16 Hours'}`,
-      family: normalizedFamily,
+      arabicTitle:
+        mainCat === 'Attar' ? 'دهن الأزهر الملكي الصافي' : 'عطر الأزهر الملكي الفاخر',
+      subtitle: `${cleanSubCat} · ${prod.longevity || '12-16 Hours'}`,
+      mainCategory: mainCat,
+      subCategory: cleanSubCat,
+      family: cleanSubCat,
       gender: (prod.gender as GenderCategory) || 'Unisex',
       collectionTier: prod.is_bestseller
         ? 'Bestsellers'
@@ -488,14 +495,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isFeatured: Boolean(prod.is_featured),
       isBestseller: Boolean(prod.is_bestseller),
       status: (prod.status as 'active' | 'draft' | 'archived') || 'active',
-      concentration: 'Extrait de Parfum',
-      oilConcentrationPct: 36,
-      longevity: (prod.longevity as any) || '12-16 Hours',
+      concentration: mainCat === 'Attar' ? 'Pure Dehn Al Oudh' : 'Extrait de Parfum',
+      oilConcentrationPct: mainCat === 'Attar' ? 100 : 36,
+      longevity: (prod.longevity as any) || (mainCat === 'Attar' ? '18+ Hours' : '12-16 Hours'),
       sillage: 'Royal Trail',
-      rating: 4.94,
+      rating: 4.95,
       reviewCount: 128,
-      shortDescription: prod.description || 'Artisanal Arabian Extrait de Parfum crafted in small batches.',
-      story: prod.description || 'Macerated with pure botanical extracts, rare agarwood, and royal resins.',
+      shortDescription:
+        prod.description ||
+        (mainCat === 'Attar'
+          ? '100% Non-Alcoholic Pure Concentrated Royal Attar.'
+          : 'Artisanal Arabian Extrait de Parfum crafted in small batches.'),
+      story:
+        prod.description ||
+        'Macerated with pure botanical extracts, rare agarwood, and royal resins.',
       keyNotes: detectedKeyNotes,
       pyramid: {
         top: topArr.map((name) => ({
@@ -511,12 +524,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         base: baseArr.map((name) => ({
           name,
           origin: 'Aged Fixative Vault',
-          description: 'Long-lasting foundation note delivering 12–16+ hours of sillage.'
+          description: 'Long-lasting foundation note delivering 12–18+ hours of sillage.'
         }))
       },
       variants: mappedVariants,
       images: prodImages.length > 0 ? prodImages : [HERO_IMAGE],
-      craftsmanshipNote: 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
+      craftsmanshipNote:
+        mainCat === 'Attar'
+          ? '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
+          : 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
     };
   };
 
@@ -1152,18 +1168,31 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const variantsToSave: SizeVariant[] =
       perfumeData.variants && perfumeData.variants.length > 0
-        ? perfumeData.variants
+        ? perfumeData.variants.map((v, idx) => {
+            const rawLabel = String(v.size || '').trim() || '50ml';
+            const formattedLabel = /^\d+$/.test(rawLabel) ? `${rawLabel}ml` : rawLabel;
+            const matchNum = formattedLabel.match(/(\d+(?:\.\d+)?)/);
+            const parsedMl = matchNum ? Math.max(1, Math.round(parseFloat(matchNum[1]))) : v.sizeMl || 50;
+            const salePrice = Math.max(1, Number(v.price) || 999);
+            const mrpPrice =
+              Number(v.originalPrice) >= salePrice ? Number(v.originalPrice) : salePrice;
+            const stockQty =
+              v.inStock === false ? 0 : Math.max(0, Number(v.stockQuantity ?? 30));
+            return {
+              id: v.id,
+              size: formattedLabel,
+              sizeMl: parsedMl,
+              price: salePrice,
+              originalPrice: mrpPrice,
+              stockQuantity: stockQty,
+              sku:
+                v.sku?.trim() ||
+                `AZ-${slug.slice(0, 3).toUpperCase()}-${parsedMl}-${idx + 1}`,
+              inStock: v.inStock !== false && stockQty > 0,
+              concentrationLabel: `${formattedLabel} Flacon · Extrait de Parfum`
+            };
+          })
         : [
-            {
-              size: '20ml',
-              sizeMl: 20,
-              price: 499,
-              originalPrice: 699,
-              stockQuantity: 35,
-              sku: `AZ-${slug.slice(0, 3).toUpperCase()}-020`,
-              inStock: true,
-              concentrationLabel: '20ml Travel Flacon · Extrait de Parfum'
-            },
             {
               size: '50ml',
               sizeMl: 50,
@@ -1173,16 +1202,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               sku: `AZ-${slug.slice(0, 3).toUpperCase()}-050`,
               inStock: true,
               concentrationLabel: '50ml Signature Flacon · Extrait de Parfum'
-            },
-            {
-              size: '100ml',
-              sizeMl: 100,
-              price: 1699,
-              originalPrice: 2299,
-              stockQuantity: 25,
-              sku: `AZ-${slug.slice(0, 3).toUpperCase()}-100`,
-              inStock: true,
-              concentrationLabel: '100ml Royal Reserve · Extrait de Parfum'
             }
           ];
 
@@ -1195,15 +1214,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     let savedId = perfumeData.id || `azhar-${Date.now()}`;
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedId);
 
+    const mainCategory: MainCategory =
+      perfumeData.mainCategory === 'Attar' ? 'Attar' : 'Perfume';
+    const subCategory: SubCategory =
+      (perfumeData.subCategory || perfumeData.family || '').trim() ||
+      (mainCategory === 'Attar' ? 'Pure Ruh & Oudh' : 'Woody & Oudh');
+
     if (isTableLiveInCloud(dbHealth, 'products')) {
       try {
+        const encodedFamily =
+          mainCategory === 'Attar' && !String(subCategory).startsWith('Attar::')
+            ? `Attar::${subCategory}`
+            : subCategory;
+
         const prodPayload: any = {
           title,
           slug,
           description: perfumeData.story || perfumeData.shortDescription || '',
-          fragrance_family: perfumeData.family || 'Woody & Oudh',
+          fragrance_family: encodedFamily,
           gender: perfumeData.gender || 'Unisex',
-          longevity: perfumeData.longevity || '12-16 Hours',
+          longevity: perfumeData.longevity || (mainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours'),
           is_featured: Boolean(perfumeData.isFeatured),
           is_bestseller: Boolean(perfumeData.isBestseller),
           status: perfumeData.status || 'active'
@@ -1271,9 +1301,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       id: savedId,
       slug,
       name: title,
-      arabicTitle: perfumeData.arabicTitle || 'عطر الأزهر الملكي الفاخر',
-      subtitle: `${perfumeData.family || 'Woody & Oudh'} · ${perfumeData.longevity || '12-16 Hours'}`,
-      family: (perfumeData.family as FragranceFamily) || 'Woody & Oudh',
+      arabicTitle:
+        perfumeData.arabicTitle ||
+        (mainCategory === 'Attar' ? 'دهن الأزهر الملكي الصافي' : 'عطر الأزهر الملكي الفاخر'),
+      subtitle: `${subCategory} · ${perfumeData.longevity || (mainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours')}`,
+      mainCategory,
+      subCategory,
+      family: subCategory,
       gender: (perfumeData.gender as GenderCategory) || 'Unisex',
       collectionTier: perfumeData.isBestseller
         ? 'Bestsellers'
@@ -1283,15 +1317,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isFeatured: Boolean(perfumeData.isFeatured),
       isBestseller: Boolean(perfumeData.isBestseller),
       status: perfumeData.status || 'active',
-      concentration: 'Extrait de Parfum',
-      oilConcentrationPct: 36,
-      longevity: (perfumeData.longevity as any) || '12-16 Hours',
+      concentration: mainCategory === 'Attar' ? 'Pure Dehn Al Oudh' : 'Extrait de Parfum',
+      oilConcentrationPct: mainCategory === 'Attar' ? 100 : 36,
+      longevity: (perfumeData.longevity as any) || (mainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours'),
       sillage: 'Royal Trail',
-      rating: 4.95,
+      rating: 4.96,
       reviewCount: 112,
       shortDescription: perfumeData.shortDescription || perfumeData.story || '',
       story: perfumeData.story || perfumeData.shortDescription || '',
-      keyNotes: perfumeData.keyNotes || [topNames[0] || 'Saffron', heartNames[0] || 'Oudh', baseNames[0] || 'Amber'],
+      keyNotes:
+        perfumeData.keyNotes || [
+          topNames[0] || 'Saffron',
+          heartNames[0] || 'Oudh',
+          baseNames[0] || 'Amber'
+        ],
       pyramid: perfumeData.pyramid || {
         top: topNames.map((n) => ({ name: n, origin: 'Royal Reserve', description: 'Top note' })),
         heart: heartNames.map((n) => ({ name: n, origin: 'Royal Reserve', description: 'Heart note' })),
@@ -1299,7 +1338,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
       variants: variantsToSave,
       images: imagesList,
-      craftsmanshipNote: 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
+      craftsmanshipNote:
+        mainCategory === 'Attar'
+          ? '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
+          : 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
     };
 
     setAllPerfumesAdmin((prev) => {
@@ -1312,7 +1354,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return [newPerfumeObject, ...prev];
     });
 
-    return { ok: true, message: `"${title}" saved to catalog.` };
+    return { ok: true, message: `"${title}" (${mainCategory}) saved to catalog.` };
   };
 
   const deletePerfumeAdmin = async (perfumeId: string): Promise<{ ok: boolean; message: string }> => {

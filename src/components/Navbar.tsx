@@ -1,7 +1,21 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Search, ShoppingBag, Menu, X, ArrowRight, User } from 'lucide-react';
+import {
+  Search,
+  ShoppingBag,
+  Menu,
+  X,
+  ArrowRight,
+  User,
+  ChevronDown,
+  Sparkles,
+  Droplets
+} from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import {
+  PERFUME_SUBCATEGORIES,
+  ATTAR_SUBCATEGORIES
+} from '../types/perfume';
 import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 import { BrandCrest } from './BrandCrest';
 
@@ -17,6 +31,9 @@ export const Navbar: React.FC = React.memo(() => {
     currentCustomer
   } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobilePerfumesExpanded, setMobilePerfumesExpanded] = useState(true);
+  const [mobileAttarsExpanded, setMobileAttarsExpanded] = useState(false);
+  const [desktopDropdown, setDesktopDropdown] = useState<'Perfume' | 'Attar' | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isScrolled, setIsScrolled] = useState(false);
   const location = useLocation();
@@ -32,9 +49,10 @@ export const Navbar: React.FC = React.memo(() => {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
-  // Automatically close mobile menu whenever route or query changes
+  // Automatically close mobile menu and desktop dropdown whenever route or query changes
   useEffect(() => {
     setMobileMenuOpen(false);
+    setDesktopDropdown(null);
   }, [location.pathname, location.search]);
 
   // Prevent background body scroll when mobile navigation drawer is open
@@ -49,6 +67,16 @@ export const Navbar: React.FC = React.memo(() => {
     };
   }, [mobileMenuOpen]);
 
+  const perfumeCount = useMemo(
+    () => perfumes.filter((p) => (p.mainCategory || 'Perfume') === 'Perfume').length,
+    [perfumes]
+  );
+
+  const attarCount = useMemo(
+    () => perfumes.filter((p) => p.mainCategory === 'Attar').length,
+    [perfumes]
+  );
+
   const filteredSearch = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     if (!q) return perfumes.slice(0, 4);
@@ -56,7 +84,8 @@ export const Navbar: React.FC = React.memo(() => {
       (p) =>
         p.name.toLowerCase().includes(q) ||
         p.subtitle.toLowerCase().includes(q) ||
-        p.family.toLowerCase().includes(q) ||
+        (p.subCategory || p.family).toLowerCase().includes(q) ||
+        (p.mainCategory || 'Perfume').toLowerCase().includes(q) ||
         p.keyNotes.some((n) => n.toLowerCase().includes(q))
     );
   }, [perfumes, searchQuery]);
@@ -68,14 +97,6 @@ export const Navbar: React.FC = React.memo(() => {
       navigate(`/shop?q=${encodeURIComponent(searchQuery.trim())}`);
     }
   };
-
-  const navLinks = [
-    { label: 'Collection (83)', path: '/shop' },
-    { label: 'Oudh Reserve', path: '/shop?family=Woody+%26+Oudh' },
-    { label: 'Royal Editions', path: '/shop?tier=Royal+Editions' },
-    { label: 'Heritage', path: '/about' },
-    { label: 'Concierge', path: '/contact' }
-  ];
 
   const customerTargetRoute = currentCustomer ? '/account' : '/account/login';
 
@@ -116,32 +137,169 @@ export const Navbar: React.FC = React.memo(() => {
                   {storeSettings.store_name}
                 </span>
                 <span className="text-[9px] sm:text-[10px] uppercase tracking-[0.2em] text-[#9A752C] font-medium mt-0.5 hidden sm:block">
-                  Haute Parfumerie Orientale
+                  Haute Parfumerie &amp; Royal Attars
                 </span>
               </div>
             </Link>
           </div>
 
-          {/* Zone 2: Desktop Customer Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-8 text-sm font-medium text-[#524E48]">
-            {navLinks.map((link) => {
-              const isActive =
-                location.pathname + location.search === link.path ||
-                (link.path === '/shop' && location.pathname === '/shop' && !location.search);
-              return (
-                <Link
-                  key={link.label}
-                  to={link.path}
-                  className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
-                    isActive
-                      ? 'text-[#1A1513] border-[#C5A059] font-semibold'
-                      : 'border-transparent hover:text-[#1A1513] hover:border-[#C5A059]/50'
+          {/* Zone 2: Desktop Customer Navigation Links (Perfumes Dropdown + Attars Dropdown + Links) */}
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-[#524E48]">
+            {/* 1. PERFUMES WITH SUB-CATEGORY DROPDOWN */}
+            <div
+              className="relative py-2"
+              onMouseEnter={() => setDesktopDropdown('Perfume')}
+              onMouseLeave={() => setDesktopDropdown(null)}
+            >
+              <Link
+                to="/shop?category=Perfume"
+                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                  location.pathname === '/shop' &&
+                  location.search.includes('category=Perfume')
+                    ? 'text-[#1A1513] border-[#C5A059] font-semibold'
+                    : 'border-transparent hover:text-[#1A1513] hover:border-[#C5A059]/50'
+                }`}
+              >
+                <span>Perfumes ({perfumeCount})</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-[#9A752C] transition-transform duration-200 ${
+                    desktopDropdown === 'Perfume' ? 'rotate-180' : ''
                   }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
+                />
+              </Link>
+
+              {desktopDropdown === 'Perfume' && (
+                <div className="absolute left-0 top-full pt-1 w-64 z-50">
+                  <div className="bg-white border border-[#C5A059] rounded-lg p-2.5 luxury-shadow-lg space-y-1">
+                    <Link
+                      to="/shop?category=Perfume"
+                      onClick={() => setDesktopDropdown(null)}
+                      className="flex items-center justify-between px-3 py-2 rounded bg-[#F8F5EE] hover:bg-[#EFE9DA] text-xs font-bold text-[#1A1513] border border-[#E6DCB8] transition-colors"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-[#9A752C]" />
+                        <span>All Perfumes ({perfumeCount})</span>
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#9A752C]" />
+                    </Link>
+
+                    <div className="pt-1 pb-0.5 px-2 text-[10px] font-semibold uppercase tracking-widest text-[#9A752C]">
+                      Perfume Sub-Categories
+                    </div>
+
+                    {PERFUME_SUBCATEGORIES.map((sub) => (
+                      <Link
+                        key={sub}
+                        to={
+                          sub === 'Royal Reserves'
+                            ? '/shop?category=Perfume&tier=Royal+Editions'
+                            : `/shop?category=Perfume&subCategory=${encodeURIComponent(sub)}`
+                        }
+                        onClick={() => setDesktopDropdown(null)}
+                        className="flex items-center justify-between px-3 py-2 rounded hover:bg-[#FAF9F6] text-xs text-[#1A1513] hover:text-[#9A752C] transition-colors"
+                      >
+                        <span>{sub}</span>
+                        <ArrowRight className="w-3 h-3 text-[#C5A059]" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 2. ATTARS WITH SUB-CATEGORY DROPDOWN */}
+            <div
+              className="relative py-2"
+              onMouseEnter={() => setDesktopDropdown('Attar')}
+              onMouseLeave={() => setDesktopDropdown(null)}
+            >
+              <Link
+                to="/shop?category=Attar"
+                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                  location.pathname === '/shop' &&
+                  location.search.includes('category=Attar')
+                    ? 'text-[#1A1513] border-[#C5A059] font-semibold'
+                    : 'border-transparent hover:text-[#1A1513] hover:border-[#C5A059]/50'
+                }`}
+              >
+                <span>Attars ({attarCount})</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 text-[#9A752C] transition-transform duration-200 ${
+                    desktopDropdown === 'Attar' ? 'rotate-180' : ''
+                  }`}
+                />
+              </Link>
+
+              {desktopDropdown === 'Attar' && (
+                <div className="absolute left-0 top-full pt-1 w-64 z-50">
+                  <div className="bg-white border border-[#C5A059] rounded-lg p-2.5 luxury-shadow-lg space-y-1">
+                    <Link
+                      to="/shop?category=Attar"
+                      onClick={() => setDesktopDropdown(null)}
+                      className="flex items-center justify-between px-3 py-2 rounded bg-[#F8F5EE] hover:bg-[#EFE9DA] text-xs font-bold text-[#1A1513] border border-[#E6DCB8] transition-colors"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Droplets className="w-3.5 h-3.5 text-[#9A752C]" />
+                        <span>All Royal Attars ({attarCount})</span>
+                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 text-[#9A752C]" />
+                    </Link>
+
+                    <div className="pt-1 pb-0.5 px-2 text-[10px] font-semibold uppercase tracking-widest text-[#9A752C]">
+                      Attar Sub-Categories
+                    </div>
+
+                    {ATTAR_SUBCATEGORIES.map((sub) => (
+                      <Link
+                        key={sub}
+                        to={`/shop?category=Attar&subCategory=${encodeURIComponent(sub)}`}
+                        onClick={() => setDesktopDropdown(null)}
+                        className="flex items-center justify-between px-3 py-2 rounded hover:bg-[#FAF9F6] text-xs text-[#1A1513] hover:text-[#9A752C] transition-colors"
+                      >
+                        <span>{sub}</span>
+                        <ArrowRight className="w-3 h-3 text-[#C5A059]" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 3. COMPLETE VAULT */}
+            <Link
+              to="/shop"
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                location.pathname === '/shop' && !location.search
+                  ? 'text-[#1A1513] border-[#C5A059] font-semibold'
+                  : 'border-transparent hover:text-[#1A1513] hover:border-[#C5A059]/50'
+              }`}
+            >
+              All Collection ({perfumes.length})
+            </Link>
+
+            {/* 4. HERITAGE */}
+            <Link
+              to="/about"
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                location.pathname === '/about'
+                  ? 'text-[#1A1513] border-[#C5A059] font-semibold'
+                  : 'border-transparent hover:text-[#1A1513] hover:border-[#C5A059]/50'
+              }`}
+            >
+              Heritage
+            </Link>
+
+            {/* 5. CONCIERGE */}
+            <Link
+              to="/contact"
+              className={`whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
+                location.pathname === '/contact'
+                  ? 'text-[#1A1513] border-[#C5A059] font-semibold'
+                  : 'border-transparent hover:text-[#1A1513] hover:border-[#C5A059]/50'
+              }`}
+            >
+              Concierge
+            </Link>
           </nav>
 
           {/* Zone 3: Search, Customer Profile & Royal Bag Trigger */}
@@ -213,7 +371,7 @@ export const Navbar: React.FC = React.memo(() => {
                       {storeSettings.store_name}
                     </span>
                     <span className="text-[9px] uppercase tracking-[0.2em] text-[#9A752C] block">
-                      Haute Parfumerie Orientale
+                      Haute Parfumerie &amp; Royal Attars
                     </span>
                   </div>
                 </Link>
@@ -255,19 +413,121 @@ export const Navbar: React.FC = React.memo(() => {
                 </Link>
               </div>
 
-              {/* Primary Navigation Links */}
+              {/* Primary Navigation Links with Expandable Perfumes & Attars Sub-Categories */}
               <nav className="mt-4 flex flex-col divide-y divide-[#E6DCB8]/70">
-                {navLinks.map((link) => (
-                  <Link
-                    key={link.label}
-                    to={link.path}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="py-3.5 px-2 text-base font-medium text-[#1A1513] hover:text-[#C5A059] flex items-center justify-between transition-colors min-h-[48px]"
-                  >
-                    <span>{link.label}</span>
-                    <ArrowRight className="w-4 h-4 text-[#C5A059]" />
-                  </Link>
-                ))}
+                {/* 1. PERFUMES EXPANDABLE SECTION */}
+                <div className="py-2">
+                  <div className="flex items-center justify-between">
+                    <Link
+                      to="/shop?category=Perfume"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex-1 py-2 px-2 text-base font-bold text-[#1A1513] hover:text-[#C5A059] flex items-center gap-2"
+                    >
+                      <Sparkles className="w-4 h-4 text-[#9A752C]" />
+                      <span>Perfumes ({perfumeCount})</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setMobilePerfumesExpanded((v) => !v)}
+                      aria-label="Toggle Perfume Sub-Categories"
+                      className="p-2 text-[#9A752C] hover:text-[#1A1513] cursor-pointer"
+                    >
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform ${
+                          mobilePerfumesExpanded ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {mobilePerfumesExpanded && (
+                    <div className="mt-1 ml-4 pl-3 border-l-2 border-[#C5A059]/60 space-y-1">
+                      {PERFUME_SUBCATEGORIES.map((sub) => (
+                        <Link
+                          key={sub}
+                          to={
+                            sub === 'Royal Reserves'
+                              ? '/shop?category=Perfume&tier=Royal+Editions'
+                              : `/shop?category=Perfume&subCategory=${encodeURIComponent(sub)}`
+                          }
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="py-2 px-2 text-xs font-medium text-[#524E48] hover:text-[#1A1513] flex items-center justify-between rounded hover:bg-[#F8F5EE]"
+                        >
+                          <span>{sub}</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[#C5A059]" />
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 2. ATTARS EXPANDABLE SECTION */}
+                <div className="py-2">
+                  <div className="flex items-center justify-between">
+                    <Link
+                      to="/shop?category=Attar"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex-1 py-2 px-2 text-base font-bold text-[#1A1513] hover:text-[#C5A059] flex items-center gap-2"
+                    >
+                      <Droplets className="w-4 h-4 text-[#9A752C]" />
+                      <span>Pure Royal Attars ({attarCount})</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setMobileAttarsExpanded((v) => !v)}
+                      aria-label="Toggle Attar Sub-Categories"
+                      className="p-2 text-[#9A752C] hover:text-[#1A1513] cursor-pointer"
+                    >
+                      <ChevronDown
+                        className={`w-4 h-4 transition-transform ${
+                          mobileAttarsExpanded ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {mobileAttarsExpanded && (
+                    <div className="mt-1 ml-4 pl-3 border-l-2 border-[#C5A059]/60 space-y-1">
+                      {ATTAR_SUBCATEGORIES.map((sub) => (
+                        <Link
+                          key={sub}
+                          to={`/shop?category=Attar&subCategory=${encodeURIComponent(sub)}`}
+                          onClick={() => setMobileMenuOpen(false)}
+                          className="py-2 px-2 text-xs font-medium text-[#524E48] hover:text-[#1A1513] flex items-center justify-between rounded hover:bg-[#F8F5EE]"
+                        >
+                          <span>{sub}</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[#C5A059]" />
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* 3. STANDARD PAGES */}
+                <Link
+                  to="/shop"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-3.5 px-2 text-base font-medium text-[#1A1513] hover:text-[#C5A059] flex items-center justify-between transition-colors min-h-[48px]"
+                >
+                  <span>Complete Vault ({perfumes.length})</span>
+                  <ArrowRight className="w-4 h-4 text-[#C5A059]" />
+                </Link>
+                <Link
+                  to="/about"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-3.5 px-2 text-base font-medium text-[#1A1513] hover:text-[#C5A059] flex items-center justify-between transition-colors min-h-[48px]"
+                >
+                  <span>Heritage</span>
+                  <ArrowRight className="w-4 h-4 text-[#C5A059]" />
+                </Link>
+                <Link
+                  to="/contact"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="py-3.5 px-2 text-base font-medium text-[#1A1513] hover:text-[#C5A059] flex items-center justify-between transition-colors min-h-[48px]"
+                >
+                  <span>Concierge</span>
+                  <ArrowRight className="w-4 h-4 text-[#C5A059]" />
+                </Link>
                 <Link
                   to="/faq"
                   onClick={() => setMobileMenuOpen(false)}
@@ -321,7 +581,7 @@ export const Navbar: React.FC = React.memo(() => {
                 onClick={() => setMobileMenuOpen(false)}
                 className="w-full py-3.5 px-4 gold-foil-btn text-white font-semibold text-xs tracking-wider uppercase text-center rounded block transition-all min-h-[44px]"
               >
-                Explore 83 Flacons
+                Explore All {perfumes.length} Creations
               </Link>
             </div>
           </aside>
@@ -346,7 +606,7 @@ export const Navbar: React.FC = React.memo(() => {
                 autoFocus
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search 83 perfumes by name, Oudh, Taif Rose, Amber, Saffron..."
+                placeholder="Search Perfumes & Royal Attars by name, Oudh, Ruh Khus, Taif Rose..."
                 className="w-full bg-transparent text-[#1A1513] placeholder-[#524E48]/60 text-sm focus:outline-none"
               />
               <button
@@ -376,7 +636,7 @@ export const Navbar: React.FC = React.memo(() => {
 
               {filteredSearch.length === 0 ? (
                 <p className="text-sm text-[#524E48] py-6 text-center">
-                  No fragrances matched "{searchQuery}". Try searching for Oudh, Amber, Rose, or Musk.
+                  No creations matched "{searchQuery}". Try searching for Oudh, Attar, Amber, Rose, or Musk.
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
@@ -388,14 +648,19 @@ export const Navbar: React.FC = React.memo(() => {
                       className="flex items-center gap-3.5 p-2.5 rounded bg-[#F8F5EE] hover:bg-[#F3EFE4] border border-[#E6DCB8] transition-colors"
                     >
                       <div className="w-14 h-14 rounded overflow-hidden shrink-0 bg-white border border-[#E6DCB8]">
-                        <PerfumeBottleDisplay perfumeName={item.name} sizeMl={50} compact />
+                        <PerfumeBottleDisplay
+                          perfumeName={item.name}
+                          sizeMl={item.variants[0]?.size || 50}
+                          mainCategory={item.mainCategory}
+                          compact
+                        />
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="font-serif-luxury text-base font-semibold text-[#1A1513] truncate">
                           {item.name}
                         </p>
                         <p className="text-xs text-[#524E48] truncate">
-                          {item.family} · {item.longevity}
+                          {item.mainCategory} · {item.subCategory || item.family}
                         </p>
                         <p className="text-xs font-mono-tabular font-semibold text-[#9A752C] mt-0.5">
                           From {formatINR(item.variants[0]?.price || 499)}

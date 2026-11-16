@@ -1,20 +1,51 @@
-export type FragranceFamily =
-  | 'Fresh & Aquatic'
+export type MainCategory = 'Perfume' | 'Attar';
+
+export type PerfumeSubCategory =
   | 'Woody & Oudh'
+  | 'Fresh & Aquatic'
   | 'Amber & Oriental'
   | 'Floral & Musky'
-  | 'Sweet & Gourmand';
+  | 'Sweet & Gourmand'
+  | 'Royal Reserves';
+
+export type AttarSubCategory =
+  | 'Pure Ruh & Oudh'
+  | 'Floral Attars'
+  | 'Musk & Amber'
+  | 'Traditional Heritage'
+  | 'Daily Roll-On';
+
+export type SubCategory = PerfumeSubCategory | AttarSubCategory | (string & {});
+
+export type FragranceFamily = SubCategory;
+
+export const PERFUME_SUBCATEGORIES: PerfumeSubCategory[] = [
+  'Woody & Oudh',
+  'Fresh & Aquatic',
+  'Amber & Oriental',
+  'Floral & Musky',
+  'Sweet & Gourmand',
+  'Royal Reserves'
+];
+
+export const ATTAR_SUBCATEGORIES: AttarSubCategory[] = [
+  'Pure Ruh & Oudh',
+  'Floral Attars',
+  'Musk & Amber',
+  'Traditional Heritage',
+  'Daily Roll-On'
+];
 
 export type GenderCategory = 'Unisex' | 'Men' | 'Women';
 
-export type BottleSize = '20ml' | '50ml' | '100ml';
+export type BottleSize = string;
 
 export type CollectionTier = 'Bestsellers' | 'Royal Editions' | 'New Arrivals';
 
 export interface SizeVariant {
   id?: string;
-  size: BottleSize;
-  sizeMl: 20 | 50 | 100;
+  size: BottleSize; // e.g. '3ml', '6ml', '12ml', '20ml', '30ml', '50ml', '100ml', '250ml', or any custom label
+  sizeMl: number; // numeric ml value used for bottle silhouette matching
   price: number; // active sale price in INR (₹)
   originalPrice: number; // MRP / regular price in INR (₹)
   stockQuantity: number;
@@ -41,13 +72,19 @@ export interface Perfume {
   name: string;
   arabicTitle: string;
   subtitle: string;
+  mainCategory: MainCategory;
+  subCategory: SubCategory;
   family: FragranceFamily;
   gender: GenderCategory;
   collectionTier: CollectionTier;
   isFeatured: boolean;
   isBestseller: boolean;
   status: 'active' | 'draft' | 'archived';
-  concentration: 'Extrait de Parfum' | 'Pure Dehn Al Oudh' | 'Royal Eau de Parfum';
+  concentration:
+    | 'Extrait de Parfum'
+    | 'Pure Dehn Al Oudh'
+    | 'Royal Eau de Parfum'
+    | 'Pure Non-Alcoholic Attar';
   oilConcentrationPct: number;
   longevity: '10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours';
   sillage: 'Moderate-High' | 'Commanding' | 'Royal Trail';
@@ -158,4 +195,3 @@ export interface CustomerProfile {
   phone: string;
   createdAt: string;
 }
-

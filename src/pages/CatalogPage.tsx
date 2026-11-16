@@ -1,21 +1,23 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, RotateCcw, Search, Sparkles, ChevronDown } from 'lucide-react';
 import {
-  FragranceFamily,
+  SlidersHorizontal,
+  RotateCcw,
+  Search,
+  Sparkles,
+  Droplets,
+  ChevronDown
+} from 'lucide-react';
+import {
+  MainCategory,
+  SubCategory,
+  PERFUME_SUBCATEGORIES,
+  ATTAR_SUBCATEGORIES,
   GenderCategory,
   CollectionTier
 } from '../types/perfume';
 import { useStore } from '../context/StoreContext';
 import { ProductCard } from '../components/ProductCard';
-
-const FAMILIES: FragranceFamily[] = [
-  'Woody & Oudh',
-  'Fresh & Aquatic',
-  'Amber & Oriental',
-  'Floral & Musky',
-  'Sweet & Gourmand'
-];
 
 const NOTES: string[] = [
   'Oudh',
@@ -28,9 +30,11 @@ const NOTES: string[] = [
   'Sandalwood'
 ];
 
-const LONGEVITIES: ('10-14 Hours' | '12-16 Hours')[] = [
+const LONGEVITIES: ('10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours')[] = [
   '10-14 Hours',
-  '12-16 Hours'
+  '12-16 Hours',
+  '14+ Hours',
+  '18+ Hours'
 ];
 
 const GENDERS: GenderCategory[] = ['Unisex', 'Men', 'Women'];
@@ -43,7 +47,8 @@ export const CatalogPage: React.FC = () => {
   const { perfumes, storeSettings } = useStore();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const [selectedFamily, setSelectedFamily] = useState<FragranceFamily | 'ALL'>('ALL');
+  const [selectedMainCategory, setSelectedMainCategory] = useState<'ALL' | MainCategory>('ALL');
+  const [selectedSubCategory, setSelectedSubCategory] = useState<'ALL' | SubCategory>('ALL');
   const [selectedNote, setSelectedNote] = useState<string>('ALL');
   const [selectedLongevity, setSelectedLongevity] = useState<string>('ALL');
   const [selectedGender, setSelectedGender] = useState<GenderCategory | 'ALL'>('ALL');
@@ -54,20 +59,42 @@ export const CatalogPage: React.FC = () => {
   const [visibleCount, setVisibleCount] = useState<number>(ITEMS_PER_BATCH);
 
   useEffect(() => {
-    const familyParam = searchParams.get('family');
+    const categoryParam = searchParams.get('category');
+    const subCategoryParam = searchParams.get('subCategory') || searchParams.get('family');
     const tierParam = searchParams.get('tier') as CollectionTier | null;
     const noteParam = searchParams.get('note');
     const queryParam = searchParams.get('q');
 
-    if (familyParam) {
-      const matchedFam = FAMILIES.find(
-        (f) =>
-          f.toLowerCase() === familyParam.toLowerCase() ||
-          f.toLowerCase().includes(familyParam.toLowerCase().split(' ')[0])
+    if (categoryParam === 'Perfume' || categoryParam === 'Attar') {
+      setSelectedMainCategory(categoryParam);
+    } else if (subCategoryParam) {
+      // Infer mainCategory if user clicked a specific Attar sub-category
+      const isAttarSub = ATTAR_SUBCATEGORIES.some(
+        (s) => s.toLowerCase() === subCategoryParam.toLowerCase()
       );
-      setSelectedFamily(matchedFam || 'ALL');
+      if (isAttarSub) {
+        setSelectedMainCategory('Attar');
+      } else {
+        setSelectedMainCategory('ALL');
+      }
     } else {
-      setSelectedFamily('ALL');
+      setSelectedMainCategory('ALL');
+    }
+
+    if (subCategoryParam) {
+      const allKnownSubs = [
+        ...PERFUME_SUBCATEGORIES,
+        ...ATTAR_SUBCATEGORIES,
+        ...Array.from(new Set(perfumes.map((p) => p.subCategory || p.family)))
+      ];
+      const matchedSub = allKnownSubs.find(
+        (s) =>
+          s.toLowerCase() === subCategoryParam.toLowerCase() ||
+          s.toLowerCase().includes(subCategoryParam.toLowerCase().split(' ')[0])
+      );
+      setSelectedSubCategory(matchedSub || subCategoryParam);
+    } else {
+      setSelectedSubCategory('ALL');
     }
 
     if (tierParam && ['Bestsellers', 'Royal Editions', 'New Arrivals'].includes(tierParam)) {
@@ -85,15 +112,47 @@ export const CatalogPage: React.FC = () => {
     if (queryParam) {
       setSearchQuery(queryParam);
     }
-  }, [searchParams]);
+  }, [searchParams, perfumes]);
 
   // Reset visible count whenever filters change so user sees top results cleanly
   useEffect(() => {
     setVisibleCount(ITEMS_PER_BATCH);
-  }, [selectedFamily, selectedNote, selectedLongevity, selectedGender, selectedTier, searchQuery, sortBy]);
+  }, [
+    selectedMainCategory,
+    selectedSubCategory,
+    selectedNote,
+    selectedLongevity,
+    selectedGender,
+    selectedTier,
+    searchQuery,
+    sortBy
+  ]);
+
+  const handleMainCategorySwitch = (nextCat: 'ALL' | MainCategory) => {
+    setSelectedMainCategory(nextCat);
+    setSelectedSubCategory('ALL');
+    const nextParams: Record<string, string> = {};
+    if (nextCat !== 'ALL') {
+      nextParams.category = nextCat;
+    }
+    if (searchQuery.trim()) {
+      nextParams.q = searchQuery.trim();
+    }
+    setSearchParams(nextParams);
+  };
+
+  const handleSubCategorySelect = (sub: 'ALL' | SubCategory) => {
+    setSelectedSubCategory(sub);
+    if (sub === 'Royal Reserves') {
+      setSelectedTier('Royal Editions');
+    } else if (selectedTier === 'Royal Editions' && selectedSubCategory === 'Royal Reserves') {
+      setSelectedTier('ALL');
+    }
+  };
 
   const handleResetFilters = () => {
-    setSelectedFamily('ALL');
+    setSelectedMainCategory('ALL');
+    setSelectedSubCategory('ALL');
     setSelectedNote('ALL');
     setSelectedLongevity('ALL');
     setSelectedGender('ALL');
@@ -103,28 +162,96 @@ export const CatalogPage: React.FC = () => {
     setSearchParams({});
   };
 
-  const familyCounts = useMemo(() => {
-    const counts: Record<string, number> = { ALL: perfumes.length };
-    for (const fam of FAMILIES) {
-      counts[fam] = perfumes.filter((p) => p.family === fam).length;
+  // Main category counts
+  const mainCategoryCounts = useMemo(() => {
+    const perfumeItems = perfumes.filter((p) => (p.mainCategory || 'Perfume') === 'Perfume');
+    const attarItems = perfumes.filter((p) => p.mainCategory === 'Attar');
+    return {
+      ALL: perfumes.length,
+      Perfume: perfumeItems.length,
+      Attar: attarItems.length
+    };
+  }, [perfumes]);
+
+  // Dynamic Sub-Category list based on selectedMainCategory
+  const availableSubCategories = useMemo(() => {
+    const customPerfumeSubs = perfumes
+      .filter((p) => (p.mainCategory || 'Perfume') === 'Perfume')
+      .map((p) => p.subCategory || p.family)
+      .filter((s) => s && !PERFUME_SUBCATEGORIES.includes(s as any));
+
+    const customAttarSubs = perfumes
+      .filter((p) => p.mainCategory === 'Attar')
+      .map((p) => p.subCategory || p.family)
+      .filter((s) => s && !ATTAR_SUBCATEGORIES.includes(s as any));
+
+    if (selectedMainCategory === 'Perfume') {
+      return Array.from(new Set([...PERFUME_SUBCATEGORIES, ...customPerfumeSubs]));
+    }
+    if (selectedMainCategory === 'Attar') {
+      return Array.from(new Set([...ATTAR_SUBCATEGORIES, ...customAttarSubs]));
+    }
+    return Array.from(
+      new Set([
+        ...PERFUME_SUBCATEGORIES,
+        ...ATTAR_SUBCATEGORIES,
+        ...customPerfumeSubs,
+        ...customAttarSubs
+      ])
+    );
+  }, [selectedMainCategory, perfumes]);
+
+  const subCategoryCounts = useMemo(() => {
+    const basePool =
+      selectedMainCategory === 'ALL'
+        ? perfumes
+        : perfumes.filter((p) => (p.mainCategory || 'Perfume') === selectedMainCategory);
+
+    const counts: Record<string, number> = { ALL: basePool.length };
+    for (const sub of availableSubCategories) {
+      if (sub === 'Royal Reserves') {
+        counts[sub] = basePool.filter(
+          (p) =>
+            (p.subCategory || p.family) === 'Royal Reserves' ||
+            p.collectionTier === 'Royal Editions'
+        ).length;
+      } else {
+        counts[sub] = basePool.filter((p) => (p.subCategory || p.family) === sub).length;
+      }
     }
     return counts;
-  }, [perfumes]);
+  }, [perfumes, selectedMainCategory, availableSubCategories]);
 
   const filteredAndSortedPerfumes = useMemo(() => {
     return perfumes
       .filter((perfume) => {
+        const prodMain = perfume.mainCategory || 'Perfume';
+        const prodSub = perfume.subCategory || perfume.family;
+
+        if (selectedMainCategory !== 'ALL' && prodMain !== selectedMainCategory) {
+          return false;
+        }
+
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
           const matchesName = perfume.name.toLowerCase().includes(q);
-          const matchesSub = perfume.subtitle.toLowerCase().includes(q);
-          const matchesFam = perfume.family.toLowerCase().includes(q);
+          const matchesSubTitle = perfume.subtitle.toLowerCase().includes(q);
+          const matchesCat = prodMain.toLowerCase().includes(q);
+          const matchesSubCat = prodSub.toLowerCase().includes(q);
           const matchesNote = perfume.keyNotes.some((n) => n.toLowerCase().includes(q));
-          if (!matchesName && !matchesSub && !matchesFam && !matchesNote) return false;
+          if (!matchesName && !matchesSubTitle && !matchesCat && !matchesSubCat && !matchesNote) {
+            return false;
+          }
         }
 
-        if (selectedFamily !== 'ALL' && perfume.family !== selectedFamily) {
-          return false;
+        if (selectedSubCategory !== 'ALL') {
+          if (selectedSubCategory === 'Royal Reserves') {
+            if (prodSub !== 'Royal Reserves' && perfume.collectionTier !== 'Royal Editions') {
+              return false;
+            }
+          } else if (prodSub !== selectedSubCategory) {
+            return false;
+          }
         }
 
         if (selectedTier !== 'ALL' && perfume.collectionTier !== selectedTier) {
@@ -161,8 +288,9 @@ export const CatalogPage: React.FC = () => {
       });
   }, [
     perfumes,
+    selectedMainCategory,
+    selectedSubCategory,
     searchQuery,
-    selectedFamily,
     selectedTier,
     selectedNote,
     selectedLongevity,
@@ -176,7 +304,8 @@ export const CatalogPage: React.FC = () => {
   );
 
   const activeFilterCount = [
-    selectedFamily !== 'ALL',
+    selectedMainCategory !== 'ALL',
+    selectedSubCategory !== 'ALL',
     selectedTier !== 'ALL',
     selectedNote !== 'ALL',
     selectedLongevity !== 'ALL',
@@ -190,16 +319,24 @@ export const CatalogPage: React.FC = () => {
         {/* Catalog Header */}
         <div className="pb-6 border-b border-[#E6DCB8] flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#9A752C] tracking-widest uppercase">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#9A752C] tracking-widest uppercase">
               <span>{storeSettings.store_name}</span>
               <span aria-hidden="true">·</span>
-              <span>20ml (₹499) · 50ml (₹999) · 100ml (₹1,699)</span>
+              <span>
+                {selectedMainCategory === 'Attar'
+                  ? '100% Non-Alcoholic Roll-On Attars (3ml · 6ml · 12ml)'
+                  : selectedMainCategory === 'Perfume'
+                  ? 'Extrait de Parfum Flacons (20ml · 50ml · 100ml)'
+                  : 'Haute Parfumerie & Pure Royal Attars'}
+              </span>
             </div>
             <h1 className="font-serif-luxury text-3xl sm:text-5xl font-bold text-[#1A1513] mt-1">
-              {selectedFamily !== 'ALL'
-                ? `${selectedFamily} Collection`
-                : selectedTier !== 'ALL'
-                ? `${selectedTier} Vault`
+              {selectedSubCategory !== 'ALL'
+                ? `${selectedSubCategory} (${filteredAndSortedPerfumes.length})`
+                : selectedMainCategory === 'Perfume'
+                ? `Haute Parfumerie — Perfumes (${mainCategoryCounts.Perfume})`
+                : selectedMainCategory === 'Attar'
+                ? `Pure Royal Attars (${mainCategoryCounts.Attar})`
                 : `The Complete Fragrance Vault (${perfumes.length})`}
             </h1>
           </div>
@@ -212,7 +349,7 @@ export const CatalogPage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Instant search 83 perfumes or notes..."
+                placeholder="Instant search Perfumes, Attars, or notes..."
                 className="w-full bg-white border border-[#C5A059]/75 rounded pl-9 pr-3 py-2 text-xs text-[#1A1513] placeholder-[#524E48]/65 focus:outline-none focus:border-[#C5A059] shadow-2xs"
               />
             </div>
@@ -223,7 +360,7 @@ export const CatalogPage: React.FC = () => {
               aria-label="Sort fragrances"
               className="bg-white border border-[#E6DCB8] rounded px-3.5 py-2 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059] cursor-pointer"
             >
-              <option value="CATALOG_ORDER">Sort: Official Catalog (1–83)</option>
+              <option value="CATALOG_ORDER">Sort: Official Catalog Order</option>
               <option value="BESTSELLING">Sort: Iconic Bestsellers First</option>
               <option value="RATING_DESC">Sort: Highest Collector Rating</option>
               <option value="NAME_ASC">Sort: Alphabetical (A–Z)</option>
@@ -240,33 +377,92 @@ export const CatalogPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Fast Category Filter Pills Bar (All 83 + 5 Fragrance Families) */}
-        <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-2">
+        {/* STEP 1: Main Category Switcher Tabs (All | Perfumes | Attars) */}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-1.5 p-1.5 bg-white border border-[#C5A059] rounded-xl luxury-shadow overflow-x-auto max-w-full">
+            <button
+              type="button"
+              onClick={() => handleMainCategorySwitch('ALL')}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                selectedMainCategory === 'ALL'
+                  ? 'gold-foil-btn text-white shadow-2xs'
+                  : 'text-[#524E48] hover:text-[#1A1513] hover:bg-[#FAF9F6]'
+              }`}
+            >
+              All Creations ({mainCategoryCounts.ALL})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleMainCategorySwitch('Perfume')}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                selectedMainCategory === 'Perfume'
+                  ? 'gold-foil-btn text-white shadow-2xs'
+                  : 'text-[#524E48] hover:text-[#1A1513] hover:bg-[#FAF9F6]'
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Perfumes ({mainCategoryCounts.Perfume})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleMainCategorySwitch('Attar')}
+              className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all whitespace-nowrap cursor-pointer ${
+                selectedMainCategory === 'Attar'
+                  ? 'gold-foil-btn text-white shadow-2xs'
+                  : 'text-[#524E48] hover:text-[#1A1513] hover:bg-[#FAF9F6]'
+              }`}
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span>Attars ({mainCategoryCounts.Attar})</span>
+            </button>
+          </div>
+
+          {activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={handleResetFilters}
+              className="text-xs font-semibold text-[#9A752C] hover:underline flex items-center gap-1 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Clear Active Filters ({activeFilterCount})</span>
+            </button>
+          )}
+        </div>
+
+        {/* STEP 2: Dynamic Sub-Category Filter Pills Bar (Updates dynamically for All / Perfumes / Attars) */}
+        <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-2">
           <button
             type="button"
-            onClick={() => setSelectedFamily('ALL')}
+            onClick={() => handleSubCategorySelect('ALL')}
             className={`px-4 py-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
-              selectedFamily === 'ALL'
-                ? 'gold-foil-btn text-white border-[#C5A059]'
+              selectedSubCategory === 'ALL'
+                ? 'bg-[#1A1513] text-[#F3E5AB] border-[#C5A059]'
                 : 'bg-white text-[#524E48] hover:text-[#1A1513] border-[#E6DCB8] hover:border-[#C5A059]'
             }`}
           >
-            All ({familyCounts.ALL || 83})
+            {selectedMainCategory === 'Perfume'
+              ? `All Perfume Sub-Categories (${subCategoryCounts.ALL || 0})`
+              : selectedMainCategory === 'Attar'
+              ? `All Attar Sub-Categories (${subCategoryCounts.ALL || 0})`
+              : `All Sub-Categories (${subCategoryCounts.ALL || 0})`}
           </button>
-          {FAMILIES.map((family) => {
-            const active = selectedFamily === family;
+
+          {availableSubCategories.map((sub) => {
+            const active = selectedSubCategory === sub;
             return (
               <button
-                key={family}
+                key={sub}
                 type="button"
-                onClick={() => setSelectedFamily(family)}
+                onClick={() => handleSubCategorySelect(sub)}
                 className={`px-4 py-2 rounded-full text-xs font-semibold transition-all whitespace-nowrap shrink-0 cursor-pointer border ${
                   active
-                    ? 'gold-foil-btn text-white border-[#C5A059]'
+                    ? 'bg-[#1A1513] text-[#F3E5AB] border-[#C5A059]'
                     : 'bg-white text-[#524E48] hover:text-[#1A1513] border-[#E6DCB8] hover:border-[#C5A059]'
                 }`}
               >
-                {family} ({familyCounts[family] || 0})
+                {sub} ({subCategoryCounts[sub] || 0})
               </button>
             );
           })}
@@ -296,8 +492,85 @@ export const CatalogPage: React.FC = () => {
               )}
             </div>
 
-            {/* Filter 1: Collection Tier */}
+            {/* Sidebar Filter 1: Main Category */}
             <div className="space-y-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
+                Main Category
+              </p>
+              <div className="space-y-1.5">
+                {(
+                  [
+                    { id: 'ALL', label: 'All (Perfumes & Attars)', count: mainCategoryCounts.ALL },
+                    { id: 'Perfume', label: 'Perfumes (Spray / Extrait)', count: mainCategoryCounts.Perfume },
+                    { id: 'Attar', label: 'Attars (Non-Alcoholic Roll-On)', count: mainCategoryCounts.Attar }
+                  ] as const
+                ).map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    onClick={() => handleMainCategorySwitch(cat.id)}
+                    className={`w-full text-left px-3 py-2 rounded text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                      selectedMainCategory === cat.id
+                        ? 'bg-[#F8F5EE] text-[#1A1513] border border-[#C5A059] font-semibold'
+                        : 'text-[#524E48] hover:text-[#1A1513]'
+                    }`}
+                  >
+                    <span>{cat.label}</span>
+                    <span className="font-mono-tabular text-[11px] text-[#9A752C]">
+                      {cat.count}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Sidebar Filter 2: Sub-Category (Dynamically updates based on Main Category) */}
+            <div className="space-y-2 pt-4 border-t border-[#E6DCB8]">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
+                {selectedMainCategory === 'Attar'
+                  ? 'Attar Sub-Category'
+                  : selectedMainCategory === 'Perfume'
+                  ? 'Perfume Sub-Category'
+                  : 'Sub-Category / Family'}
+              </p>
+              <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+                <button
+                  type="button"
+                  onClick={() => handleSubCategorySelect('ALL')}
+                  className={`w-full text-left px-3 py-1.5 rounded text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                    selectedSubCategory === 'ALL'
+                      ? 'bg-[#F8F5EE] text-[#1A1513] border border-[#C5A059] font-semibold'
+                      : 'text-[#524E48] hover:text-[#1A1513]'
+                  }`}
+                >
+                  <span>All Sub-Categories</span>
+                  <span className="font-mono-tabular text-[11px] text-[#9A752C]">
+                    {subCategoryCounts.ALL || 0}
+                  </span>
+                </button>
+
+                {availableSubCategories.map((sub) => (
+                  <button
+                    key={sub}
+                    type="button"
+                    onClick={() => handleSubCategorySelect(sub)}
+                    className={`w-full text-left px-3 py-1.5 rounded text-xs transition-colors flex items-center justify-between cursor-pointer ${
+                      selectedSubCategory === sub
+                        ? 'bg-[#F8F5EE] text-[#1A1513] border border-[#C5A059] font-semibold'
+                        : 'text-[#524E48] hover:text-[#1A1513]'
+                    }`}
+                  >
+                    <span className="truncate pr-2">{sub}</span>
+                    <span className="font-mono-tabular text-[11px] text-[#9A752C] shrink-0">
+                      {subCategoryCounts[sub] || 0}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Sidebar Filter 3: Collection Tier */}
+            <div className="space-y-2 pt-4 border-t border-[#E6DCB8]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
                 Collection Tier
               </p>
@@ -319,33 +592,7 @@ export const CatalogPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Filter 2: Fragrance Family */}
-            <div className="space-y-2 pt-4 border-t border-[#E6DCB8]">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
-                Fragrance Family
-              </p>
-              <div className="space-y-1.5">
-                {(['ALL', ...FAMILIES] as const).map((family) => (
-                  <button
-                    key={family}
-                    type="button"
-                    onClick={() => setSelectedFamily(family)}
-                    className={`w-full text-left px-3 py-1.5 rounded text-xs transition-colors flex items-center justify-between cursor-pointer ${
-                      selectedFamily === family
-                        ? 'bg-[#F8F5EE] text-[#1A1513] border border-[#C5A059] font-semibold'
-                        : 'text-[#524E48] hover:text-[#1A1513]'
-                    }`}
-                  >
-                    <span>{family === 'ALL' ? 'All Families' : family}</span>
-                    <span className="font-mono-tabular text-[11px] text-[#9A752C]">
-                      {family === 'ALL' ? perfumes.length : familyCounts[family] || 0}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Filter 3: Key Botanical Notes */}
+            {/* Sidebar Filter 4: Key Botanical Notes */}
             <div className="space-y-2.5 pt-4 border-t border-[#E6DCB8]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
                 Signature Note
@@ -379,7 +626,7 @@ export const CatalogPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Filter 4: Gender Profile */}
+            {/* Sidebar Filter 5: Gender Profile */}
             <div className="space-y-2.5 pt-4 border-t border-[#E6DCB8]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
                 Wearer Profile
@@ -402,7 +649,7 @@ export const CatalogPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Filter 5: Longevity */}
+            {/* Sidebar Filter 6: Longevity */}
             <div className="space-y-2.5 pt-4 border-t border-[#E6DCB8]">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#9A752C]">
                 Longevity Performance
@@ -425,24 +672,20 @@ export const CatalogPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Standardized Flacon Pricing Info Card */}
+            {/* Luxury Formats Info Card */}
             <div className="p-3.5 rounded bg-[#F8F5EE] border border-[#C5A059]/60 space-y-1.5 text-xs">
               <p className="font-semibold text-[#1A1513] flex items-center gap-1.5">
                 <Sparkles className="w-3.5 h-3.5 text-[#9A752C]" />
-                <span>Standardized Luxury Pricing</span>
+                <span>Perfumes &amp; Royal Attars</span>
               </p>
               <div className="text-[11px] text-[#524E48] space-y-1 font-mono-tabular">
                 <div className="flex justify-between">
-                  <span>20ml Travel Flacon:</span>
-                  <strong className="text-[#1A1513]">₹499 <s className="text-[#524E48]/70 font-normal">₹699</s></strong>
+                  <span>Perfume Flacons:</span>
+                  <strong className="text-[#1A1513]">20ml · 50ml · 100ml</strong>
                 </div>
                 <div className="flex justify-between">
-                  <span>50ml Signature Flacon:</span>
-                  <strong className="text-[#9A752C]">₹999 <s className="text-[#524E48]/70 font-normal">₹1,399</s></strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>100ml Royal Reserve:</span>
-                  <strong className="text-[#1A1513]">₹1,699 <s className="text-[#524E48]/70 font-normal">₹2,299</s></strong>
+                  <span>Pure Attar Tolas:</span>
+                  <strong className="text-[#9A752C]">3ml · 6ml · 12ml</strong>
                 </div>
               </div>
             </div>
@@ -456,9 +699,13 @@ export const CatalogPage: React.FC = () => {
                 <strong className="text-[#1A1513] font-mono-tabular">
                   {displayedPerfumes.length}
                 </strong>{' '}
-                of <strong className="text-[#1A1513] font-mono-tabular">{filteredAndSortedPerfumes.length}</strong> matching creations (Total Vault: {perfumes.length})
+                of{' '}
+                <strong className="text-[#1A1513] font-mono-tabular">
+                  {filteredAndSortedPerfumes.length}
+                </strong>{' '}
+                matching creations (Total Vault: {perfumes.length})
               </span>
-              <span>Click 20ml, 50ml, or 100ml on any card to preview bottle &amp; price</span>
+              <span>Click any bottle/tola size on a card to preview bottle &amp; price</span>
             </div>
 
             {filteredAndSortedPerfumes.length === 0 ? (
@@ -467,7 +714,7 @@ export const CatalogPage: React.FC = () => {
                   No Creations Match Your Current Filter Combination
                 </h2>
                 <p className="text-sm text-[#524E48] max-w-md mx-auto mb-6">
-                  Try clearing one of your filters or search terms to explore our full vault of 83 Arabian Extraits de Parfum.
+                  Try clearing one of your filters or switching between All, Perfumes, and Attars to explore our full vault.
                 </p>
                 <button
                   type="button"
@@ -494,7 +741,8 @@ export const CatalogPage: React.FC = () => {
                       className="px-7 py-3.5 rounded-full gold-foil-btn text-white text-xs font-semibold uppercase tracking-wider flex items-center gap-2 cursor-pointer"
                     >
                       <span>
-                        Load More Flacons ({filteredAndSortedPerfumes.length - visibleCount} remaining)
+                        Load More Creations ({filteredAndSortedPerfumes.length - visibleCount}{' '}
+                        remaining)
                       </span>
                       <ChevronDown className="w-4 h-4" />
                     </button>
