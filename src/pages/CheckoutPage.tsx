@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShieldCheck,
@@ -7,12 +7,15 @@ import {
   CreditCard,
   Banknote,
   ArrowLeft,
-  MessageCircle
+  MessageCircle,
+  Printer,
+  User
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { INDIAN_STATES } from '../data/perfumes';
 import { ShippingAddress, ConfirmedOrder, PaymentMethodType } from '../types/perfume';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
+import { OrderReceiptModal } from '../components/OrderReceiptModal';
 
 export const CheckoutPage: React.FC = () => {
   const {
@@ -28,13 +31,14 @@ export const CheckoutPage: React.FC = () => {
     placeOrder,
     lastOrder,
     formatINR,
-    buildWhatsAppOrderConfirmUrl
+    buildWhatsAppOrderConfirmUrl,
+    currentCustomer
   } = useStore();
 
   const [address, setAddress] = useState<ShippingAddress>({
-    fullName: '',
-    phone: '',
-    email: '',
+    fullName: currentCustomer?.fullName || '',
+    phone: currentCustomer?.phone || '',
+    email: currentCustomer?.email || '',
     addressLine1: '',
     landmark: '',
     pinCode: '',
@@ -47,6 +51,19 @@ export const CheckoutPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedOrderState, setConfirmedOrderState] = useState<ConfirmedOrder | null>(lastOrder);
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
+
+  // Auto-fill Name, Email, and Phone whenever currentCustomer logs in
+  useEffect(() => {
+    if (currentCustomer) {
+      setAddress((prev) => ({
+        ...prev,
+        fullName: prev.fullName || currentCustomer.fullName,
+        email: prev.email || currentCustomer.email,
+        phone: prev.phone || currentCustomer.phone
+      }));
+    }
+  }, [currentCustomer]);
 
   const handleInputChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -201,25 +218,41 @@ export const CheckoutPage: React.FC = () => {
             <p className="font-mono-tabular">Mobile: +91 {confirmedOrderState.phone}</p>
           </div>
 
-          {/* 1-Click Confirm Order on WhatsApp */}
-          <div className="pt-4 flex flex-wrap items-center gap-4">
+          {/* 1-Click Receipt Print/Download & WhatsApp Confirmation */}
+          <div className="pt-4 flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setShowReceiptModal(true)}
+              className="px-5 py-3.5 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-[#1A1513] font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 transition-colors cursor-pointer luxury-shadow"
+            >
+              <Printer className="w-4 h-4 text-[#9A752C]" />
+              <span>Download / Print Receipt</span>
+            </button>
+
             <a
               href={waConfirmUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="px-6 py-3.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 transition-colors luxury-shadow"
+              className="px-5 py-3.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 transition-colors luxury-shadow"
             >
               <MessageCircle className="w-4 h-4" />
-              <span>Confirm Order on WhatsApp (+91 7017652090)</span>
+              <span>Confirm on WhatsApp</span>
             </a>
+
             <Link
-              to="/shop"
-              className="px-6 py-3.5 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded transition-colors"
+              to="/account"
+              className="px-5 py-3.5 bg-white hover:bg-[#FAF9F6] border border-[#E6DCB8] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-1.5 transition-colors"
             >
-              Continue Exploring Vault
+              <User className="w-4 h-4 text-[#9A752C]" />
+              <span>View in My Account</span>
             </Link>
           </div>
         </div>
+
+        <OrderReceiptModal
+          order={showReceiptModal ? confirmedOrderState : null}
+          onClose={() => setShowReceiptModal(false)}
+        />
       </div>
     );
   }

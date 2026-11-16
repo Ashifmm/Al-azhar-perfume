@@ -369,79 +369,139 @@ export const ContactPage: React.FC = () => {
   );
 };
 
-export const PolicyPage: React.FC = () => {
+export const PolicyPage: React.FC<{ forcedPolicy?: 'privacy' | 'terms' | 'shipping' | 'refund' }> = ({
+  forcedPolicy
+}) => {
   const { policyType } = useParams<{ policyType: string }>();
   const { storeSettings, formatINR } = useStore();
 
+  const resolvedKey: 'privacy' | 'terms' | 'shipping' | 'refund' = forcedPolicy
+    ? forcedPolicy
+    : policyType === 'privacy' || policyType === 'privacy-policy'
+    ? 'privacy'
+    : policyType === 'terms' || policyType === 'terms-and-conditions'
+    ? 'terms'
+    : policyType === 'returns' || policyType === 'refund' || policyType === 'refund-policy'
+    ? 'refund'
+    : 'shipping';
+
   const policies: Record<
-    string,
-    { title: string; subtitle: string; sections: { heading: string; body: string }[] }
+    'privacy' | 'terms' | 'shipping' | 'refund',
+    { title: string; subtitle: string; lastUpdated: string; sections: { heading: string; body: string }[] }
   > = {
-    shipping: {
-      title: 'Shipping & Insured Express Delivery Policy',
-      subtitle: 'White-glove tamper-evident dispatch across all Indian PIN codes.',
-      sections: [
-        {
-          heading: '01. Complimentary Express Threshold',
-          body: `All orders above ${formatINR(storeSettings.free_shipping_threshold)} receive complimentary insured Royal Express delivery across India. Orders below ${formatINR(storeSettings.free_shipping_threshold)} incur a flat ${formatINR(storeSettings.shipping_charge)} insured handling fee.`
-        },
-        {
-          heading: '02. Dispatch & Transit Timelines',
-          body: 'Orders placed before 4:00 PM IST are inspected, sealed in royal presentation coffrets, and dispatched the same business day. Metro deliveries arrive within 24–48 hours; rest of India within 3–5 business days.'
-        },
-        {
-          heading: '03. Cash on Delivery (COD) Verification',
-          body: 'Cash on Delivery is available across 19,000+ Indian PIN codes with zero additional COD surcharge. Our courier partners accept both cash and instant UPI on doorstep delivery.'
-        }
-      ]
-    },
-    returns: {
-      title: 'Returns, Replacements & Authenticity Guarantee',
-      subtitle: '100% IFRA-compliant botanical purity & transit damage protection.',
-      sections: [
-        {
-          heading: '01. Complimentary Vial Trial Protocol',
-          body: 'Every full-bottle order includes two complimentary 2ml Extrait sample vials so you can experience the fragrance on your skin before breaking the outer gold wax seal on your primary crystal flacon.'
-        },
-        {
-          heading: '02. 7-Day Unopened Return & Transit Protection',
-          body: 'If your primary flacon box remains factory-sealed, you may initiate a return or exchange within 7 days of delivery. In the rare event of transit damage, share an unboxing photograph on WhatsApp (+91 7017652090) within 48 hours for an immediate complimentary replacement.'
-        }
-      ]
-    },
     privacy: {
-      title: 'Patron Privacy & Terms of Service',
-      subtitle: 'Strict confidentiality for our private collector ledger.',
+      title: 'Privacy Policy',
+      subtitle: 'Data protection, customer confidentiality, cookies, and contact information for Al Azhar Perfumes.',
+      lastUpdated: 'November 2026',
       sections: [
         {
-          heading: '01. Patron Data Confidentiality',
-          body: `${storeSettings.store_name} collects only your shipping coordinates, contact number, and order preferences to fulfill deliveries and provide bespoke concierge recommendations. We never sell or share patron records with third-party advertisers.`
+          heading: '1. Information We Collect',
+          body: `${storeSettings.store_name} collects personal details that you voluntarily provide when creating a patron account, placing an order, or contacting our fragrance concierge—including your Full Name, Email Address, 10-Digit Mobile Number, and Indian Postal Delivery Address.`
         },
         {
-          heading: '02. Payment Security',
-          body: 'All online transactions are processed through 256-bit SSL encrypted Razorpay gateways supporting UPI, Cards, and NetBanking.'
+          heading: '2. How We Use & Protect Your Data',
+          body: 'Your information is used strictly to fulfill and deliver your perfume orders, generate official order receipts, send WhatsApp/SMS dispatch updates, and provide personalized olfactory recommendations. We never sell, rent, or trade customer data to third-party marketers.'
+        },
+        {
+          heading: '3. Payment Security & Cookies',
+          body: 'All online payments are processed through industry-standard 256-bit SSL-encrypted payment gateways (Razorpay / UPI / Cards). We do not store card numbers or banking passwords on our servers. Essential browser storage and cookies are used solely to preserve your shopping bag and active patron session.'
+        },
+        {
+          heading: '4. Privacy Officer & Contact Details',
+          body: `For any privacy inquiries, account updates, or data deletion requests, please contact ${storeSettings.store_name} Concierge at ${storeSettings.contact_email} or via WhatsApp/Phone at +91 ${storeSettings.whatsapp_number}.`
+        }
+      ]
+    },
+    terms: {
+      title: 'Terms & Conditions',
+      subtitle: 'Governing website usage, intellectual property, INR pricing, and order acceptance.',
+      lastUpdated: 'November 2026',
+      sections: [
+        {
+          heading: '1. Acceptance of Terms & Website Usage',
+          body: `By accessing and placing an order on the official ${storeSettings.store_name} website, you agree to abide by these Terms & Conditions. You confirm that all delivery and contact details provided at checkout are accurate and complete.`
+        },
+        {
+          heading: '2. Intellectual Property & Brand Assets',
+          body: `All fragrance formulations, crest emblems, bottle photographs, label artwork, and editorial descriptions are the exclusive intellectual property of ${storeSettings.store_name}. Unauthorized reproduction or commercial redistribution is strictly prohibited.`
+        },
+        {
+          heading: '3. Standardized Pricing in INR (₹)',
+          body: 'All prices across our 83+ Extrait de Parfum creations are listed in Indian Rupees (₹)—standardized at ₹499 for 20ml Travel Flacons, ₹999 for 50ml Signature Flacons, and ₹1,699 for 100ml Royal Reserve Flacons unless otherwise specified during special atelier promotions.'
+        },
+        {
+          heading: '4. Order Acceptance & Verification',
+          body: `${storeSettings.store_name} reserves the right to verify Cash on Delivery (COD) orders via phone or WhatsApp prior to dispatch and to cancel fraudulent or duplicate test orders.`
+        }
+      ]
+    },
+    shipping: {
+      title: 'Shipping & Delivery Policy',
+      subtitle: 'Fast 24–48 hour dispatch and insured pan-India courier delivery.',
+      lastUpdated: 'November 2026',
+      sections: [
+        {
+          heading: '1. Dispatch Within 24–48 Hours',
+          body: 'Every flacon is freshly inspected, cushioned in protective luxury packaging, and dispatched from our atelier within 24 to 48 hours of order confirmation.'
+        },
+        {
+          heading: '2. Standard 3–5 Business Day Pan-India Delivery',
+          body: 'Once dispatched, standard insured delivery takes 3 to 5 business days across metropolitan cities and major Indian PIN codes (5–7 business days for remote regions).'
+        },
+        {
+          heading: '3. Prepaid & Cash on Delivery (COD) Shipping Terms',
+          body: `Orders equal to or above ${formatINR(storeSettings.free_shipping_threshold)} enjoy complimentary insured shipping across India. Orders below ${formatINR(storeSettings.free_shipping_threshold)} carry a nominal shipping fee of ${formatINR(storeSettings.shipping_charge)}. Both Prepaid (Razorpay / UPI / Cards) and Cash on Delivery (COD) options are supported nationwide.`
+        },
+        {
+          heading: '4. Live Order Tracking',
+          body: `Patrons can view real-time order status inside the "My Account" portal (/account) or request instant courier tracking updates on WhatsApp at +91 ${storeSettings.whatsapp_number}.`
+        }
+      ]
+    },
+    refund: {
+      title: 'Refund & Cancellation Policy',
+      subtitle: 'Clear cancellation rules, strict hygiene standards, and 48-hour unboxing damage guarantee.',
+      lastUpdated: 'November 2026',
+      sections: [
+        {
+          heading: '1. Order Cancellation Before Dispatch',
+          body: `You may cancel your order for a full 100% refund at any time before the parcel has been dispatched from our warehouse by contacting us on WhatsApp (+91 ${storeSettings.whatsapp_number}) or emailing ${storeSettings.contact_email}.`
+        },
+        {
+          heading: '2. Strict Hygiene Policy: Opened Perfume Bottles Cannot Be Returned',
+          body: 'Due to the artisanal nature of high-concentration Extrait de Parfum and strict personal hygiene and authenticity standards, opened, sprayed, or unsealed perfume bottles cannot be returned or exchanged based on personal scent preference.'
+        },
+        {
+          heading: '3. 48-Hour Unboxing Video Replacement Guarantee (Damaged / Leaked Bottles)',
+          body: `In the rare event that your perfume bottle arrives damaged, broken, or leaked in transit, ${storeSettings.store_name} provides a 100% free replacement or full refund. Please share a continuous, unedited unboxing video showing the shipping label and seal within 48 hours of delivery via WhatsApp (+91 ${storeSettings.whatsapp_number}).`
+        },
+        {
+          heading: '4. Refund Processing Timeline',
+          body: 'Approved refunds for pre-dispatch cancellations or verified transit damage claims are initiated within 48 hours and credited back to your original payment method (UPI / Bank Account / Card) within 5–7 business days.'
         }
       ]
     }
   };
 
-  const activePolicy = policies[policyType || 'shipping'] || policies.shipping;
+  const activePolicy = policies[resolvedKey];
 
   return (
     <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-12 lg:py-20">
       <div className="max-w-3xl mx-auto px-4 sm:px-8 space-y-8">
+        {/* Navigation Pills for all 4 Legal Pages */}
         <div className="flex flex-wrap gap-2 pb-4 border-b border-[#E6DCB8]">
           {[
-            { id: 'shipping', label: 'Shipping Policy' },
-            { id: 'returns', label: 'Returns & Guarantee' },
-            { id: 'privacy', label: 'Privacy & Terms' }
+            { id: 'privacy', label: 'Privacy Policy', path: '/privacy-policy' },
+            { id: 'terms', label: 'Terms & Conditions', path: '/terms-and-conditions' },
+            { id: 'shipping', label: 'Shipping Policy', path: '/shipping-policy' },
+            { id: 'refund', label: 'Refund & Cancellation', path: '/refund-policy' }
           ].map((tab) => (
             <Link
               key={tab.id}
-              to={`/policies/${tab.id}`}
+              to={tab.path}
               className={`px-4 py-2 rounded text-xs font-semibold transition-colors ${
-                (policyType || 'shipping') === tab.id
-                  ? 'bg-[#C5A059] text-white'
+                resolvedKey === tab.id
+                  ? 'bg-[#C5A059] text-white shadow-xs'
                   : 'bg-white border border-[#E6DCB8] text-[#524E48] hover:text-[#1A1513]'
               }`}
             >
@@ -451,13 +511,16 @@ export const PolicyPage: React.FC = () => {
         </div>
 
         <div>
-          <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#1A1513]">
+          <p className="text-xs font-semibold uppercase tracking-widest text-[#9A752C]">
+            Official Legal &amp; Patron Compliance · Updated {activePolicy.lastUpdated}
+          </p>
+          <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#1A1513] mt-1">
             {activePolicy.title}
           </h1>
-          <p className="text-sm text-[#9A752C] mt-1 font-medium">{activePolicy.subtitle}</p>
+          <p className="text-sm text-[#524E48] mt-1 font-medium">{activePolicy.subtitle}</p>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-5">
           {activePolicy.sections.map((sec) => (
             <div
               key={sec.heading}
@@ -471,7 +534,7 @@ export const PolicyPage: React.FC = () => {
           ))}
         </div>
 
-        <div className="pt-4">
+        <div className="pt-4 flex flex-wrap items-center justify-between gap-4 border-t border-[#E6DCB8]">
           <Link
             to="/shop"
             className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#9A752C] hover:underline"
@@ -479,8 +542,15 @@ export const PolicyPage: React.FC = () => {
             <span>Return to Fragrance Collection</span>
             <ArrowRight className="w-4 h-4" />
           </Link>
+          <Link
+            to="/contact"
+            className="text-xs font-semibold text-[#524E48] hover:text-[#1A1513]"
+          >
+            Need Assistance? Contact Concierge →
+          </Link>
         </div>
       </div>
     </div>
   );
 };
+

@@ -16,7 +16,10 @@ import {
   ExternalLink,
   X,
   ShieldCheck,
-  Search
+  Search,
+  Users,
+  Printer,
+  AlertTriangle
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -25,14 +28,17 @@ import {
   GenderCategory,
   OrderStatus,
   SizeVariant,
-  StoreSettings
+  StoreSettings,
+  ConfirmedOrder,
+  CustomerProfile
 } from '../types/perfume';
 import { supabase } from '../lib/supabase';
 import { ADMIN_SESSION_STORAGE_KEY } from './AdminLoginPage';
 import { LuxuryImage } from '../components/LuxuryImage';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
+import { OrderReceiptModal } from '../components/OrderReceiptModal';
 
-type AdminTab = 'overview' | 'perfumes' | 'orders' | 'coupons' | 'settings';
+type AdminTab = 'overview' | 'perfumes' | 'orders' | 'customers' | 'coupons' | 'settings';
 
 const FAMILIES: FragranceFamily[] = [
   'Woody & Oudh',
@@ -61,6 +67,7 @@ export const AdminDashboardPage: React.FC = () => {
   const {
     allPerfumesAdmin,
     orders,
+    customers,
     coupons,
     storeSettings,
     formatINR,
@@ -68,6 +75,8 @@ export const AdminDashboardPage: React.FC = () => {
     deletePerfumeAdmin,
     togglePerfumeFlagAdmin,
     updateOrderStatusAdmin,
+    deleteOrderAdmin,
+    deleteCustomerAdmin,
     saveCouponAdmin,
     toggleCouponAdmin,
     deleteCouponAdmin,
@@ -78,6 +87,12 @@ export const AdminDashboardPage: React.FC = () => {
   const [adminEmail, setAdminEmail] = useState<string>('');
   const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
+
+  // Customer & Order Modals / Filters
+  const [customerSearchQuery, setCustomerSearchQuery] = useState('');
+  const [selectedReceiptOrder, setSelectedReceiptOrder] = useState<ConfirmedOrder | null>(null);
+  const [customerToDelete, setCustomerToDelete] = useState<CustomerProfile | null>(null);
+  const [orderToDelete, setOrderToDelete] = useState<ConfirmedOrder | null>(null);
 
   // Perfume Editor Modal State
   const [adminSearchQuery, setAdminSearchQuery] = useState('');
@@ -421,6 +436,7 @@ export const AdminDashboardPage: React.FC = () => {
             { id: 'overview', label: 'Overview', icon: LayoutDashboard },
             { id: 'perfumes', label: `Perfumes (${allPerfumesAdmin.length})`, icon: Sparkles },
             { id: 'orders', label: `Orders (${orders.length})`, icon: Package },
+            { id: 'customers', label: `Customers (${customers.length})`, icon: Users },
             { id: 'coupons', label: `Coupons (${coupons.length})`, icon: TicketPercent },
             { id: 'settings', label: 'Store Settings', icon: Settings }
           ].map((tab) => {
@@ -787,7 +803,7 @@ export const AdminDashboardPage: React.FC = () => {
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <select
                           value={order.orderStatus}
                           onChange={(e) =>
@@ -802,6 +818,15 @@ export const AdminDashboardPage: React.FC = () => {
                           ))}
                         </select>
 
+                        <button
+                          type="button"
+                          onClick={() => setSelectedReceiptOrder(order)}
+                          className="px-3.5 py-2 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-[#1A1513] text-xs font-semibold rounded flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Printer className="w-3.5 h-3.5 text-[#9A752C]" />
+                          <span>Download / Print Receipt</span>
+                        </button>
+
                         <a
                           href={customerWaUrl}
                           target="_blank"
@@ -811,6 +836,15 @@ export const AdminDashboardPage: React.FC = () => {
                           <MessageCircle className="w-3.5 h-3.5" />
                           <span>WhatsApp Customer</span>
                         </a>
+
+                        <button
+                          type="button"
+                          onClick={() => setOrderToDelete(order)}
+                          className="p-2 text-red-700 hover:bg-red-50 border border-red-200 rounded transition-colors cursor-pointer"
+                          title="Delete Order Record"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
                       </div>
                     </div>
 
@@ -852,6 +886,112 @@ export const AdminDashboardPage: React.FC = () => {
                   </div>
                 );
               })}
+            </div>
+          </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* TAB 4: CUSTOMERS MANAGEMENT & DELETE CONTROL */}
+        {/* =================================================================== */}
+        {activeTab === 'customers' && (
+          <div className="space-y-6">
+            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 luxury-shadow">
+              <div>
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  Patron Directory &amp; Customer Control ({customers.length})
+                </h2>
+                <p className="text-xs text-[#524E48] mt-1">
+                  View registered patrons and checkout customers, track lifetime spend, or permanently delete spam/test records.
+                </p>
+              </div>
+
+              <div className="relative w-full md:w-80">
+                <Search className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={customerSearchQuery}
+                  onChange={(e) => setCustomerSearchQuery(e.target.value)}
+                  placeholder="Search by Name, Email, or Phone..."
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+            </div>
+
+            <div className="bg-white border border-[#E6DCB8] rounded-lg overflow-hidden luxury-shadow">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#F8F5EE] border-b border-[#E6DCB8] text-[#524E48] uppercase tracking-wider">
+                      <th className="py-3.5 px-4">Full Name</th>
+                      <th className="py-3.5 px-4">Email Address</th>
+                      <th className="py-3.5 px-4">Phone Number</th>
+                      <th className="py-3.5 px-4">Joined Date</th>
+                      <th className="py-3.5 px-4 text-center">Total Orders</th>
+                      <th className="py-3.5 px-4 text-right">Total Spend (₹)</th>
+                      <th className="py-3.5 px-4 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E6DCB8]">
+                    {customers
+                      .filter((cust) => {
+                        const q = customerSearchQuery.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          cust.fullName.toLowerCase().includes(q) ||
+                          cust.email.toLowerCase().includes(q) ||
+                          cust.phone.toLowerCase().includes(q)
+                        );
+                      })
+                      .map((cust) => {
+                        const cleanEmail = cust.email.trim().toLowerCase();
+                        const cleanPhone = cust.phone.replace(/\D/g, '').slice(-10);
+                        const customerOrders = orders.filter((o) => {
+                          const oEmail = (o.email || '').trim().toLowerCase();
+                          const oPhone = (o.phone || '').replace(/\D/g, '').slice(-10);
+                          return (
+                            (cleanEmail && oEmail === cleanEmail) ||
+                            (cleanPhone && oPhone === cleanPhone)
+                          );
+                        });
+                        const totalSpend = customerOrders
+                          .filter((o) => o.orderStatus !== 'Cancelled')
+                          .reduce((sum, o) => sum + Number(o.totalAmount || 0), 0);
+
+                        return (
+                          <tr key={cust.id} className="hover:bg-[#FAF9F6] transition-colors">
+                            <td className="py-3.5 px-4">
+                              <span className="font-serif-luxury text-base font-bold text-[#1A1513] block">
+                                {cust.fullName}
+                              </span>
+                            </td>
+                            <td className="py-3.5 px-4 text-[#524E48]">{cust.email}</td>
+                            <td className="py-3.5 px-4 font-mono-tabular text-[#1A1513]">
+                              {cust.phone ? `+91 ${cust.phone}` : '—'}
+                            </td>
+                            <td className="py-3.5 px-4 text-[#524E48]">{cust.createdAt}</td>
+                            <td className="py-3.5 px-4 text-center font-mono-tabular font-bold text-[#1A1513]">
+                              {customerOrders.length}
+                            </td>
+                            <td className="py-3.5 px-4 text-right font-mono-tabular font-bold text-[#9A752C]">
+                              {formatINR(totalSpend)}
+                            </td>
+                            <td className="py-3.5 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => setCustomerToDelete(cust)}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-semibold text-xs transition-colors cursor-pointer"
+                                title="Delete Customer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                <span>Delete</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}
@@ -1475,6 +1615,114 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {/* ===================================================================== */}
+      {/* CUSTOMER DELETE CONFIRMATION MODAL */}
+      {/* ===================================================================== */}
+      {customerToDelete && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-[#1A1513]/55 backdrop-blur-xs"
+            onClick={() => setCustomerToDelete(null)}
+          />
+          <div className="relative w-full max-w-md bg-white border border-[#C5A059] rounded-lg p-6 space-y-4 z-10 luxury-shadow-lg">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  Delete Customer Record?
+                </h3>
+                <p className="text-xs text-[#524E48] mt-1 leading-relaxed">
+                  Are you sure you want to delete this customer record for{' '}
+                  <strong className="text-[#1A1513]">{customerToDelete.fullName}</strong> (
+                  {customerToDelete.email})? This will permanently remove their profile from Supabase and the admin directory.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E6DCB8]">
+              <button
+                type="button"
+                onClick={() => setCustomerToDelete(null)}
+                className="px-4 py-2 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = customerToDelete;
+                  setCustomerToDelete(null);
+                  const res = await deleteCustomerAdmin(target.id, target.email);
+                  showToast(res.message);
+                }}
+                className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+              >
+                Yes, Delete Customer
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* ORDER DELETE CONFIRMATION MODAL */}
+      {/* ===================================================================== */}
+      {orderToDelete && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-[#1A1513]/55 backdrop-blur-xs"
+            onClick={() => setOrderToDelete(null)}
+          />
+          <div className="relative w-full max-w-md bg-white border border-[#C5A059] rounded-lg p-6 space-y-4 z-10 luxury-shadow-lg">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  Delete Order {orderToDelete.orderNumber}?
+                </h3>
+                <p className="text-xs text-[#524E48] mt-1 leading-relaxed">
+                  Are you sure you want to permanently delete Order{' '}
+                  <strong className="text-[#1A1513]">{orderToDelete.orderNumber}</strong> placed by{' '}
+                  <strong className="text-[#1A1513]">{orderToDelete.customerName}</strong>?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E6DCB8]">
+              <button
+                type="button"
+                onClick={() => setOrderToDelete(null)}
+                className="px-4 py-2 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = orderToDelete;
+                  setOrderToDelete(null);
+                  const res = await deleteOrderAdmin(target.id);
+                  showToast(res.message);
+                }}
+                className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+              >
+                Yes, Delete Order
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* ROYAL ORDER RECEIPT MODAL */}
+      {/* ===================================================================== */}
+      <OrderReceiptModal
+        order={selectedReceiptOrder}
+        onClose={() => setSelectedReceiptOrder(null)}
+      />
     </div>
   );
 };

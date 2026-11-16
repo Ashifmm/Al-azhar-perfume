@@ -270,7 +270,7 @@ export const CartDrawer: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex justify-between text-sm font-bold text-[#1A1513] pt-2 border-t border-[#E6DCB8]">
-                  <span>Total Payable (Incl. GST)</span>
+                  <span>Total Payable</span>
                   <span className="font-mono-tabular text-base text-[#9A752C]">
                     {formatINR(totalAmount)}
                   </span>

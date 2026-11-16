@@ -150,3 +150,12 @@ export interface StoreSettings {
   free_shipping_threshold: number;
   shipping_charge: number;
 }
+
+export interface CustomerProfile {
+  id: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  createdAt: string;
+}
+

@@ -1,0 +1,495 @@
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  User,
+  Mail,
+  Phone,
+  Lock,
+  Package,
+  Printer,
+  MessageCircle,
+  LogOut,
+  ShoppingBag,
+  CheckCircle2,
+  ArrowRight,
+  Clock
+} from 'lucide-react';
+import { useStore } from '../context/StoreContext';
+import { ConfirmedOrder } from '../types/perfume';
+import { BrandCrest } from '../components/BrandCrest';
+import { OrderReceiptModal } from '../components/OrderReceiptModal';
+
+export const CustomerAuthPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { currentCustomer, loginCustomer, registerCustomer, storeSettings } = useStore();
+
+  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (currentCustomer) {
+      navigate('/account', { replace: true });
+    }
+  }, [currentCustomer, navigate]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setLoading(true);
+
+    try {
+      if (mode === 'signin') {
+        const res = await loginCustomer(email, password);
+        if (!res.ok) {
+          setErrorMsg(res.message);
+        } else {
+          navigate('/account');
+        }
+      } else {
+        const cleanDigits = phone.replace(/\D/g, '');
+        if (cleanDigits.length < 10) {
+          setErrorMsg('Please enter a valid 10-digit mobile number.');
+          setLoading(false);
+          return;
+        }
+        const res = await registerCustomer(
+          fullName.trim(),
+          email.trim(),
+          cleanDigits.slice(-10),
+          password
+        );
+        if (!res.ok) {
+          setErrorMsg(res.message);
+        } else {
+          navigate('/account');
+        }
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="bg-[#FAF9F6] min-h-[82vh] flex items-center justify-center py-12 px-4 sm:px-8">
+      <div className="w-full max-w-md bg-white border border-[#C5A059] rounded-lg p-6 sm:p-8 space-y-6 luxury-shadow-lg">
+        {/* Brand Crest & Heading */}
+        <div className="text-center space-y-2">
+          <div className="flex justify-center">
+            <BrandCrest alt={storeSettings.store_name} className="w-16 h-16" />
+          </div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#9A752C]">
+            Private Collector Vault
+          </p>
+          <h1 className="font-serif-luxury text-3xl font-bold text-[#1A1513]">
+            {mode === 'signin' ? 'Patron Sign In' : 'Create Patron Account'}
+          </h1>
+          <p className="text-xs text-[#524E48]">
+            Access your saved fragrance orders, instant checkout details, and royal order receipts.
+          </p>
+        </div>
+
+        {/* Mode Switch Tabs */}
+        <div className="grid grid-cols-2 gap-1 p-1 bg-[#F8F5EE] border border-[#E6DCB8] rounded-lg">
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signin');
+              setErrorMsg(null);
+            }}
+            className={`py-2.5 text-xs font-semibold uppercase tracking-wider rounded transition-colors cursor-pointer ${
+              mode === 'signin'
+                ? 'bg-[#C5A059] text-white shadow-xs'
+                : 'text-[#524E48] hover:text-[#1A1513]'
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode('signup');
+              setErrorMsg(null);
+            }}
+            className={`py-2.5 text-xs font-semibold uppercase tracking-wider rounded transition-colors cursor-pointer ${
+              mode === 'signup'
+                ? 'bg-[#C5A059] text-white shadow-xs'
+                : 'text-[#524E48] hover:text-[#1A1513]'
+            }`}
+          >
+            Create Account
+          </button>
+        </div>
+
+        {errorMsg && (
+          <div className="p-3.5 rounded bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
+            {errorMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-4">
+          {mode === 'signup' && (
+            <div>
+              <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                Full Name *
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="Enter your full name"
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+              Email Address *
+            </label>
+            <div className="relative">
+              <Mail className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter your email address"
+                className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+              />
+            </div>
+          </div>
+
+          {mode === 'signup' && (
+            <div>
+              <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                10-Digit Mobile Number *
+              </label>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="tel"
+                  required
+                  maxLength={10}
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
+                  placeholder="9876543210"
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+              Password *
+            </label>
+            <div className="relative">
+              <Lock className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Minimum 6 characters"
+                className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full py-3.5 px-6 gold-foil-btn text-white font-semibold text-xs uppercase tracking-wider rounded transition-all cursor-pointer min-h-[44px]"
+          >
+            {loading
+              ? 'Authenticating...'
+              : mode === 'signin'
+              ? 'Sign In to My Account'
+              : 'Create My Royal Account'}
+          </button>
+        </form>
+
+        <div className="pt-4 border-t border-[#E6DCB8] text-center">
+          <Link
+            to="/shop"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9A752C] hover:underline"
+          >
+            <span>Continue Exploring 83 Luxury Perfumes</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const CustomerAccountPage: React.FC = () => {
+  const navigate = useNavigate();
+  const {
+    currentCustomer,
+    logoutCustomer,
+    orders,
+    formatINR,
+    storeSettings,
+    buildWhatsAppOrderConfirmUrl
+  } = useStore();
+
+  const [selectedReceiptOrder, setSelectedReceiptOrder] = useState<ConfirmedOrder | null>(null);
+
+  useEffect(() => {
+    if (!currentCustomer) {
+      navigate('/account/login', { replace: true });
+    }
+  }, [currentCustomer, navigate]);
+
+  if (!currentCustomer) return null;
+
+  const cleanCustomerEmail = currentCustomer.email.trim().toLowerCase();
+  const cleanCustomerPhone = currentCustomer.phone.replace(/\D/g, '').slice(-10);
+
+  const myOrders = orders.filter((order) => {
+    const orderEmail = (order.email || '').trim().toLowerCase();
+    const orderPhone = (order.phone || '').replace(/\D/g, '').slice(-10);
+    return (
+      (cleanCustomerEmail && orderEmail === cleanCustomerEmail) ||
+      (cleanCustomerPhone && orderPhone === cleanCustomerPhone)
+    );
+  });
+
+  const handleSignOut = async () => {
+    await logoutCustomer();
+    navigate('/account/login');
+  };
+
+  return (
+    <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-10 lg:py-16">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-8 space-y-10">
+        {/* Top Patron Welcome Banner */}
+        <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 luxury-shadow">
+          <div className="flex items-start sm:items-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-[#F8F5EE] border border-[#C5A059] flex items-center justify-center text-[#9A752C] font-serif-luxury text-2xl font-bold shrink-0">
+              {currentCustomer.fullName.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#9A752C]">
+                Private Patron Account
+              </p>
+              <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#1A1513] mt-0.5">
+                Welcome, {currentCustomer.fullName}
+              </h1>
+              <div className="flex flex-wrap items-center gap-3 text-xs text-[#524E48] mt-1">
+                <span>{currentCustomer.email}</span>
+                {currentCustomer.phone && (
+                  <>
+                    <span>·</span>
+                    <span className="font-mono-tabular">+91 {currentCustomer.phone}</span>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              to="/shop"
+              className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 transition-colors min-h-[44px]"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>Explore Flacons</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="px-4 py-2.5 bg-white hover:bg-red-50 border border-[#E6DCB8] text-red-700 text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 transition-colors cursor-pointer min-h-[44px]"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </div>
+
+        {/* My Orders History */}
+        <div className="space-y-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1A1513]">
+                My Orders &amp; Royal Receipts ({myOrders.length})
+              </h2>
+              <p className="text-xs text-[#524E48] mt-1">
+                Track live shipment status, download official order receipts, or connect with our WhatsApp concierge.
+              </p>
+            </div>
+          </div>
+
+          {myOrders.length === 0 ? (
+            <div className="bg-white border border-[#E6DCB8] rounded-lg p-10 text-center space-y-4 luxury-shadow">
+              <Package className="w-12 h-12 text-[#C5A059] mx-auto" />
+              <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                No Orders Recorded Yet
+              </h3>
+              <p className="text-sm text-[#524E48] max-w-md mx-auto">
+                Orders placed using <strong className="text-[#1A1513]">{currentCustomer.email}</strong> or{' '}
+                <strong className="text-[#1A1513]">+91 {currentCustomer.phone}</strong> will automatically appear here with instant receipt downloads.
+              </p>
+              <div className="pt-2">
+                <Link
+                  to="/shop"
+                  className="inline-flex items-center gap-2 px-6 py-3 gold-foil-btn text-white text-xs font-semibold uppercase tracking-wider rounded"
+                >
+                  <span>Discover Our 83 Fragrances</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {myOrders.map((order) => {
+                const trackWaUrl = buildWhatsAppOrderConfirmUrl(order);
+                const statusBadgeStyle =
+                  order.orderStatus === 'Delivered'
+                    ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                    : order.orderStatus === 'Shipped'
+                    ? 'bg-blue-50 text-blue-800 border-blue-300'
+                    : order.orderStatus === 'Cancelled'
+                    ? 'bg-red-50 text-red-800 border-red-300'
+                    : 'bg-[#F8F5EE] text-[#9A752C] border-[#C5A059]';
+
+                return (
+                  <div
+                    key={order.id}
+                    className="bg-white border border-[#E6DCB8] rounded-lg p-6 space-y-5 luxury-shadow"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E6DCB8]">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="font-mono-tabular text-lg font-bold text-[#9A752C]">
+                            {order.orderNumber}
+                          </span>
+                          <span className="text-xs text-[#524E48] flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-[#C5A059]" />
+                            {order.createdAt}
+                          </span>
+                          <span
+                            className={`px-3 py-0.5 rounded-full text-xs font-semibold border ${statusBadgeStyle}`}
+                          >
+                            {order.orderStatus}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#524E48] mt-1">
+                          Payment: <strong className="text-[#1A1513]">{order.paymentMethod}</strong> ({order.paymentStatus}) · Delivery to{' '}
+                          <strong className="text-[#1A1513]">
+                            {order.city}, {order.state} ({order.pincode})
+                          </strong>
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedReceiptOrder(order)}
+                          className="px-4 py-2.5 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 transition-colors cursor-pointer min-h-[42px]"
+                        >
+                          <Printer className="w-4 h-4 text-[#9A752C]" />
+                          <span>Download / Print Receipt</span>
+                        </button>
+
+                        <a
+                          href={trackWaUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 transition-colors min-h-[42px]"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                          <span>Track on WhatsApp</span>
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Ordered Perfumes List */}
+                    <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start text-xs">
+                      <div className="md:col-span-7 space-y-2">
+                        <p className="font-semibold uppercase tracking-wider text-[#9A752C]">
+                          Ordered Perfumes
+                        </p>
+                        <div className="divide-y divide-[#E6DCB8] border border-[#E6DCB8] rounded bg-[#FAF9F6] px-4">
+                          {order.orderItems.map((item, idx) => (
+                            <div
+                              key={idx}
+                              className="py-2.5 flex items-center justify-between gap-4"
+                            >
+                              <div>
+                                <p className="font-serif-luxury text-base font-bold text-[#1A1513]">
+                                  {item.productTitle}
+                                </p>
+                                <p className="text-[#524E48]">
+                                  Size: <strong className="font-mono-tabular">{item.sizeMl}ml</strong> · Qty: {item.quantity}
+                                </p>
+                              </div>
+                              <span className="font-mono-tabular font-bold text-[#1A1513]">
+                                {formatINR(item.price * item.quantity)}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="md:col-span-5 bg-[#FAF9F6] border border-[#E6DCB8] rounded p-4 space-y-2">
+                        <p className="font-semibold uppercase tracking-wider text-[#9A752C]">
+                          Order Summary
+                        </p>
+                        <div className="flex justify-between text-[#524E48]">
+                          <span>Items Subtotal</span>
+                          <span className="font-mono-tabular text-[#1A1513]">
+                            {formatINR(order.subtotal || order.totalAmount)}
+                          </span>
+                        </div>
+                        {order.discountAmount > 0 && (
+                          <div className="flex justify-between text-[#9A752C]">
+                            <span>Coupon Savings</span>
+                            <span className="font-mono-tabular">
+                              -{formatINR(order.discountAmount)}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex justify-between text-[#524E48]">
+                          <span>Shipping Fee</span>
+                          <span className="font-mono-tabular text-[#1A1513]">
+                            {order.shippingFee === 0
+                              ? 'Complimentary'
+                              : formatINR(order.shippingFee)}
+                          </span>
+                        </div>
+                        <div className="pt-2 border-t border-[#E6DCB8] flex justify-between font-bold text-sm text-[#1A1513]">
+                          <span>Final Payable Amount</span>
+                          <span className="font-mono-tabular text-[#9A752C]">
+                            {formatINR(order.totalAmount)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Royal Order Receipt Modal */}
+      <OrderReceiptModal
+        order={selectedReceiptOrder}
+        onClose={() => setSelectedReceiptOrder(null)}
+      />
+    </div>
+  );
+};

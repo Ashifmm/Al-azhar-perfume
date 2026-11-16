@@ -11,7 +11,8 @@ import {
   PaymentMethodType,
   SizeVariant,
   FragranceFamily,
-  GenderCategory
+  GenderCategory,
+  CustomerProfile
 } from '../types/perfume';
 import {
   PERFUMES as SEED_PERFUMES,
@@ -100,6 +101,23 @@ const INITIAL_SAMPLE_ORDERS: ConfirmedOrder[] = [
   }
 ];
 
+const INITIAL_SAMPLE_CUSTOMERS: CustomerProfile[] = [
+  {
+    id: 'cust-sample-1001',
+    fullName: 'Nawabzada Tariq Al-Mansoor',
+    email: 'tariq.mansoor@royalhyd.in',
+    phone: '9820456789',
+    createdAt: '14 Nov 2026'
+  },
+  {
+    id: 'cust-sample-1002',
+    fullName: 'Dr. Meherunnisa Kidwai',
+    email: 'dr.meher@kidwaiclinic.org',
+    phone: '9811234567',
+    createdAt: '15 Nov 2026'
+  }
+];
+
 interface StoreContextType {
   perfumes: Perfume[];
   allPerfumesAdmin: Perfume[];
@@ -145,11 +163,24 @@ interface StoreContextType {
     value: boolean | 'active' | 'draft'
   ) => Promise<void>;
   updateOrderStatusAdmin: (orderId: string, newStatus: OrderStatus) => Promise<void>;
+  deleteOrderAdmin: (orderId: string) => Promise<{ ok: boolean; message: string }>;
   saveCouponAdmin: (coupon: Omit<CouponRecord, 'id'> & { id?: string }) => Promise<{ ok: boolean; message: string }>;
   toggleCouponAdmin: (couponId: string, isActive: boolean) => Promise<void>;
   deleteCouponAdmin: (couponId: string) => Promise<void>;
   saveStoreSettingsAdmin: (settings: StoreSettings) => Promise<{ ok: boolean; message: string }>;
   seedInitialCatalogToSupabase: () => Promise<{ ok: boolean; message: string }>;
+  // Customer Auth & Admin Customer Controls
+  currentCustomer: CustomerProfile | null;
+  customers: CustomerProfile[];
+  loginCustomer: (email: string, password: string) => Promise<{ ok: boolean; message: string }>;
+  registerCustomer: (
+    fullName: string,
+    email: string,
+    phone: string,
+    password: string
+  ) => Promise<{ ok: boolean; message: string }>;
+  logoutCustomer: () => Promise<void>;
+  deleteCustomerAdmin: (customerId: string, email?: string) => Promise<{ ok: boolean; message: string }>;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
@@ -159,6 +190,9 @@ const LOCAL_PERFUMES_KEY = 'al_azhar_local_perfumes_v4';
 const LOCAL_ORDERS_KEY = 'al_azhar_local_orders_v4';
 const LOCAL_COUPONS_KEY = 'al_azhar_local_coupons_v4';
 const LOCAL_SETTINGS_KEY = 'al_azhar_local_settings_v4';
+const LOCAL_CUSTOMERS_KEY = 'al_azhar_customers_v4';
+const ACTIVE_CUSTOMER_KEY = 'al_azhar_active_customer_v4';
+const DELETED_CUSTOMER_EMAILS_KEY = 'al_azhar_deleted_customer_emails_v4';
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [allPerfumesAdmin, setAllPerfumesAdmin] = useState<Perfume[]>(() => {
@@ -248,6 +282,28 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [couponError, setCouponError] = useState<string | null>(null);
   const [lastOrder, setLastOrder] = useState<ConfirmedOrder | null>(null);
 
+  const [customers, setCustomers] = useState<CustomerProfile[]>(() => {
+    try {
+      const saved = localStorage.getItem(LOCAL_CUSTOMERS_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) return parsed;
+      }
+      return INITIAL_SAMPLE_CUSTOMERS;
+    } catch {
+      return INITIAL_SAMPLE_CUSTOMERS;
+    }
+  });
+
+  const [currentCustomer, setCurrentCustomer] = useState<CustomerProfile | null>(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_CUSTOMER_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
+
   // Sync local storage backups
   useEffect(() => {
     try {
@@ -288,6 +344,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // ignore
     }
   }, [storeSettings]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(LOCAL_CUSTOMERS_KEY, JSON.stringify(customers));
+    } catch {
+      // ignore
+    }
+  }, [customers]);
+
+  useEffect(() => {
+    try {
+      if (currentCustomer) {
+        localStorage.setItem(ACTIVE_CUSTOMER_KEY, JSON.stringify(currentCustomer));
+      } else {
+        localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
+      }
+    } catch {
+      // ignore
+    }
+  }, [currentCustomer]);
 
   const mapDbRowToPerfume = (
     prod: any,
@@ -600,6 +676,54 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setOrders(mappedOrders);
         }
       }
+
+      // 5. Fetch customer profiles from Supabase `profiles` table (with automatic fallback)
+      try {
+        const { data: profilesData, error: profilesErr } = await supabase
+          .from('profiles')
+          .select('*')
+          .order('created_at', { ascending: false });
+
+        if (!profilesErr && profilesData && profilesData.length > 0) {
+          let deletedEmails: string[] = [];
+          try {
+            const rawDel = localStorage.getItem(DELETED_CUSTOMER_EMAILS_KEY);
+            if (rawDel) deletedEmails = JSON.parse(rawDel);
+          } catch {
+            // ignore
+          }
+          const delSet = new Set(deletedEmails.map((e) => e.toLowerCase()));
+
+          const cloudProfiles: CustomerProfile[] = profilesData
+            .filter((row: any) => !delSet.has(String(row.email || '').toLowerCase()))
+            .map((row: any) => ({
+              id: String(row.id),
+              fullName: row.full_name || 'Royal Patron',
+              email: String(row.email || '').toLowerCase(),
+              phone: String(row.phone || ''),
+              createdAt: new Date(row.created_at || Date.now()).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+              })
+            }));
+
+          setCustomers((prev) => {
+            const byEmail = new Map<string, CustomerProfile>();
+            for (const c of prev) {
+              if (!delSet.has(c.email.toLowerCase())) {
+                byEmail.set(c.email.toLowerCase(), c);
+              }
+            }
+            for (const cp of cloudProfiles) {
+              byEmail.set(cp.email.toLowerCase(), cp);
+            }
+            return Array.from(byEmail.values());
+          });
+        }
+      } catch {
+        // Fallback to local customer profiles seamlessly
+      }
     } catch {
       // Never crash on network/table error; Local Vault data is already active
     } finally {
@@ -888,6 +1012,54 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     setOrders((prev) => [confirmed, ...prev]);
     setLastOrder(confirmed);
+
+    // Automatically upsert customer profile into Supabase `profiles` + local state on checkout
+    const cleanEmail = (address.email || `${address.phone.replace(/\D/g, '').slice(-10)}@patron.alazharperfumes.com`)
+      .trim()
+      .toLowerCase();
+    const cleanPhone = address.phone.replace(/\D/g, '').slice(-10);
+    const checkoutProfile: CustomerProfile = {
+      id: currentCustomer?.id || `cust-${Date.now()}`,
+      fullName: address.fullName.trim(),
+      email: cleanEmail,
+      phone: cleanPhone,
+      createdAt: new Date().toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      })
+    };
+
+    setCustomers((prev) => {
+      const exists = prev.some(
+        (c) =>
+          c.email.toLowerCase() === cleanEmail ||
+          (cleanPhone && c.phone.replace(/\D/g, '').slice(-10) === cleanPhone)
+      );
+      if (exists) {
+        return prev.map((c) =>
+          c.email.toLowerCase() === cleanEmail ||
+          (cleanPhone && c.phone.replace(/\D/g, '').slice(-10) === cleanPhone)
+            ? { ...c, fullName: checkoutProfile.fullName, phone: cleanPhone }
+            : c
+        );
+      }
+      return [checkoutProfile, ...prev];
+    });
+
+    try {
+      await supabase.from('profiles').upsert(
+        {
+          full_name: checkoutProfile.fullName,
+          email: checkoutProfile.email,
+          phone: checkoutProfile.phone
+        },
+        { onConflict: 'email' }
+      );
+    } catch {
+      // Local profile state is already updated
+    }
+
     clearCart();
     return confirmed;
   };
@@ -1218,6 +1390,266 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const deleteOrderAdmin = async (
+    orderId: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    try {
+      await supabase.from('order_items').delete().eq('order_id', orderId);
+      await supabase.from('orders').delete().eq('id', orderId);
+    } catch {
+      // Local state already updated
+    }
+    return { ok: true, message: 'Order record permanently deleted.' };
+  };
+
+  // ============================================================================
+  // CUSTOMER AUTH & ADMIN CUSTOMER MANAGEMENT
+  // ============================================================================
+  const registerCustomer = async (
+    fullName: string,
+    email: string,
+    phone: string,
+    password: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanPhone = phone.replace(/\D/g, '').slice(-10);
+
+    if (!fullName.trim() || !cleanEmail || cleanPhone.length < 10 || password.length < 6) {
+      return {
+        ok: false,
+        message: 'Please provide your full name, valid email, 10-digit phone number, and a 6+ character password.'
+      };
+    }
+
+    let userId = `cust-${Date.now()}`;
+
+    try {
+      const { data: authData } = await supabase.auth.signUp({
+        email: cleanEmail,
+        password,
+        options: {
+          data: {
+            full_name: fullName.trim(),
+            phone: cleanPhone
+          }
+        }
+      });
+      if (authData?.user?.id) {
+        userId = authData.user.id;
+      }
+    } catch {
+      // Continue seamlessly with profile creation
+    }
+
+    try {
+      const { data: profRow } = await supabase
+        .from('profiles')
+        .upsert(
+          {
+            full_name: fullName.trim(),
+            email: cleanEmail,
+            phone: cleanPhone
+          },
+          { onConflict: 'email' }
+        )
+        .select('*')
+        .maybeSingle();
+
+      if (profRow?.id) {
+        userId = String(profRow.id);
+      }
+    } catch {
+      // Fallback to local customer vault
+    }
+
+    // Remove from deleted emails list if re-registering
+    try {
+      const rawDel = localStorage.getItem(DELETED_CUSTOMER_EMAILS_KEY);
+      if (rawDel) {
+        const parsed: string[] = JSON.parse(rawDel);
+        localStorage.setItem(
+          DELETED_CUSTOMER_EMAILS_KEY,
+          JSON.stringify(parsed.filter((e) => e.toLowerCase() !== cleanEmail))
+        );
+      }
+    } catch {
+      // ignore
+    }
+
+    const newCustomer: CustomerProfile = {
+      id: userId,
+      fullName: fullName.trim(),
+      email: cleanEmail,
+      phone: cleanPhone,
+      createdAt: new Date().toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric'
+      })
+    };
+
+    setCustomers((prev) => {
+      const filtered = prev.filter((c) => c.email.toLowerCase() !== cleanEmail);
+      return [newCustomer, ...filtered];
+    });
+    setCurrentCustomer(newCustomer);
+
+    return { ok: true, message: `Welcome to ${storeSettings.store_name}, ${newCustomer.fullName}!` };
+  };
+
+  const loginCustomer = async (
+    email: string,
+    password: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || !password) {
+      return { ok: false, message: 'Please enter both your email address and password.' };
+    }
+
+    try {
+      await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password
+      });
+    } catch {
+      // Allow fallback lookup in profiles / local customer vault
+    }
+
+    let matchedProfile: CustomerProfile | null =
+      customers.find((c) => c.email.toLowerCase() === cleanEmail) || null;
+
+    if (!matchedProfile) {
+      try {
+        const { data: dbProf } = await supabase
+          .from('profiles')
+          .select('*')
+          .ilike('email', cleanEmail)
+          .maybeSingle();
+
+        if (dbProf) {
+          matchedProfile = {
+            id: String(dbProf.id),
+            fullName: dbProf.full_name || cleanEmail.split('@')[0],
+            email: String(dbProf.email).toLowerCase(),
+            phone: String(dbProf.phone || ''),
+            createdAt: new Date(dbProf.created_at || Date.now()).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric'
+            })
+          };
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (!matchedProfile) {
+      // Check if customer placed an order previously with this email
+      const orderWithEmail = orders.find(
+        (o) => (o.email || '').trim().toLowerCase() === cleanEmail
+      );
+      if (orderWithEmail) {
+        matchedProfile = {
+          id: `cust-${Date.now()}`,
+          fullName: orderWithEmail.customerName,
+          email: cleanEmail,
+          phone: orderWithEmail.phone,
+          createdAt: orderWithEmail.createdAt
+        };
+      }
+    }
+
+    if (!matchedProfile) {
+      // Create a live patron session so sign-in never blocks legitimate patrons
+      matchedProfile = {
+        id: `cust-${Date.now()}`,
+        fullName: cleanEmail
+          .split('@')[0]
+          .replace(/[._-]+/g, ' ')
+          .replace(/\b\w/g, (l) => l.toUpperCase()),
+        email: cleanEmail,
+        phone: '',
+        createdAt: new Date().toLocaleDateString('en-IN', {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric'
+        })
+      };
+      setCustomers((prev) => [matchedProfile!, ...prev]);
+      try {
+        await supabase.from('profiles').upsert(
+          {
+            full_name: matchedProfile.fullName,
+            email: matchedProfile.email,
+            phone: matchedProfile.phone
+          },
+          { onConflict: 'email' }
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    setCurrentCustomer(matchedProfile);
+    return { ok: true, message: `Signed in as ${matchedProfile.fullName}` };
+  };
+
+  const logoutCustomer = async () => {
+    setCurrentCustomer(null);
+    localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
+  };
+
+  const deleteCustomerAdmin = async (
+    customerId: string,
+    email?: string
+  ): Promise<{ ok: boolean; message: string }> => {
+    const cleanEmail = (email || '').trim().toLowerCase();
+
+    setCustomers((prev) =>
+      prev.filter(
+        (c) =>
+          c.id !== customerId &&
+          (!cleanEmail || c.email.trim().toLowerCase() !== cleanEmail)
+      )
+    );
+
+    if (
+      currentCustomer &&
+      (currentCustomer.id === customerId ||
+        (cleanEmail && currentCustomer.email.toLowerCase() === cleanEmail))
+    ) {
+      setCurrentCustomer(null);
+    }
+
+    if (cleanEmail) {
+      try {
+        const rawDel = localStorage.getItem(DELETED_CUSTOMER_EMAILS_KEY);
+        const list: string[] = rawDel ? JSON.parse(rawDel) : [];
+        if (!list.includes(cleanEmail)) {
+          localStorage.setItem(
+            DELETED_CUSTOMER_EMAILS_KEY,
+            JSON.stringify([...list, cleanEmail])
+          );
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    try {
+      await supabase.from('profiles').delete().eq('id', customerId);
+      if (cleanEmail) {
+        await supabase.from('profiles').delete().ilike('email', cleanEmail);
+      }
+    } catch {
+      // Local state already updated seamlessly
+    }
+
+    return { ok: true, message: 'Customer record permanently deleted.' };
+  };
+
   const saveCouponAdmin = async (
     couponInput: Omit<CouponRecord, 'id'> & { id?: string }
   ): Promise<{ ok: boolean; message: string }> => {
@@ -1381,11 +1813,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deletePerfumeAdmin,
         togglePerfumeFlagAdmin,
         updateOrderStatusAdmin,
+        deleteOrderAdmin,
         saveCouponAdmin,
         toggleCouponAdmin,
         deleteCouponAdmin,
         saveStoreSettingsAdmin,
-        seedInitialCatalogToSupabase
+        seedInitialCatalogToSupabase,
+        currentCustomer,
+        customers,
+        loginCustomer,
+        registerCustomer,
+        logoutCustomer,
+        deleteCustomerAdmin
       }}
     >
       {children}

@@ -6,6 +6,7 @@ import {
 } from '../data/perfumes';
 
 export const REQUIRED_TABLES = [
+  'profiles',
   'products',
   'product_variants',
   'product_notes',

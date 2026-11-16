@@ -218,7 +218,7 @@ export const ProductDetailPage: React.FC = () => {
                   )}
                 </div>
                 <p className="text-xs text-[#524E48] mt-1">
-                  Inclusive of all taxes · Free Express Delivery above{' '}
+                  Official Atelier Pricing · Free Express Delivery above{' '}
                   {formatINR(storeSettings.free_shipping_threshold)}
                 </p>
               </div>

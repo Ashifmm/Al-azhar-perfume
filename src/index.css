@@ -214,3 +214,45 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #C5A059;
 }
+
+@keyframes slideInFromLeft {
+  from {
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-drawer-slide {
+  animation: slideInFromLeft 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform;
+}
+
+/* Print Stylesheet for Royal Order Receipt */
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  #printable-royal-receipt,
+  #printable-royal-receipt * {
+    visibility: visible !important;
+  }
+  #printable-royal-receipt {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 20px !important;
+    box-shadow: none !important;
+    border: 1px solid #C5A059 !important;
+    background: #FFFFFF !important;
+    color: #1A1513 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
+
