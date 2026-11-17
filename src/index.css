@@ -229,30 +229,60 @@
   will-change: transform;
 }
 
-/* Print Stylesheet for Royal Order Receipt */
+/* Print Stylesheet for Royal Order Receipt (Zero Blank Pages / Unclipped Portal) */
+#printable-royal-receipt-portal {
+  display: none;
+}
+
 @media print {
-  body * {
-    visibility: hidden !important;
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
   }
-  #printable-royal-receipt,
-  #printable-royal-receipt * {
-    visibility: visible !important;
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  #printable-royal-receipt {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+
+  body > *:not(#printable-royal-receipt-portal),
+  #root {
+    display: none !important;
+  }
+
+  #printable-royal-receipt-portal {
+    display: block !important;
+    position: static !important;
+    overflow: visible !important;
+    height: auto !important;
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
-    padding: 20px !important;
+    padding: 0 !important;
     box-shadow: none !important;
-    border: 1px solid #C5A059 !important;
     background: #FFFFFF !important;
-    color: #1A1513 !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
+
+  #printable-royal-receipt-portal * {
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
   .no-print {
     display: none !important;
   }
 }
+
 

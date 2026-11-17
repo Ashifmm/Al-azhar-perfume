@@ -39,7 +39,8 @@ import {
   CustomerProfile,
   HomepageFeatureBadge,
   HomepageCategoryItem,
-  HeroSpotlightConfig
+  HeroSpotlightConfig,
+  ProductReview
 } from '../types/perfume';
 import {
   getCustomUploadedImages,
@@ -58,6 +59,7 @@ type AdminTab =
   | 'hero'
   | 'orders'
   | 'customers'
+  | 'reviews'
   | 'coupons'
   | 'settings';
 const GENDERS: GenderCategory[] = ['Unisex', 'Men', 'Women'];
@@ -161,6 +163,7 @@ export const AdminDashboardPage: React.FC = () => {
     deletePerfumeAdmin,
     togglePerfumeFlagAdmin,
     updateHomepageCurationAdmin,
+    setAllHomepageVisibilityAdmin,
     saveHomepageCategoryAdmin,
     deleteHomepageCategoryAdmin,
     saveHeroSpotlightAdmin,
@@ -170,7 +173,10 @@ export const AdminDashboardPage: React.FC = () => {
     saveCouponAdmin,
     toggleCouponAdmin,
     deleteCouponAdmin,
-    saveStoreSettingsAdmin
+    saveStoreSettingsAdmin,
+    reviews,
+    addProductReview,
+    deleteProductReviewAdmin
   } = useStore();
 
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
@@ -178,11 +184,20 @@ export const AdminDashboardPage: React.FC = () => {
   const [authChecked, setAuthChecked] = useState<boolean>(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
-  // Customer & Order Modals / Filters
+  // Customer, Order & Review Modals / Filters
   const [customerSearchQuery, setCustomerSearchQuery] = useState('');
   const [selectedReceiptOrder, setSelectedReceiptOrder] = useState<ConfirmedOrder | null>(null);
   const [customerToDelete, setCustomerToDelete] = useState<CustomerProfile | null>(null);
   const [orderToDelete, setOrderToDelete] = useState<ConfirmedOrder | null>(null);
+  const [reviewSearchQuery, setReviewSearchQuery] = useState('');
+  const [reviewRatingFilter, setReviewRatingFilter] = useState<'ALL' | number>('ALL');
+  const [reviewToDelete, setReviewToDelete] = useState<ProductReview | null>(null);
+  const [adminRevProductSlug, setAdminRevProductSlug] = useState<string>('imperial-oud');
+  const [adminRevName, setAdminRevName] = useState<string>('');
+  const [adminRevRating, setAdminRevRating] = useState<number>(5);
+  const [adminRevSize, setAdminRevSize] = useState<string>('50ml');
+  const [adminRevTitle, setAdminRevTitle] = useState<string>('');
+  const [adminRevComment, setAdminRevComment] = useState<string>('');
 
   // Category Management Modal & Delete Confirmation State
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
@@ -468,7 +483,7 @@ export const AdminDashboardPage: React.FC = () => {
     setPDescription(perfume.story || perfume.shortDescription);
     setPIsFeatured(perfume.isFeatured);
     setPIsBestseller(perfume.isBestseller);
-    setPShowOnHomepage(perfume.showOnHomepage !== false);
+    setPShowOnHomepage(Boolean(perfume.showOnHomepage));
     setPHomepageBadge(
       perfume.homepageBadge ||
         (perfume.isBestseller ? 'Bestseller' : perfume.isFeatured ? 'Royal Pick' : 'New Arrival')
@@ -835,6 +850,37 @@ export const AdminDashboardPage: React.FC = () => {
     showToast(res.message);
   };
 
+  const handleCreateAdminReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const targetPerfume =
+      allPerfumesAdmin.find(
+        (p) => p.slug === adminRevProductSlug || p.id === adminRevProductSlug
+      ) || allPerfumesAdmin[0];
+    if (!targetPerfume) return;
+
+    const res = await addProductReview({
+      productId: targetPerfume.id,
+      productSlug: targetPerfume.slug,
+      productName: targetPerfume.name,
+      reviewerName: adminRevName.trim(),
+      rating: adminRevRating,
+      title: adminRevTitle.trim(),
+      comment: adminRevComment.trim(),
+      sizePurchased: adminRevSize.trim() || (targetPerfume.mainCategory === 'Attar' ? '6ml' : '50ml'),
+      verifiedBuyer: true
+    });
+
+    if (res.ok) {
+      setAdminRevName('');
+      setAdminRevTitle('');
+      setAdminRevComment('');
+      setAdminRevRating(5);
+      showToast(`Featured review added to "${targetPerfume.name}".`);
+    } else {
+      showToast(res.message);
+    }
+  };
+
   // Hero Spotlight Handlers: Quick-Select from Catalog & Custom Override Controls
   const handleQuickSelectHeroProduct = (productIdOrSlug: string) => {
     const picked = allPerfumesAdmin.find(
@@ -984,6 +1030,7 @@ export const AdminDashboardPage: React.FC = () => {
             { id: 'hero', label: 'Hero Spotlight', icon: Star },
             { id: 'orders', label: `Orders (${orders.length})`, icon: Package },
             { id: 'customers', label: `Customers (${customers.length})`, icon: Users },
+            { id: 'reviews', label: `Reviews (${reviews.length})`, icon: MessageCircle },
             { id: 'coupons', label: `Coupons (${coupons.length})`, icon: TicketPercent },
             { id: 'settings', label: 'Store Settings', icon: Settings }
           ].map((tab) => {
@@ -1091,45 +1138,53 @@ export const AdminDashboardPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#E6DCB8]">
-                    {orders.slice(0, 8).map((o) => (
-                      <tr key={o.id} className="hover:bg-[#FAF9F6]">
-                        <td className="py-3 px-3 font-mono-tabular font-bold text-[#9A752C]">
-                          {o.orderNumber}
-                        </td>
-                        <td className="py-3 px-3">
-                          <p className="font-semibold text-[#1A1513]">{o.customerName}</p>
-                          <p className="text-[#524E48]">
-                            {o.city} · +91 {o.phone}
-                          </p>
-                        </td>
-                        <td className="py-3 px-3 text-[#524E48]">
-                          {o.orderItems
-                            .map((i) => `${i.productTitle} (${i.sizeMl}ml × ${i.quantity})`)
-                            .join(', ')}
-                        </td>
-                        <td className="py-3 px-3 font-mono-tabular font-bold text-[#1A1513]">
-                          {formatINR(o.totalAmount)}
-                        </td>
-                        <td className="py-3 px-3 font-medium text-[#1A1513]">
-                          {o.paymentMethod}
-                        </td>
-                        <td className="py-3 px-3">
-                          <select
-                            value={o.orderStatus}
-                            onChange={(e) =>
-                              updateOrderStatusAdmin(o.id, e.target.value as OrderStatus)
-                            }
-                            className="bg-[#F8F5EE] border border-[#C5A059] rounded px-2.5 py-1 text-xs font-semibold text-[#1A1513]"
-                          >
-                            {ORDER_STATUSES.map((st) => (
-                              <option key={st} value={st}>
-                                {st}
-                              </option>
-                            ))}
-                          </select>
+                    {orders.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 px-4 text-center text-xs text-[#524E48]">
+                          No customer orders placed yet. Genuine patron orders will appear here automatically.
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      orders.slice(0, 8).map((o) => (
+                        <tr key={o.id} className="hover:bg-[#FAF9F6]">
+                          <td className="py-3 px-3 font-mono-tabular font-bold text-[#9A752C]">
+                            {o.orderNumber}
+                          </td>
+                          <td className="py-3 px-3">
+                            <p className="font-semibold text-[#1A1513]">{o.customerName}</p>
+                            <p className="text-[#524E48]">
+                              {o.city} · +91 {o.phone}
+                            </p>
+                          </td>
+                          <td className="py-3 px-3 text-[#524E48]">
+                            {o.orderItems
+                              .map((i) => `${i.productTitle} (${i.sizeMl}ml × ${i.quantity})`)
+                              .join(', ')}
+                          </td>
+                          <td className="py-3 px-3 font-mono-tabular font-bold text-[#1A1513]">
+                            {formatINR(o.totalAmount)}
+                          </td>
+                          <td className="py-3 px-3 font-medium text-[#1A1513]">
+                            {o.paymentMethod}
+                          </td>
+                          <td className="py-3 px-3">
+                            <select
+                              value={o.orderStatus}
+                              onChange={(e) =>
+                                updateOrderStatusAdmin(o.id, e.target.value as OrderStatus)
+                              }
+                              className="bg-[#F8F5EE] border border-[#C5A059] rounded px-2.5 py-1 text-xs font-semibold text-[#1A1513]"
+                            >
+                              {ORDER_STATUSES.map((st) => (
+                                <option key={st} value={st}>
+                                  {st}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1161,7 +1216,7 @@ export const AdminDashboardPage: React.FC = () => {
                     <Sparkles className="w-4 h-4 text-[#9A752C]" />
                     <span>
                       Manage Homepage Products (
-                      {allPerfumesAdmin.filter((p) => p.showOnHomepage !== false).length} Pinned)
+                      {allPerfumesAdmin.filter((p) => p.showOnHomepage === true && p.isPublished !== false && p.status === 'active').length} Pinned)
                     </span>
                   </button>
 
@@ -1208,7 +1263,7 @@ export const AdminDashboardPage: React.FC = () => {
                       {
                         id: 'ON_HOMEPAGE',
                         label: `★ On Homepage (${
-                          allPerfumesAdmin.filter((p) => p.showOnHomepage !== false).length
+                          allPerfumesAdmin.filter((p) => p.showOnHomepage === true).length
                         })`
                       }
                     ] as const
@@ -1246,7 +1301,7 @@ export const AdminDashboardPage: React.FC = () => {
                 .filter((p) => {
                   const prodMain = p.mainCategory || 'Perfume';
                   if (adminCategoryFilter === 'ON_HOMEPAGE') {
-                    if (p.showOnHomepage === false) return false;
+                    if (p.showOnHomepage !== true) return false;
                   } else if (adminCategoryFilter !== 'ALL' && prodMain !== adminCategoryFilter) {
                     return false;
                   }
@@ -1268,7 +1323,7 @@ export const AdminDashboardPage: React.FC = () => {
                 .map((perfume) => {
                   const isAttar = perfume.mainCategory === 'Attar';
                   const subCat = perfume.subCategory || perfume.family;
-                  const isPinnedToHome = perfume.showOnHomepage !== false;
+                  const isPinnedToHome = perfume.showOnHomepage === true;
                   const customImgs = getCustomUploadedImages(perfume);
                   const currentBadge: HomepageFeatureBadge =
                     perfume.homepageBadge ||
@@ -1692,7 +1747,18 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
 
             <div className="space-y-4">
-              {orders.map((order) => {
+              {orders.length === 0 ? (
+                <div className="bg-white border border-[#E6DCB8] rounded-lg p-12 text-center space-y-2 luxury-shadow">
+                  <Package className="w-8 h-8 text-[#9A752C] mx-auto opacity-75" />
+                  <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513]">
+                    No Active Customer Orders
+                  </h3>
+                  <p className="text-xs text-[#524E48] max-w-md mx-auto">
+                    All sample/deleted orders have been permanently cleared. Genuine patron orders placed on the storefront will appear here in real time.
+                  </p>
+                </div>
+              ) : (
+                orders.map((order) => {
                 const customerWaUrl = `https://wa.me/91${order.phone.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent(
                   `Salam ${order.customerName}, your AL AZHAR PERFUMES Order ${order.orderNumber} status is now: ${order.orderStatus}. Total: ${formatINR(order.totalAmount)}.`
                 )}`;
@@ -1802,7 +1868,8 @@ export const AdminDashboardPage: React.FC = () => {
                     </div>
                   </div>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
         )}
@@ -2582,6 +2649,253 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
           </div>
         )}
+
+        {/* =================================================================== */}
+        {/* TAB 8: CUSTOMER REVIEWS & FEATURED REVIEW MODERATION                */}
+        {/* =================================================================== */}
+        {activeTab === 'reviews' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left Column: Add Featured Review Form */}
+            <form
+              onSubmit={handleCreateAdminReview}
+              className="lg:col-span-4 bg-white border border-[#C5A059] rounded-lg p-6 space-y-4 luxury-shadow"
+            >
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C]">
+                  Storefront Social Proof
+                </p>
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] mt-0.5">
+                  Add Featured Review
+                </h2>
+                <p className="text-xs text-[#524E48] mt-1">
+                  Publish a verified patron review directly onto any Perfume or Attar product page.
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  Select Perfume / Attar *
+                </label>
+                <select
+                  value={adminRevProductSlug}
+                  onChange={(e) => {
+                    setAdminRevProductSlug(e.target.value);
+                    const picked = allPerfumesAdmin.find((p) => p.slug === e.target.value);
+                    if (picked) {
+                      setAdminRevSize(picked.mainCategory === 'Attar' ? '6ml' : '50ml');
+                    }
+                  }}
+                  className="w-full bg-[#FAF9F6] border border-[#C5A059] rounded px-3 py-2 text-xs font-semibold text-[#1A1513]"
+                >
+                  {allPerfumesAdmin.map((p) => (
+                    <option key={p.id} value={p.slug}>
+                      {p.name} ({p.mainCategory} · {p.subCategory})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Star Rating *
+                  </label>
+                  <select
+                    value={adminRevRating}
+                    onChange={(e) => setAdminRevRating(Number(e.target.value))}
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3 py-2 text-xs font-semibold text-[#1A1513]"
+                  >
+                    <option value={5}>★★★★★ (5 Stars)</option>
+                    <option value={4}>★★★★☆ (4 Stars)</option>
+                    <option value={3}>★★★☆☆ (3 Stars)</option>
+                    <option value={2}>★★☆☆☆ (2 Stars)</option>
+                    <option value={1}>★☆☆☆☆ (1 Star)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1">
+                    Bottle Size
+                  </label>
+                  <input
+                    type="text"
+                    value={adminRevSize}
+                    onChange={(e) => setAdminRevSize(e.target.value)}
+                    placeholder="50ml or 6ml"
+                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3 py-2 text-xs font-mono-tabular text-[#1A1513]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  Reviewer / Patron Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={adminRevName}
+                  onChange={(e) => setAdminRevName(e.target.value)}
+                  placeholder="e.g. Nawabzada Tariq Khan"
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  Review Headline *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={adminRevTitle}
+                  onChange={(e) => setAdminRevTitle(e.target.value)}
+                  placeholder="e.g. Royal projection that lasts 16+ hours!"
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  Detailed Review Comment *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={adminRevComment}
+                  onChange={(e) => setAdminRevComment(e.target.value)}
+                  placeholder="Enter the customer's detailed review..."
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full py-3 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center justify-center gap-1.5 cursor-pointer luxury-shadow"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Publish Featured Review</span>
+              </button>
+            </form>
+
+            {/* Right Column: All Product Reviews Moderation List */}
+            <div className="lg:col-span-8 bg-white border border-[#E6DCB8] rounded-lg p-6 space-y-5 luxury-shadow">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E6DCB8]">
+                <div>
+                  <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                    Customer Reviews Directory ({reviews.length})
+                  </h2>
+                  <p className="text-xs text-[#524E48]">
+                    View all submitted product reviews across Perfumes &amp; Attars or remove unwanted/spam entries.
+                  </p>
+                </div>
+
+                {/* Search & Rating Filter */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#9A752C] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={reviewSearchQuery}
+                      onChange={(e) => setReviewSearchQuery(e.target.value)}
+                      placeholder="Search product or patron..."
+                      className="bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-8 pr-3 py-1.5 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                    />
+                  </div>
+                  <select
+                    value={reviewRatingFilter}
+                    onChange={(e) =>
+                      setReviewRatingFilter(
+                        e.target.value === 'ALL' ? 'ALL' : Number(e.target.value)
+                      )
+                    }
+                    className="bg-[#FAF9F6] border border-[#E6DCB8] rounded px-2.5 py-1.5 text-xs text-[#1A1513]"
+                  >
+                    <option value="ALL">All Ratings</option>
+                    <option value={5}>5 Stars Only</option>
+                    <option value={4}>4 Stars Only</option>
+                    <option value={3}>3 Stars &amp; Below</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="divide-y divide-[#E6DCB8] max-h-[680px] overflow-y-auto pr-1">
+                {reviews
+                  .filter((r) => {
+                    if (reviewRatingFilter !== 'ALL') {
+                      if (reviewRatingFilter === 3) {
+                        if (r.rating > 3) return false;
+                      } else if (Math.round(r.rating) !== reviewRatingFilter) {
+                        return false;
+                      }
+                    }
+                    if (!reviewSearchQuery.trim()) return true;
+                    const q = reviewSearchQuery.toLowerCase();
+                    return (
+                      r.productName.toLowerCase().includes(q) ||
+                      r.reviewerName.toLowerCase().includes(q) ||
+                      r.title.toLowerCase().includes(q) ||
+                      r.comment.toLowerCase().includes(q)
+                    );
+                  })
+                  .map((rev) => (
+                    <div
+                      key={rev.id}
+                      className="py-4 flex flex-col sm:flex-row sm:items-start justify-between gap-4"
+                    >
+                      <div className="space-y-1.5 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            to={`/product/${rev.productSlug}#customer-reviews-section`}
+                            className="px-2.5 py-0.5 rounded bg-[#F8F5EE] border border-[#C5A059] text-xs font-bold text-[#9A752C] hover:underline"
+                          >
+                            {rev.productName}
+                          </Link>
+                          <div className="flex items-center gap-0.5 text-[#C5A059]">
+                            {[1, 2, 3, 4, 5].map((s) => (
+                              <Star
+                                key={s}
+                                className={`w-3.5 h-3.5 ${
+                                  s <= rev.rating
+                                    ? 'fill-[#C5A059] text-[#C5A059]'
+                                    : 'text-[#E6DCB8]'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-xs font-bold text-[#1A1513]">
+                            {rev.reviewerName}
+                          </span>
+                          {rev.sizePurchased && (
+                            <span className="text-[11px] font-mono-tabular text-[#524E48]">
+                              ({rev.sizePurchased})
+                            </span>
+                          )}
+                          <span className="text-[11px] text-[#524E48]">· {rev.createdAt}</span>
+                        </div>
+
+                        <p className="font-serif-luxury text-base font-bold text-[#1A1513]">
+                          “{rev.title}”
+                        </p>
+                        <p className="text-xs text-[#524E48] leading-relaxed">{rev.comment}</p>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setReviewToDelete(rev)}
+                          className="px-3 py-1.5 bg-white hover:bg-red-50 border border-[#E6DCB8] hover:border-red-300 text-red-700 text-xs font-semibold rounded flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* ===================================================================== */}
@@ -3242,55 +3556,86 @@ export const AdminDashboardPage: React.FC = () => {
             </div>
 
             {/* Filter & Search Bar inside Drawer */}
-            <div className="px-5 sm:px-6 py-3.5 bg-white border-b border-[#E6DCB8] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="inline-flex items-center gap-1 p-1 bg-[#FAF7F2] border border-[#E6DCB8] rounded-lg overflow-x-auto">
-                {(
-                  [
-                    {
-                      id: 'ON_HOMEPAGE',
-                      label: `Pinned on Homepage (${
-                        allPerfumesAdmin.filter((p) => p.showOnHomepage !== false).length
-                      })`
-                    },
-                    {
-                      id: 'ALL_PERFUMES',
-                      label: `All Perfumes (${
-                        allPerfumesAdmin.filter((p) => (p.mainCategory || 'Perfume') === 'Perfume')
-                          .length
-                      })`
-                    },
-                    {
-                      id: 'ALL_ATTARS',
-                      label: `All Attars (${
-                        allPerfumesAdmin.filter((p) => p.mainCategory === 'Attar').length
-                      })`
-                    }
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setHomepageDrawerFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
-                      homepageDrawerFilter === tab.id
-                        ? 'bg-[#C5A059] text-white'
-                        : 'text-[#524E48] hover:text-[#1A1513]'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+            <div className="px-5 sm:px-6 py-3.5 bg-white border-b border-[#E6DCB8] flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="inline-flex items-center gap-1 p-1 bg-[#FAF7F2] border border-[#E6DCB8] rounded-lg overflow-x-auto">
+                  {(
+                    [
+                      {
+                        id: 'ON_HOMEPAGE',
+                        label: `Pinned on Homepage (${
+                          allPerfumesAdmin.filter((p) => p.showOnHomepage === true).length
+                        })`
+                      },
+                      {
+                        id: 'ALL_PERFUMES',
+                        label: `All Perfumes (${
+                          allPerfumesAdmin.filter((p) => (p.mainCategory || 'Perfume') === 'Perfume')
+                            .length
+                        })`
+                      },
+                      {
+                        id: 'ALL_ATTARS',
+                        label: `All Attars (${
+                          allPerfumesAdmin.filter((p) => p.mainCategory === 'Attar').length
+                        })`
+                      }
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setHomepageDrawerFilter(tab.id)}
+                      className={`px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                        homepageDrawerFilter === tab.id
+                          ? 'bg-[#C5A059] text-white'
+                          : 'text-[#524E48] hover:text-[#1A1513]'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative w-full sm:w-56">
+                  <Search className="w-3.5 h-3.5 text-[#9A752C] absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={homepageDrawerSearch}
+                    onChange={(e) => setHomepageDrawerSearch(e.target.value)}
+                    placeholder="Filter by name..."
+                    className="w-full bg-[#FAF7F2] border border-[#E6DCB8] rounded pl-8 pr-3 py-1.5 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
               </div>
 
-              <div className="relative w-full sm:w-56">
-                <Search className="w-3.5 h-3.5 text-[#9A752C] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={homepageDrawerSearch}
-                  onChange={(e) => setHomepageDrawerSearch(e.target.value)}
-                  placeholder="Filter by name..."
-                  className="w-full bg-[#FAF7F2] border border-[#E6DCB8] rounded pl-8 pr-3 py-1.5 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
-                />
+              {/* Bulk Homepage Visibility Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E6DCB8]/70 text-xs">
+                <span className="text-[11px] text-[#524E48]">
+                  Quick Bulk Controls:
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await setAllHomepageVisibilityAdmin(false, 'ALL');
+                      showToast('All products hidden from Homepage showcase.');
+                    }}
+                    className="px-3 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-[#1A1513] font-semibold cursor-pointer"
+                  >
+                    Turn OFF All Homepage Products
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await setAllHomepageVisibilityAdmin(true, 'ALL');
+                      showToast('All products pinned to Homepage showcase.');
+                    }}
+                    className="px-3 py-1 rounded bg-[#FAF7F2] hover:bg-[#F3ECE0] border border-[#C5A059] text-[#1A1513] font-semibold cursor-pointer"
+                  >
+                    Turn ON All Products
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -3299,7 +3644,7 @@ export const AdminDashboardPage: React.FC = () => {
               {allPerfumesAdmin
                 .filter((p) => {
                   const mainCat = p.mainCategory || 'Perfume';
-                  if (homepageDrawerFilter === 'ON_HOMEPAGE' && p.showOnHomepage === false) {
+                  if (homepageDrawerFilter === 'ON_HOMEPAGE' && p.showOnHomepage !== true) {
                     return false;
                   }
                   if (homepageDrawerFilter === 'ALL_PERFUMES' && mainCat !== 'Perfume') {
@@ -3318,7 +3663,7 @@ export const AdminDashboardPage: React.FC = () => {
                 .sort((a, b) => (a.homepageOrder ?? 999) - (b.homepageOrder ?? 999))
                 .map((perfume) => {
                   const isAttar = perfume.mainCategory === 'Attar';
-                  const isPinned = perfume.showOnHomepage !== false;
+                  const isPinned = perfume.showOnHomepage === true;
                   const currentBadge: HomepageFeatureBadge =
                     perfume.homepageBadge ||
                     (perfume.isBestseller
@@ -3779,6 +4124,56 @@ export const AdminDashboardPage: React.FC = () => {
       )}
 
       {/* ===================================================================== */}
+      {/* REVIEW DELETE CONFIRMATION MODAL */}
+      {/* ===================================================================== */}
+      {reviewToDelete && (
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-[#1A1513]/55 backdrop-blur-xs"
+            onClick={() => setReviewToDelete(null)}
+          />
+          <div className="relative w-full max-w-md bg-white border border-[#C5A059] rounded-lg p-6 space-y-4 z-10 luxury-shadow-lg">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-50 border border-red-200 flex items-center justify-center text-red-700 shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                  Delete Customer Review?
+                </h3>
+                <p className="text-xs text-[#524E48] mt-1 leading-relaxed">
+                  Are you sure you want to permanently remove the review by{' '}
+                  <strong className="text-[#1A1513]">{reviewToDelete.reviewerName}</strong> on{' '}
+                  <strong className="text-[#1A1513]">{reviewToDelete.productName}</strong>?
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E6DCB8]">
+              <button
+                type="button"
+                onClick={() => setReviewToDelete(null)}
+                className="px-4 py-2 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const target = reviewToDelete;
+                  setReviewToDelete(null);
+                  const res = await deleteProductReviewAdmin(target.id);
+                  showToast(res.message);
+                }}
+                className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+              >
+                Yes, Delete Review
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
       {/* ROYAL ORDER RECEIPT MODAL */}
       {/* ===================================================================== */}
       <OrderReceiptModal
@@ -3788,3 +4183,4 @@ export const AdminDashboardPage: React.FC = () => {
     </div>
   );
 };
+

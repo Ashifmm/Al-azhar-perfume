@@ -1222,6 +1222,7 @@ export const SEEDED_PERFUMES_ONLY: Perfume[] = RAW_83_PERFUMES.map((seed, idx) =
     collectionTier,
     isFeatured,
     isBestseller,
+    isPublished: true,
     showOnHomepage: isBestseller || idx < 12,
     homepageOrder: isBestseller ? idx + 1 : idx + 20,
     homepageBadge: isBestseller
@@ -1437,6 +1438,7 @@ export const SEEDED_ATTARS: Perfume[] = RAW_ATTARS.map((seed, idx) => {
     collectionTier: idx < 3 ? 'Royal Editions' : 'Bestsellers',
     isFeatured: true,
     isBestseller: idx < 4,
+    isPublished: true,
     showOnHomepage: true,
     homepageOrder: idx + 1,
     homepageBadge: idx < 3 ? 'Royal Pick' : 'Bestseller',

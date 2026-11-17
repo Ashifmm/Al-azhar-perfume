@@ -81,6 +81,7 @@ export interface Perfume {
   collectionTier: CollectionTier;
   isFeatured: boolean;
   isBestseller: boolean;
+  isPublished?: boolean;
   showOnHomepage?: boolean;
   homepageOrder?: number;
   homepageBadge?: HomepageFeatureBadge;
@@ -226,3 +227,18 @@ export interface CustomerProfile {
   phone: string;
   createdAt: string;
 }
+
+export interface ProductReview {
+  id: string;
+  productId: string;
+  productSlug: string;
+  productName: string;
+  reviewerName: string;
+  rating: number;
+  title: string;
+  comment: string;
+  sizePurchased?: string;
+  verifiedBuyer: boolean;
+  createdAt: string;
+}
+

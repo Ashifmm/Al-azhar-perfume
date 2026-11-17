@@ -119,6 +119,21 @@ create table if not exists public.store_settings (
   shipping_charge numeric not null default 99
 );
 
+-- 9. PRODUCT REVIEWS TABLE
+create table if not exists public.reviews (
+  id uuid primary key default gen_random_uuid(),
+  product_id text not null,
+  product_slug text not null,
+  product_name text not null default '',
+  reviewer_name text not null,
+  rating int not null default 5 check (rating between 1 and 5),
+  title text not null,
+  comment text not null,
+  size_purchased text default '50ml',
+  verified_buyer boolean default true,
+  created_at timestamptz default now()
+);
+
 -- Seed Default Store Settings & Starter Coupons
 insert into public.store_settings (id, store_name, whatsapp_number, contact_email, instagram_url, free_shipping_threshold, shipping_charge)
 values (1, 'AL AZHAR PERFUMES', '7017652090', 'alazharperfumes.in@gmail.com', 'https://www.instagram.com/alazharperfumes.official/', 1499, 99)

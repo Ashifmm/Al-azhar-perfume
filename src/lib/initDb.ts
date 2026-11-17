@@ -151,11 +151,10 @@ function getLocalVaultCount(table: TableName): number {
 export async function initializeAndSeedDatabase(
   forceSeed = false
 ): Promise<InitDatabaseResult> {
-  // 1. Ensure Local Vault is always populated immediately with all 83 perfumes
+  // 1. Ensure Local Vault is populated on first run without overwriting existing admin edits
   try {
     const existingRaw = localStorage.getItem('al_azhar_local_perfumes_v4');
-    const existingParsed = existingRaw ? JSON.parse(existingRaw) : null;
-    if (!Array.isArray(existingParsed) || existingParsed.length < SEED_PERFUMES.length) {
+    if (!existingRaw) {
       localStorage.setItem('al_azhar_local_perfumes_v4', JSON.stringify(SEED_PERFUMES));
     }
     if (!localStorage.getItem('al_azhar_local_coupons_v4')) {
@@ -226,11 +225,11 @@ export async function initializeAndSeedDatabase(
     }
   }
 
-  // 6. If `products` exists in Supabase and has fewer than 83 products (or forceSeed), seed all 83 luxury perfumes + 20ml/50ml/100ml variants + notes
+  // 6. If `products` exists in Supabase and is empty (or forceSeed), seed luxury perfumes + variants + notes
   const productsStatus = statuses.find((s) => s.table === 'products');
   if (
     productsStatus?.existsInCloud &&
-    (productsStatus.rowCount < SEED_PERFUMES.length || forceSeed)
+    (productsStatus.rowCount === 0 || forceSeed)
   ) {
     for (const perfume of SEED_PERFUMES) {
       try {
