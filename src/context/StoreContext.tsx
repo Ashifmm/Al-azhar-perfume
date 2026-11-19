@@ -21,7 +21,6 @@ import {
   ProductReview
 } from '../types/perfume';
 import {
-  PERFUMES as SEED_PERFUMES,
   DEFAULT_COUPONS,
   DEFAULT_STORE_SETTINGS,
   DEFAULT_HOMEPAGE_CATEGORIES,
@@ -32,17 +31,8 @@ import {
 import { supabase } from '../lib/supabase';
 import {
   initializeAndSeedDatabase,
-  InitDatabaseResult,
-  REQUIRED_TABLES
+  InitDatabaseResult
 } from '../lib/initDb';
-
-const LEGACY_SAMPLE_ORDER_IDS = new Set(['az-sample-1001', 'az-sample-1002']);
-const LEGACY_SAMPLE_ORDER_NUMBERS = new Set(['AZ-849201', 'AZ-849202']);
-const LEGACY_SAMPLE_CUSTOMER_IDS = new Set(['cust-sample-1001', 'cust-sample-1002']);
-const LEGACY_SAMPLE_CUSTOMER_EMAILS = new Set([
-  'tariq.mansoor@royalhyd.in',
-  'dr.meher@kidwaiclinic.org'
-]);
 
 interface StoreContextType {
   perfumes: Perfume[];
@@ -108,16 +98,34 @@ interface StoreContextType {
   homepageCategories: HomepageCategoryItem[];
   saveHomepageCategoryAdmin: (
     cat: Omit<HomepageCategoryItem, 'id'> & { id?: string }
-  ) => Promise<{ ok: boolean; message: string }>;
-  deleteHomepageCategoryAdmin: (catId: string) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  deleteHomepageCategoryAdmin: (
+    catId: string
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
   heroSpotlight: HeroSpotlightConfig;
-  saveHeroSpotlightAdmin: (config: HeroSpotlightConfig) => Promise<{ ok: boolean; message: string }>;
-  updateOrderStatusAdmin: (orderId: string, newStatus: OrderStatus) => Promise<void>;
-  deleteOrderAdmin: (orderId: string) => Promise<{ ok: boolean; message: string }>;
-  saveCouponAdmin: (coupon: Omit<CouponRecord, 'id'> & { id?: string }) => Promise<{ ok: boolean; message: string }>;
-  toggleCouponAdmin: (couponId: string, isActive: boolean) => Promise<void>;
-  deleteCouponAdmin: (couponId: string) => Promise<void>;
-  saveStoreSettingsAdmin: (settings: StoreSettings) => Promise<{ ok: boolean; message: string }>;
+  saveHeroSpotlightAdmin: (
+    config: HeroSpotlightConfig
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  updateOrderStatusAdmin: (
+    orderId: string,
+    newStatus: OrderStatus
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  deleteOrderAdmin: (
+    orderId: string
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  saveCouponAdmin: (
+    coupon: Omit<CouponRecord, 'id'> & { id?: string }
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  toggleCouponAdmin: (
+    couponId: string,
+    isActive: boolean
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  deleteCouponAdmin: (
+    couponId: string
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  saveStoreSettingsAdmin: (
+    settings: StoreSettings
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
   seedInitialCatalogToSupabase: () => Promise<{ ok: boolean; message: string }>;
   // Customer Auth & Admin Customer Controls
   currentCustomer: CustomerProfile | null;
@@ -128,9 +136,12 @@ interface StoreContextType {
     email: string,
     phone: string,
     password: string
-  ) => Promise<{ ok: boolean; message: string }>;
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
   logoutCustomer: () => Promise<void>;
-  deleteCustomerAdmin: (customerId: string, email?: string) => Promise<{ ok: boolean; message: string }>;
+  deleteCustomerAdmin: (
+    customerId: string,
+    email?: string
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
   // Customer Reviews & Admin Review Moderation
   reviews: ProductReview[];
   getReviewsForProduct: (productId: string, productSlug: string) => ProductReview[];
@@ -144,280 +155,16 @@ interface StoreContextType {
     comment: string;
     sizePurchased?: string;
     verifiedBuyer?: boolean;
-  }) => Promise<{ ok: boolean; message: string }>;
-  deleteProductReviewAdmin: (reviewId: string) => Promise<{ ok: boolean; message: string }>;
+  }) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  deleteProductReviewAdmin: (
+    reviewId: string
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const CART_STORAGE_KEY = 'al_azhar_royal_cart_v4';
-const LOCAL_PERFUMES_KEY = 'al_azhar_local_perfumes_v4';
-const CUSTOM_PRODUCTS_STORAGE_KEY = 'al_azhar_custom_products';
-const LOCAL_ORDERS_KEY = 'al_azhar_local_orders_v4';
-const LOCAL_COUPONS_KEY = 'al_azhar_local_coupons_v4';
-const LOCAL_SETTINGS_KEY = 'al_azhar_local_settings_v4';
-const LOCAL_CUSTOMERS_KEY = 'al_azhar_customers_v4';
 const ACTIVE_CUSTOMER_KEY = 'al_azhar_active_customer_v4';
-const DELETED_CUSTOMER_EMAILS_KEY = 'al_azhar_deleted_customer_emails_v4';
-const LOCAL_HOMEPAGE_CATEGORIES_KEY = 'al_azhar_homepage_categories_v1';
-const LOCAL_HERO_SPOTLIGHT_KEY = 'al_azhar_hero_spotlight_v1';
-const CUSTOM_PRODUCT_IMAGES_KEY = 'al_azhar_custom_product_images_v1';
-
-const DELETED_ORDER_IDS_KEY = 'deleted_order_ids';
-const DELETED_PRODUCT_IDS_KEY = 'al_azhar_deleted_product_ids_v1';
-const HOMEPAGE_CURATION_STORAGE_KEY = 'al_azhar_homepage_curation_v1';
-const LOCAL_REVIEWS_KEY = 'al_azhar_product_reviews_v1';
-const DELETED_REVIEW_IDS_KEY = 'al_azhar_deleted_review_ids_v1';
-
-function getDeletedReviewIds(): Set<string> {
-  try {
-    const raw = localStorage.getItem(DELETED_REVIEW_IDS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return new Set(parsed.map(String));
-    }
-  } catch {
-    // ignore
-  }
-  return new Set();
-}
-
-function addDeletedReviewId(reviewId: string): void {
-  try {
-    const current = getDeletedReviewIds();
-    if (reviewId && reviewId.trim()) {
-      current.add(reviewId.trim());
-      localStorage.setItem(DELETED_REVIEW_IDS_KEY, JSON.stringify(Array.from(current)));
-    }
-  } catch {
-    // ignore
-  }
-}
-
-const REVIEWER_NAMES_POOL = [
-  'Nawab Zafar Jung',
-  'Arundhati Singhania',
-  'Dr. Farhan Qureshi',
-  'Zoya Merchant',
-  'Vikramaditya Rathore',
-  'Syed Murtaza Ali',
-  'Meherunnisa Begum',
-  'Kabir Malhotra',
-  'Rehana Kidwai',
-  'Rohan Deshmukh',
-  'Aamir Ispahani',
-  'Nandini Rajawat'
-];
-
-const REVIEW_TITLES_POOL = [
-  'Unmatched projection and royal sillage!',
-  'True extrait concentration — lasts over 14 hours effortlessly',
-  'Pure artisanal luxury in every drop',
-  'Received endless compliments at a family wedding',
-  'Authentic Arabian richness with a smooth Mysore sandalwood dry-down',
-  'My signature evening fragrance from Al Azhar Perfumes'
-];
-
-function buildInitialSeedReviews(): ProductReview[] {
-  const deletedSet = getDeletedReviewIds();
-  const list: ProductReview[] = [];
-  const dates = [
-    '14 Feb 2025',
-    '09 Feb 2025',
-    '02 Feb 2025',
-    '27 Jan 2025',
-    '19 Jan 2025',
-    '11 Jan 2025',
-    '04 Jan 2025',
-    '22 Dec 2024'
-  ];
-
-  SEED_PERFUMES.forEach((perfume, idx) => {
-    const isAttar = perfume.mainCategory === 'Attar';
-    const defaultSize = isAttar ? '6ml' : '50ml';
-    const secondSize = isAttar ? '12ml' : '100ml';
-    const firstId = `rev-seed-${perfume.slug}-1`;
-    const secondId = `rev-seed-${perfume.slug}-2`;
-
-    if (!deletedSet.has(firstId)) {
-      list.push({
-        id: firstId,
-        productId: perfume.id,
-        productSlug: perfume.slug,
-        productName: perfume.name,
-        reviewerName: REVIEWER_NAMES_POOL[idx % REVIEWER_NAMES_POOL.length],
-        rating: 5,
-        title: REVIEW_TITLES_POOL[idx % REVIEW_TITLES_POOL.length],
-        comment: isAttar
-          ? `The purity of ${perfume.name} is extraordinary. Just a single swipe on the pulse points fills the room with warm ${perfume.keyNotes.slice(0, 2).join(' and ')} notes and lingers on fabric for days.`
-          : `Ordered the ${defaultSize} flacon of ${perfume.name} and the oil concentration rivals niche Parisian houses costing five times as much. The opening of ${perfume.keyNotes[0] || 'Saffron'} settles into a regal ${perfume.subCategory} trail.`,
-        sizePurchased: defaultSize,
-        verifiedBuyer: true,
-        createdAt: dates[idx % dates.length]
-      });
-    }
-
-    if (!deletedSet.has(secondId)) {
-      list.push({
-        id: secondId,
-        productId: perfume.id,
-        productSlug: perfume.slug,
-        productName: perfume.name,
-        reviewerName: REVIEWER_NAMES_POOL[(idx + 5) % REVIEWER_NAMES_POOL.length],
-        rating: idx % 5 === 0 ? 4 : 5,
-        title: REVIEW_TITLES_POOL[(idx + 2) % REVIEW_TITLES_POOL.length],
-        comment: `Impeccable glass flacon presentation and fast insured delivery. ${perfume.name} has incredible longevity in Indian weather and projects beautifully without ever feeling synthetic.`,
-        sizePurchased: secondSize,
-        verifiedBuyer: true,
-        createdAt: dates[(idx + 3) % dates.length]
-      });
-    }
-  });
-
-  return list;
-}
-
-interface HomepageCurationOverride {
-  showOnHomepage?: boolean;
-  isPublished?: boolean;
-  status?: 'active' | 'draft' | 'archived';
-  isFeatured?: boolean;
-  isBestseller?: boolean;
-  homepageOrder?: number;
-  homepageBadge?: HomepageFeatureBadge;
-}
-
-function getDeletedOrderIds(): Set<string> {
-  const set = new Set<string>(LEGACY_SAMPLE_ORDER_IDS);
-  try {
-    const raw = localStorage.getItem(DELETED_ORDER_IDS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        for (const id of parsed) {
-          if (typeof id === 'string' && id.trim()) {
-            set.add(id.trim());
-          }
-        }
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return set;
-}
-
-function addDeletedOrderId(orderId: string, orderNumber?: string): void {
-  try {
-    const current = getDeletedOrderIds();
-    if (orderId && orderId.trim()) current.add(orderId.trim());
-    if (orderNumber && orderNumber.trim()) current.add(orderNumber.trim());
-    localStorage.setItem(DELETED_ORDER_IDS_KEY, JSON.stringify(Array.from(current)));
-  } catch {
-    // ignore
-  }
-}
-
-function isOrderDeletedOrSample(
-  order: { id?: string; orderNumber?: string },
-  deletedSet: Set<string>
-): boolean {
-  const id = String(order.id || '').trim();
-  const num = String(order.orderNumber || '').trim();
-  if (!id) return true;
-  if (LEGACY_SAMPLE_ORDER_IDS.has(id) || LEGACY_SAMPLE_ORDER_NUMBERS.has(num)) return true;
-  if (deletedSet.has(id) || (num && deletedSet.has(num))) return true;
-  return false;
-}
-
-function getDeletedProductIds(): Set<string> {
-  try {
-    const raw = localStorage.getItem(DELETED_PRODUCT_IDS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return new Set(parsed);
-    }
-  } catch {
-    // ignore
-  }
-  return new Set();
-}
-
-function addDeletedProductId(productId: string, slug?: string): void {
-  try {
-    const set = getDeletedProductIds();
-    if (productId) set.add(productId);
-    if (slug) set.add(slug);
-    localStorage.setItem(DELETED_PRODUCT_IDS_KEY, JSON.stringify(Array.from(set)));
-  } catch {
-    // ignore
-  }
-}
-
-function getSavedHomepageCurationMap(): Record<string, HomepageCurationOverride> {
-  try {
-    const raw = localStorage.getItem(HOMEPAGE_CURATION_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveHomepageCurationOverride(
-  slugOrId: string,
-  updates: HomepageCurationOverride
-) {
-  if (!slugOrId) return;
-  try {
-    const map = getSavedHomepageCurationMap();
-    map[slugOrId] = { ...(map[slugOrId] || {}), ...updates };
-    localStorage.setItem(HOMEPAGE_CURATION_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // ignore
-  }
-}
-
-function saveBatchHomepageCurationOverrides(
-  entries: Array<{ id: string; slug: string; updates: HomepageCurationOverride }>
-) {
-  try {
-    const map = getSavedHomepageCurationMap();
-    for (const item of entries) {
-      if (item.slug) {
-        map[item.slug] = { ...(map[item.slug] || {}), ...item.updates };
-      }
-      if (item.id) {
-        map[item.id] = { ...(map[item.id] || {}), ...item.updates };
-      }
-    }
-    localStorage.setItem(HOMEPAGE_CURATION_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // ignore
-  }
-}
-
-function getSavedCustomImagesMap(): Record<string, string[]> {
-  try {
-    const raw = localStorage.getItem(CUSTOM_PRODUCT_IMAGES_KEY);
-    return raw ? JSON.parse(raw) : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveCustomImagesOverride(slugOrId: string, images: string[]) {
-  try {
-    const map = getSavedCustomImagesMap();
-    if (images.length > 0) {
-      map[slugOrId] = images;
-    } else {
-      delete map[slugOrId];
-    }
-    localStorage.setItem(CUSTOM_PRODUCT_IMAGES_KEY, JSON.stringify(map));
-  } catch {
-    // ignore
-  }
-}
 
 const AL_AZHAR_META_PREFIX = '<!--AL_AZHAR_META:';
 const AL_AZHAR_META_SUFFIX = '-->';
@@ -464,207 +211,18 @@ function unpackDescriptionAndMeta(
   return { cleanText, meta };
 }
 
-function getSavedCustomProducts(): Perfume[] {
-  try {
-    const raw = localStorage.getItem(CUSTOM_PRODUCTS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    const deletedSet = getDeletedProductIds();
-    return parsed.filter(
-      (p: any) =>
-        p &&
-        typeof p === 'object' &&
-        (p.id || p.slug) &&
-        !deletedSet.has(String(p.id || '')) &&
-        !deletedSet.has(String(p.slug || ''))
-    );
-  } catch {
-    return [];
-  }
-}
-
-function saveCustomProductToLocal(perfume: Perfume): void {
-  try {
-    const current = getSavedCustomProducts();
-    const filtered = current.filter(
-      (p) => p.id !== perfume.id && p.slug !== perfume.slug
-    );
-    const next = [perfume, ...filtered];
-    try {
-      localStorage.setItem(CUSTOM_PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // If quota exceeded due to large full-catalog cache, clear full-catalog cache first so custom product fits
-      localStorage.removeItem(LOCAL_PERFUMES_KEY);
-      localStorage.setItem(CUSTOM_PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function removeCustomProductFromLocal(idOrSlug: string): void {
-  if (!idOrSlug) return;
-  try {
-    const current = getSavedCustomProducts();
-    const next = current.filter((p) => p.id !== idOrSlug && p.slug !== idOrSlug);
-    localStorage.setItem(CUSTOM_PRODUCTS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
-}
-
-function applySavedOverridesToPerfume(p: any, idx: number): Perfume {
-  const curationMap = getSavedHomepageCurationMap();
-  const customImgMap = getSavedCustomImagesMap();
-  const rawFam = p.subCategory || p.family || 'Woody & Oudh';
-  const inferredMain: MainCategory =
-    p.mainCategory === 'Attar' || ATTAR_SUBCATEGORIES.includes(rawFam as any)
-      ? 'Attar'
-      : 'Perfume';
-  const ov = curationMap[p.slug] || curationMap[p.id] || {};
-
-  const resolvedStatus: 'active' | 'draft' | 'archived' =
-    ov.status ||
-    (ov.isPublished === false
-      ? 'draft'
-      : p.isPublished === false
-      ? 'draft'
-      : (p.status as 'active' | 'draft' | 'archived') || 'active');
-
-  const resolvedIsPublished: boolean =
-    typeof ov.isPublished === 'boolean'
-      ? ov.isPublished
-      : typeof p.isPublished === 'boolean'
-      ? p.isPublished && resolvedStatus === 'active'
-      : resolvedStatus === 'active';
-
-  const defaultShow =
-    typeof p.showOnHomepage === 'boolean'
-      ? p.showOnHomepage
-      : Boolean(p.isBestseller || inferredMain === 'Attar' || idx < 12);
-
-  const resolvedShowOnHomepage: boolean =
-    typeof ov.showOnHomepage === 'boolean' ? ov.showOnHomepage : defaultShow;
-
-  const resolvedIsBestseller: boolean =
-    typeof ov.isBestseller === 'boolean' ? ov.isBestseller : Boolean(p.isBestseller);
-
-  const resolvedIsFeatured: boolean =
-    typeof ov.isFeatured === 'boolean' ? ov.isFeatured : Boolean(p.isFeatured);
-
-  const defaultBadge: HomepageFeatureBadge =
-    p.homepageBadge ||
-    (resolvedIsBestseller
-      ? 'Bestseller'
-      : resolvedIsFeatured
-      ? 'Royal Pick'
-      : 'New Arrival');
-
-  const customImgs = customImgMap[p.slug] || customImgMap[p.id];
-
-  return {
-    ...p,
-    mainCategory: inferredMain,
-    subCategory: rawFam,
-    family: rawFam,
-    status: resolvedStatus,
-    isPublished: resolvedIsPublished,
-    isBestseller: resolvedIsBestseller,
-    isFeatured: resolvedIsFeatured,
-    showOnHomepage: resolvedShowOnHomepage,
-    homepageOrder:
-      typeof ov.homepageOrder === 'number'
-        ? ov.homepageOrder
-        : typeof p.homepageOrder === 'number'
-        ? p.homepageOrder
-        : idx + 1,
-    homepageBadge: ov.homepageBadge || defaultBadge,
-    image_url: customImgs?.[0] || p.image_url || undefined,
-    images:
-      customImgs && customImgs.length > 0
-        ? customImgs
-        : Array.isArray(p.images) && p.images.length > 0
-        ? p.images.map((img: string, i: number) => resolvePerfumeImageUrl(img, idx + i))
-        : [resolvePerfumeImageUrl(undefined, idx)]
-  };
-}
-
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Supabase is the ONLY source of truth for products — never seed or merge hardcoded items into state
+  // Supabase is the ONLY source of truth — never restore shared store entities from stale localStorage
   const [allPerfumesAdmin, setAllPerfumesAdmin] = useState<Perfume[]>([]);
-
-  const [homepageCategories, setHomepageCategories] = useState<HomepageCategoryItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_HOMEPAGE_CATEGORIES_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          return parsed.sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
-        }
-      }
-      return DEFAULT_HOMEPAGE_CATEGORIES;
-    } catch {
-      return DEFAULT_HOMEPAGE_CATEGORIES;
-    }
-  });
-
-  const [storeSettings, setStoreSettings] = useState<StoreSettings>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_SETTINGS_KEY);
-      return saved ? JSON.parse(saved) : DEFAULT_STORE_SETTINGS;
-    } catch {
-      return DEFAULT_STORE_SETTINGS;
-    }
-  });
-
-  const [heroSpotlight, setHeroSpotlight] = useState<HeroSpotlightConfig>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_HERO_SPOTLIGHT_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed && typeof parsed.headlineTitle === 'string') {
-          return { ...DEFAULT_HERO_SPOTLIGHT, ...parsed };
-        }
-      }
-      return DEFAULT_HERO_SPOTLIGHT;
-    } catch {
-      return DEFAULT_HERO_SPOTLIGHT;
-    }
-  });
-
-  const [coupons, setCoupons] = useState<CouponRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_COUPONS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-      }
-      return DEFAULT_COUPONS;
-    } catch {
-      return DEFAULT_COUPONS;
-    }
-  });
-
-  const [orders, setOrders] = useState<ConfirmedOrder[]>(() => {
-    try {
-      const deletedSet = getDeletedOrderIds();
-      const saved = localStorage.getItem(LOCAL_ORDERS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const cleaned = parsed.filter((o: any) => !isOrderDeletedOrSample(o, deletedSet));
-          if (cleaned.length !== parsed.length) {
-            localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(cleaned));
-          }
-          return cleaned;
-        }
-      }
-      return [];
-    } catch {
-      return [];
-    }
-  });
+  const [homepageCategories, setHomepageCategories] = useState<HomepageCategoryItem[]>(
+    DEFAULT_HOMEPAGE_CATEGORIES
+  );
+  const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [heroSpotlight, setHeroSpotlight] = useState<HeroSpotlightConfig>(DEFAULT_HERO_SPOTLIGHT);
+  const [coupons, setCoupons] = useState<CouponRecord[]>(DEFAULT_COUPONS);
+  const [orders, setOrders] = useState<ConfirmedOrder[]>([]);
+  const [customers, setCustomers] = useState<CustomerProfile[]>([]);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
 
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -686,30 +244,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [couponError, setCouponError] = useState<string | null>(null);
   const [lastOrder, setLastOrder] = useState<ConfirmedOrder | null>(null);
 
-  const [customers, setCustomers] = useState<CustomerProfile[]>(() => {
-    try {
-      const saved = localStorage.getItem(LOCAL_CUSTOMERS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const cleaned = parsed.filter(
-            (c: any) =>
-              c &&
-              !LEGACY_SAMPLE_CUSTOMER_IDS.has(String(c.id || '')) &&
-              !LEGACY_SAMPLE_CUSTOMER_EMAILS.has(String(c.email || '').toLowerCase())
-          );
-          if (cleaned.length !== parsed.length) {
-            localStorage.setItem(LOCAL_CUSTOMERS_KEY, JSON.stringify(cleaned));
-          }
-          return cleaned;
-        }
-      }
-      return [];
-    } catch {
-      return [];
-    }
-  });
-
   const [currentCustomer, setCurrentCustomer] = useState<CustomerProfile | null>(() => {
     try {
       const saved = localStorage.getItem(ACTIVE_CUSTOMER_KEY);
@@ -719,29 +253,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
-  const [reviews, setReviews] = useState<ProductReview[]>(() => {
-    try {
-      const deletedSet = getDeletedReviewIds();
-      const seeds = buildInitialSeedReviews();
-      const saved = localStorage.getItem(LOCAL_REVIEWS_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          const validCustom = parsed.filter(
-            (r: any) => r && r.id && !deletedSet.has(String(r.id))
-          );
-          const customIds = new Set(validCustom.map((r: ProductReview) => r.id));
-          const remainingSeeds = seeds.filter((s) => !customIds.has(s.id));
-          return [...validCustom, ...remainingSeeds];
-        }
-      }
-      return seeds;
-    } catch {
-      return buildInitialSeedReviews();
-    }
-  });
-
-  // Sync local storage backups
+  // Persist only the personal shopping cart and active login session locally
   useEffect(() => {
     try {
       localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
@@ -749,59 +261,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // ignore
     }
   }, [cart]);
-
-  // Note: Products are NEVER persisted to localStorage so Supabase remains the sole source of truth across all devices.
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(orders));
-    } catch {
-      // ignore
-    }
-  }, [orders]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_COUPONS_KEY, JSON.stringify(coupons));
-    } catch {
-      // ignore
-    }
-  }, [coupons]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_SETTINGS_KEY, JSON.stringify(storeSettings));
-    } catch {
-      // ignore
-    }
-  }, [storeSettings]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        LOCAL_HOMEPAGE_CATEGORIES_KEY,
-        JSON.stringify(homepageCategories)
-      );
-    } catch {
-      // ignore
-    }
-  }, [homepageCategories]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_HERO_SPOTLIGHT_KEY, JSON.stringify(heroSpotlight));
-    } catch {
-      // ignore
-    }
-  }, [heroSpotlight]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_CUSTOMERS_KEY, JSON.stringify(customers));
-    } catch {
-      // ignore
-    }
-  }, [customers]);
 
   useEffect(() => {
     try {
@@ -814,16 +273,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // ignore
     }
   }, [currentCustomer]);
-
-  useEffect(() => {
-    try {
-      const deletedSet = getDeletedReviewIds();
-      const filtered = reviews.filter((r) => !deletedSet.has(r.id));
-      localStorage.setItem(LOCAL_REVIEWS_KEY, JSON.stringify(filtered));
-    } catch {
-      // ignore
-    }
-  }, [reviews]);
 
   const mapDbRowToPerfume = (
     prod: any,
@@ -1005,21 +454,34 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? meta.pyramid
         : null;
 
+    const parseNoteTextOrArr = (val: any): string[] | null => {
+      if (Array.isArray(val) && val.length > 0) {
+        return val.map((n: any) => (typeof n === 'string' ? n.trim() : String(n?.name || '').trim())).filter(Boolean);
+      }
+      if (typeof val === 'string' && val.trim()) {
+        return val
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
+      return null;
+    };
+
     const topArr: string[] =
+      parseNoteTextOrArr(prod.top_notes) ||
       noteRow?.top_notes ||
-      (Array.isArray(metaPyramid?.top)
-        ? metaPyramid.top.map((n: any) => (typeof n === 'string' ? n : n?.name)).filter(Boolean)
-        : ['Kashmiri Saffron', 'Bergamot']);
+      parseNoteTextOrArr(metaPyramid?.top) ||
+      ['Kashmiri Saffron', 'Bergamot'];
     const heartArr: string[] =
+      parseNoteTextOrArr(prod.heart_notes) ||
       noteRow?.middle_notes ||
-      (Array.isArray(metaPyramid?.heart)
-        ? metaPyramid.heart.map((n: any) => (typeof n === 'string' ? n : n?.name)).filter(Boolean)
-        : ['Cambodian Oudh', 'Taif Rose']);
+      parseNoteTextOrArr(metaPyramid?.heart) ||
+      ['Cambodian Oudh', 'Taif Rose'];
     const baseArr: string[] =
+      parseNoteTextOrArr(prod.base_notes) ||
       noteRow?.base_notes ||
-      (Array.isArray(metaPyramid?.base)
-        ? metaPyramid.base.map((n: any) => (typeof n === 'string' ? n : n?.name)).filter(Boolean)
-        : ['Royal Amber', 'Mysore Sandalwood']);
+      parseNoteTextOrArr(metaPyramid?.base) ||
+      ['Royal Amber', 'Mysore Sandalwood'];
 
     const prodImages = imagesRows
       .filter((img) => img.product_id === prod.id)
@@ -1116,7 +578,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       concentration: mainCat === 'Attar' ? 'Pure Dehn Al Oudh' : 'Extrait de Parfum',
       oilConcentrationPct: mainCat === 'Attar' ? 100 : 36,
       longevity: (prod.longevity as any) || (mainCat === 'Attar' ? '18+ Hours' : '12-16 Hours'),
-      sillage: 'Royal Trail',
+      sillage: (prod.projection as any) || 'Royal Trail',
+      projection: prod.projection || 'Royal Trail',
+      occasion: prod.occasion || (mainCat === 'Attar' ? 'Daily Sunnah & Ceremonial' : 'Evening & Royal Occasions'),
       rating: 4.95,
       reviewCount: 128,
       shortDescription:
@@ -1167,36 +631,49 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const health = await initializeAndSeedDatabase(false);
       setDbHealth(health);
 
-      // 1. Fetch store_settings if table exists in cloud
+      // 1. Fetch store_settings (supports both key/value JSONB layout & legacy id=1 column layout)
       if (isTableLiveInCloud(health, 'store_settings')) {
-        const { data: settingsData, error: settingsErr } = await supabase
+        const { data: settingsRows, error: settingsErr } = await supabase
           .from('store_settings')
-          .select('*')
-          .limit(1)
-          .maybeSingle();
+          .select('*');
 
-        if (!settingsErr && settingsData) {
-          setStoreSettings({
-            id: settingsData.id || 1,
-            store_name: settingsData.store_name || DEFAULT_STORE_SETTINGS.store_name,
-            whatsapp_number: settingsData.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
-            contact_email: settingsData.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
-            instagram_url: settingsData.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
-            free_shipping_threshold: Number(
-              settingsData.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold
-            ),
-            shipping_charge: Number(
-              settingsData.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
-            )
-          });
-          if (
-            settingsData.hero_spotlight &&
-            typeof settingsData.hero_spotlight === 'object' &&
-            settingsData.hero_spotlight.headlineTitle
-          ) {
+        if (!settingsErr && Array.isArray(settingsRows) && settingsRows.length > 0) {
+          const globalRow = settingsRows.find((r: any) => r?.key === 'global_settings');
+          const heroRow = settingsRows.find((r: any) => r?.key === 'hero_spotlight');
+          const legacyRow = settingsRows.find((r: any) => r?.id === 1);
+
+          const gsVal =
+            globalRow?.value && typeof globalRow.value === 'object'
+              ? globalRow.value
+              : legacyRow || null;
+
+          if (gsVal) {
+            setStoreSettings({
+              id: Number(gsVal.id || 1),
+              store_name: gsVal.store_name || DEFAULT_STORE_SETTINGS.store_name,
+              whatsapp_number: gsVal.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
+              contact_email: gsVal.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
+              instagram_url: gsVal.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
+              free_shipping_threshold: Number(
+                gsVal.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold
+              ),
+              shipping_charge: Number(
+                gsVal.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
+              )
+            });
+          }
+
+          const hsVal =
+            heroRow?.value && typeof heroRow.value === 'object'
+              ? heroRow.value
+              : legacyRow?.hero_spotlight && typeof legacyRow.hero_spotlight === 'object'
+              ? legacyRow.hero_spotlight
+              : null;
+
+          if (hsVal && hsVal.headlineTitle) {
             setHeroSpotlight({
               ...DEFAULT_HERO_SPOTLIGHT,
-              ...settingsData.hero_spotlight
+              ...hsVal
             });
           }
         }
@@ -1214,36 +691,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setCloudSyncError(prodsErr.message);
           setAllPerfumesAdmin([]);
         } else {
-          setSupabaseConnected(true);
-          setCloudSyncError(null);
+          setSupabaseConnected(health.allCloudTablesReady);
+          setCloudSyncError(
+            !health.allCloudTablesReady && health.errorMessage ? health.errorMessage : null
+          );
 
           const rows = Array.isArray(prodsData) ? prodsData : [];
           if (rows.length > 0) {
-            const [variantsRes, notesRes, imagesRes] = await Promise.all([
-              supabase
-                .from('product_variants')
-                .select('*')
-                .then((r) => ({ data: r.data || [] }), () => ({ data: [] })),
-              supabase
-                .from('product_notes')
-                .select('*')
-                .then((r) => ({ data: r.data || [] }), () => ({ data: [] })),
-              supabase
-                .from('product_images')
-                .select('*')
-                .then((r) => ({ data: r.data || [] }), () => ({ data: [] }))
-            ]);
-
             const mappedFromDb = rows
               .filter((p) => Boolean(p && p.id))
-              .map((p) =>
-                mapDbRowToPerfume(
-                  p,
-                  variantsRes.data || [],
-                  notesRes.data || [],
-                  imagesRes.data || []
-                )
-              );
+              .map((p) => mapDbRowToPerfume(p, [], [], []));
             setAllPerfumesAdmin(mappedFromDb);
           } else {
             // 0 products in Supabase — reflect 0 products on storefront & admin across all devices
@@ -1256,17 +713,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setAllPerfumesAdmin([]);
       }
 
-      // 3. Fetch coupons if coupons table exists in cloud
+      // 3. Fetch Homepage Categories directly from Supabase `categories` table
+      if (isTableLiveInCloud(health, 'categories')) {
+        const { data: catData, error: catErr } = await supabase
+          .from('categories')
+          .select('*')
+          .order('display_order', { ascending: true });
+
+        if (!catErr && Array.isArray(catData)) {
+          const mappedCats: HomepageCategoryItem[] = catData.map((c: any) => ({
+            id: String(c.id),
+            name: String(c.name || 'Category'),
+            imageUrl: String(c.image_url || ''),
+            targetUrl: String(c.target_url || c.filter_value || '/shop'),
+            displayOrder: Number(c.display_order ?? 1),
+            perfumeNameFallback: String(c.perfume_name_fallback || c.name || ''),
+            sizeMlFallback: Number(c.size_ml_fallback ?? 50),
+            mainCategoryFallback: c.main_category_fallback === 'Attar' ? 'Attar' : 'Perfume'
+          }));
+          setHomepageCategories(mappedCats);
+        }
+      }
+
+      // 4. Fetch coupons directly from Supabase `coupons` table
       if (isTableLiveInCloud(health, 'coupons')) {
         const { data: couponsData, error: couponsErr } = await supabase
           .from('coupons')
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!couponsErr && couponsData && couponsData.length > 0) {
+        if (!couponsErr && Array.isArray(couponsData)) {
           setCoupons(
             couponsData.map((c: any) => ({
-              id: c.id,
+              id: String(c.id),
               code: String(c.code).toUpperCase(),
               discount_type: c.discount_type === 'fixed' ? 'fixed' : 'percentage',
               discount_value: Number(c.discount_value || 0),
@@ -1279,7 +758,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
 
-      // 4. Fetch orders + order_items if orders table exists in cloud (strictly filtering deleted_order_ids)
+      // 5. Fetch orders directly from Supabase `orders` table (never override with stale localStorage)
       if (isTableLiveInCloud(health, 'orders')) {
         const { data: ordersData, error: ordersErr } = await supabase
           .from('orders')
@@ -1287,142 +766,87 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           .order('created_at', { ascending: false });
 
         if (!ordersErr && Array.isArray(ordersData)) {
-          const deletedSet = getDeletedOrderIds();
-          const { data: orderItemsData } =
-            ordersData.length > 0 && isTableLiveInCloud(health, 'order_items')
-              ? await supabase.from('order_items').select('*')
-              : { data: [] };
-          const allItems = orderItemsData || [];
+          const mappedCloudOrders: ConfirmedOrder[] = ordersData.map((o: any): ConfirmedOrder => {
+            const rawItems = Array.isArray(o.items) ? o.items : [];
+            const mappedItems = rawItems.map((item: any) => ({
+              id: item.id,
+              productId: item.productId || item.product_id || '',
+              variantId: item.variantId || item.variant_id || '',
+              productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
+              sizeMl: Number(item.sizeMl || item.size_ml || 50),
+              price: Number(item.price || 0),
+              quantity: Number(item.quantity || 1),
+              sku: item.sku || ''
+            }));
 
-          const mappedCloudOrders: ConfirmedOrder[] = ordersData
-            .map((o: any): ConfirmedOrder => {
-              const itemsForOrder = allItems
-                .filter((item: any) => item.order_id === o.id)
-                .map((item: any) => ({
-                  id: item.id,
-                  productId: item.product_id || '',
-                  variantId: item.variant_id || '',
-                  productTitle: item.product_title || 'Luxury Perfume',
-                  sizeMl: Number(item.size_ml || 50),
-                  price: Number(item.price || 0),
-                  quantity: Number(item.quantity || 1)
-                }));
-
-              return {
-                id: String(o.id),
-                orderNumber: `AZ-${String(o.id).slice(0, 6).toUpperCase()}`,
-                createdAt: new Date(o.created_at || Date.now()).toLocaleDateString('en-IN', {
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                }),
-                customerName: o.customer_name,
-                email: o.email || '',
-                phone: o.phone,
-                shippingAddress: o.shipping_address,
-                city: o.city,
-                state: o.state,
-                pincode: o.pincode,
-                items: [],
-                orderItems: itemsForOrder,
-                subtotal: Number(o.total_amount || 0) + Number(o.discount_amount || 0),
-                discountAmount: Number(o.discount_amount || 0),
-                couponCode: null,
-                shippingFee: 0,
-                totalAmount: Number(o.total_amount || 0),
-                paymentMethod: o.payment_method === 'Razorpay' ? 'Razorpay' : 'COD',
-                paymentStatus: o.payment_status === 'Paid' ? 'Paid' : 'Pending',
-                orderStatus: (o.order_status as OrderStatus) || 'Pending'
-              };
-            })
-            .filter((o) => !isOrderDeletedOrSample(o, deletedSet));
-
-          setOrders((prev) => {
-            const byId = new Map<string, ConfirmedOrder>();
-            for (const o of mappedCloudOrders) {
-              byId.set(o.id, o);
-            }
-            for (const localOrd of prev) {
-              if (
-                !isOrderDeletedOrSample(localOrd, deletedSet) &&
-                !byId.has(localOrd.id) &&
-                String(localOrd.id).startsWith('az-')
-              ) {
-                byId.set(localOrd.id, localOrd);
-              }
-            }
-            const nextList = Array.from(byId.values());
-            try {
-              localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(nextList));
-            } catch {
-              // ignore
-            }
-            return nextList;
+            return {
+              id: String(o.id),
+              orderNumber:
+                o.order_number || `AZ-${String(o.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+              createdAt: new Date(o.created_at || Date.now()).toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit'
+              }),
+              customerName: String(o.customer_name || 'Patron'),
+              email: String(o.customer_email || o.email || ''),
+              phone: String(o.customer_phone || o.phone || ''),
+              shippingAddress: String(o.shipping_address || ''),
+              city: String(o.city || ''),
+              state: String(o.state || ''),
+              pincode: String(o.pincode || ''),
+              items: [],
+              orderItems: mappedItems,
+              subtotal: Number(o.subtotal ?? Number(o.total_amount || 0) + Number(o.discount_amount || 0)),
+              discountAmount: Number(o.discount_amount || 0),
+              couponCode: o.coupon_code || null,
+              shippingFee: Number(o.shipping_fee || 0),
+              totalAmount: Number(o.total_amount || 0),
+              paymentMethod: o.payment_method === 'Razorpay' ? 'Razorpay' : 'COD',
+              paymentStatus: o.payment_status === 'Paid' ? 'Paid' : 'Pending',
+              orderStatus: (o.status || o.order_status || 'Confirmed') as OrderStatus
+            };
           });
+
+          setOrders(mappedCloudOrders);
         }
       }
 
-      // 5. Fetch customer profiles from Supabase `profiles` table (with automatic fallback)
-      try {
+      // 6. Fetch customer profiles directly from Supabase `profiles` table
+      if (isTableLiveInCloud(health, 'profiles')) {
         const { data: profilesData, error: profilesErr } = await supabase
           .from('profiles')
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!profilesErr && profilesData && profilesData.length > 0) {
-          let deletedEmails: string[] = [];
-          try {
-            const rawDel = localStorage.getItem(DELETED_CUSTOMER_EMAILS_KEY);
-            if (rawDel) deletedEmails = JSON.parse(rawDel);
-          } catch {
-            // ignore
-          }
-          const delSet = new Set(deletedEmails.map((e) => e.toLowerCase()));
-
-          const cloudProfiles: CustomerProfile[] = profilesData
-            .filter((row: any) => !delSet.has(String(row.email || '').toLowerCase()))
-            .map((row: any) => ({
-              id: String(row.id),
-              fullName: row.full_name || 'Royal Patron',
-              email: String(row.email || '').toLowerCase(),
-              phone: String(row.phone || ''),
-              createdAt: new Date(row.created_at || Date.now()).toLocaleDateString('en-IN', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric'
-              })
-            }));
-
-          setCustomers((prev) => {
-            const byEmail = new Map<string, CustomerProfile>();
-            for (const c of prev) {
-              if (!delSet.has(c.email.toLowerCase())) {
-                byEmail.set(c.email.toLowerCase(), c);
-              }
-            }
-            for (const cp of cloudProfiles) {
-              byEmail.set(cp.email.toLowerCase(), cp);
-            }
-            return Array.from(byEmail.values());
-          });
+        if (!profilesErr && Array.isArray(profilesData)) {
+          const cloudProfiles: CustomerProfile[] = profilesData.map((row: any) => ({
+            id: String(row.id),
+            fullName: row.full_name || 'Royal Patron',
+            email: String(row.email || '').toLowerCase(),
+            phone: String(row.phone || ''),
+            createdAt: new Date(row.created_at || Date.now()).toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric'
+            })
+          }));
+          setCustomers(cloudProfiles);
         }
-      } catch {
-        // Fallback to local customer profiles seamlessly
       }
 
-      // 6. Fetch product reviews from Supabase `reviews` table (with automatic fallback)
-      try {
+      // 7. Fetch product reviews directly from Supabase `reviews` table
+      if (isTableLiveInCloud(health, 'reviews')) {
         const { data: reviewsData, error: reviewsErr } = await supabase
           .from('reviews')
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!reviewsErr && Array.isArray(reviewsData) && reviewsData.length > 0) {
-          const deletedRevSet = getDeletedReviewIds();
+        if (!reviewsErr && Array.isArray(reviewsData)) {
           const cloudReviews: ProductReview[] = reviewsData
-            .filter((row: any) => row && row.id && !deletedRevSet.has(String(row.id)))
+            .filter((row: any) => row && row.id)
             .map((row: any): ProductReview => ({
               id: String(row.id),
               productId: String(row.product_id || ''),
@@ -1441,26 +865,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               })
             }));
 
-          setReviews((prev) => {
-            const byId = new Map<string, ProductReview>();
-            for (const cr of cloudReviews) {
-              if (!deletedRevSet.has(cr.id)) {
-                byId.set(cr.id, cr);
-              }
-            }
-            for (const localRev of prev) {
-              if (!deletedRevSet.has(localRev.id) && !byId.has(localRev.id)) {
-                byId.set(localRev.id, localRev);
-              }
-            }
-            return Array.from(byId.values());
-          });
+          setReviews(cloudReviews);
         }
-      } catch {
-        // Local reviews remain active seamlessly
       }
-    } catch {
-      // Never crash on network/table error; Local Vault data is already active
+    } catch (err: any) {
+      setSupabaseConnected(false);
+      setCloudSyncError(err?.message || 'Unable to sync with Supabase cloud database');
     } finally {
       setIsLoadingData(false);
     }
@@ -1468,6 +878,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   useEffect(() => {
     refreshStoreData();
+  }, [refreshStoreData]);
+
+  // Live Cross-Device Realtime Sync Listener (Mobile <-> Tablet <-> Laptop)
+  useEffect(() => {
+    let syncTimer: ReturnType<typeof setTimeout> | null = null;
+    const scheduleRefresh = () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      syncTimer = setTimeout(() => {
+        refreshStoreData();
+      }, 600);
+    };
+
+    const channel = supabase
+      .channel('al-azhar-live-cloud-sync')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'categories' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'store_settings' }, scheduleRefresh)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'coupons' }, scheduleRefresh)
+      .subscribe();
+
+    return () => {
+      if (syncTimer) clearTimeout(syncTimer);
+      supabase.removeChannel(channel);
+    };
   }, [refreshStoreData]);
 
   const runDatabaseInitialization = async (forceSeed = true): Promise<InitDatabaseResult> => {
@@ -1655,8 +1092,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .filter(Boolean)
       .join(', ');
 
-    let insertedOrderId = `az-${Date.now()}`;
-    let orderNumber = `AZ-${Math.floor(100000 + Math.random() * 900000)}`;
+    const insertedOrderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const orderNumber = `AZ-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const orderItemsPayload = cart.map((item) => ({
       productId: item.perfume.id,
@@ -1668,54 +1105,45 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       sku: item.variant.sku
     }));
 
-    if (isTableLiveInCloud(dbHealth, 'orders')) {
-      try {
-        const { data: orderRow, error: orderErr } = await supabase
-          .from('orders')
-          .insert({
-            customer_name: address.fullName,
-            email: address.email || '',
-            phone: address.phone,
-            shipping_address: fullAddressString,
-            city: address.city,
-            state: address.state,
-            pincode: address.pinCode,
-            total_amount: totalAmount,
-            discount_amount: discountAmount,
-            payment_method: paymentMethod,
-            payment_status: paymentMethod === 'Razorpay' ? 'Paid' : 'Pending',
-            order_status: 'Pending'
-          })
-          .select('*')
-          .single();
+    const cleanEmail = (
+      address.email || `${address.phone.replace(/\D/g, '').slice(-10)}@patron.alazharperfumes.com`
+    )
+      .trim()
+      .toLowerCase();
+    const cleanPhone = address.phone.replace(/\D/g, '').slice(-10);
 
-        if (!orderErr && orderRow) {
-          insertedOrderId = orderRow.id;
-          orderNumber = `AZ-${String(orderRow.id).slice(0, 6).toUpperCase()}`;
+    try {
+      const { error: orderErr } = await supabase.from('orders').upsert(
+        {
+          id: insertedOrderId,
+          order_number: orderNumber,
+          customer_name: address.fullName,
+          customer_email: cleanEmail,
+          customer_phone: cleanPhone,
+          shipping_address: fullAddressString,
+          city: address.city,
+          state: address.state,
+          pincode: address.pinCode,
+          items: orderItemsPayload,
+          subtotal,
+          discount_amount: discountAmount,
+          coupon_code: couponCode,
+          shipping_fee: shippingFee,
+          total_amount: totalAmount,
+          payment_method: paymentMethod,
+          payment_status: paymentMethod === 'Razorpay' ? 'Paid' : 'Pending',
+          status: 'Confirmed'
+        },
+        { onConflict: 'id' }
+      );
 
-          if (isTableLiveInCloud(dbHealth, 'order_items')) {
-            const isValidUuid = (str?: string) =>
-              Boolean(
-                str &&
-                  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str)
-              );
-
-            const dbOrderItems = orderItemsPayload.map((item) => ({
-              order_id: orderRow.id,
-              product_id: isValidUuid(item.productId) ? item.productId : null,
-              variant_id: isValidUuid(item.variantId) ? item.variantId : null,
-              product_title: item.productTitle,
-              size_ml: item.sizeMl,
-              price: item.price,
-              quantity: item.quantity
-            }));
-
-            await supabase.from('order_items').insert(dbOrderItems);
-          }
-        }
-      } catch {
-        // Continues seamlessly with Local Vault order storage
+      if (orderErr) {
+        setCloudSyncError(`Order Sync Error: ${orderErr.message}`);
+      } else {
+        setCloudSyncError(null);
       }
+    } catch (err: any) {
+      setCloudSyncError(err?.message || 'Unable to sync order to Supabase');
     }
 
     const confirmed: ConfirmedOrder = {
@@ -1729,8 +1157,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         minute: '2-digit'
       }),
       customerName: address.fullName,
-      email: address.email || '',
-      phone: address.phone,
+      email: cleanEmail,
+      phone: cleanPhone,
       shippingAddress: fullAddressString,
       city: address.city,
       state: address.state,
@@ -1744,17 +1172,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       totalAmount,
       paymentMethod,
       paymentStatus: paymentMethod === 'Razorpay' ? 'Paid' : 'Pending',
-      orderStatus: 'Pending'
+      orderStatus: 'Confirmed'
     };
 
     setOrders((prev) => [confirmed, ...prev]);
     setLastOrder(confirmed);
 
-    // Automatically upsert customer profile into Supabase `profiles` + local state on checkout
-    const cleanEmail = (address.email || `${address.phone.replace(/\D/g, '').slice(-10)}@patron.alazharperfumes.com`)
-      .trim()
-      .toLowerCase();
-    const cleanPhone = address.phone.replace(/\D/g, '').slice(-10);
+    // Upsert customer profile into Supabase `profiles`
     const checkoutProfile: CustomerProfile = {
       id: currentCustomer?.id || `cust-${Date.now()}`,
       fullName: address.fullName.trim(),
@@ -1787,6 +1211,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       await supabase.from('profiles').upsert(
         {
+          id: checkoutProfile.id,
           full_name: checkoutProfile.fullName,
           email: checkoutProfile.email,
           phone: checkoutProfile.phone
@@ -1794,7 +1219,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         { onConflict: 'email' }
       );
     } catch {
-      // Local profile state is already updated
+      // ignore
     }
 
     clearCart();
@@ -1957,10 +1382,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const rawSubmittedImages = Array.isArray(perfumeData.images)
       ? perfumeData.images.filter((img) => typeof img === 'string' && img.trim().length > 0)
       : [];
-    const imagesList = rawSubmittedImages.length > 0 ? rawSubmittedImages : [HERO_IMAGE];
 
-    let savedId = perfumeData.id || '';
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedId);
+    const savedId = perfumeData.id?.trim() || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
     const showOnHomepage =
       typeof perfumeData.showOnHomepage === 'boolean'
@@ -2003,6 +1426,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       originalPrice: mainCategory === 'Attar' ? 699 : 1399
     };
 
+    const anyInStock = variantsToSave.some((v) => v.inStock !== false && (v.stockQuantity ?? 30) > 0);
     const metaEnvelope = {
       name: title,
       mainCategory,
@@ -2020,55 +1444,60 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const descriptionWithMeta = packDescriptionWithMeta(cleanStory, metaEnvelope);
 
-    let dbErrorMsg: string | undefined;
-
     try {
-      let dbProdId: string | null = isUuid ? savedId : null;
-
-      // Tier 1: Rich schema payload (with extended columns from supabase_schema.sql)
       const tier1Payload: Record<string, any> = {
-        ...(isUuid ? { id: savedId } : {}),
-        title,
+        id: savedId,
         name: title,
+        title,
         slug,
+        subtitle: perfumeData.subtitle || `${subCategory} · ${perfumeData.longevity || '12-16 Hours'}`,
         description: cleanStory,
         story: cleanStory,
         short_description: cleanStory,
-        fragrance_family: encodedFamily,
         main_category: mainCategory,
         sub_category: subCategory,
+        fragrance_family: encodedFamily,
         gender: perfumeData.gender || 'Unisex',
+        price: primaryVariant.price,
+        mrp: primaryVariant.originalPrice,
+        original_price: primaryVariant.originalPrice,
+        variants: variantsToSave,
+        images: rawSubmittedImages,
+        image_url: rawSubmittedImages[0] || '',
+        top_notes: topNames.join(', '),
+        heart_notes: heartNames.join(', '),
+        base_notes: baseNames.join(', '),
         longevity:
           perfumeData.longevity || (mainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours'),
+        projection: perfumeData.projection || 'Royal Trail',
+        occasion:
+          perfumeData.occasion ||
+          (mainCategory === 'Attar' ? 'Daily Sunnah & Ceremonial' : 'Evening & Royal Occasions'),
         is_featured: Boolean(perfumeData.isFeatured || showOnHomepage),
         is_bestseller: Boolean(perfumeData.isBestseller),
         show_on_homepage: showOnHomepage,
         is_published: resolvedIsPublished,
+        in_stock: anyInStock,
         homepage_order: homepageOrder,
         homepage_badge: homepageBadge,
         status: resolvedStatus,
-        price: primaryVariant.price,
-        original_price: primaryVariant.originalPrice,
-        image_url: rawSubmittedImages[0] || null,
-        images: rawSubmittedImages,
-        variants: variantsToSave,
         pyramid: pyramidToSave,
         metadata: metaEnvelope
       };
 
       let upsertRes = await supabase
         .from('products')
-        .upsert(tier1Payload, { onConflict: isUuid ? 'id' : 'slug' })
+        .upsert(tier1Payload, { onConflict: 'id' })
         .select('*')
         .maybeSingle();
 
-      // Tier 2: Core 9-column schema (`title`, `fragrance_family`, `description` with embedded metadata JSON)
       if (
         upsertRes.error &&
-        /column|schema cache|42703|PGRST204/i.test(
+        /column|schema cache|42703|PGRST204|invalid input syntax for type uuid/i.test(
           `${upsertRes.error.code || ''} ${upsertRes.error.message || ''}`
         )
       ) {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedId);
         const tier2Payload: Record<string, any> = {
           ...(isUuid ? { id: savedId } : {}),
           title,
@@ -2091,7 +1520,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       if (upsertRes.error) {
-        dbErrorMsg = upsertRes.error.message || 'Supabase products table rejected upsert';
+        const dbErrorMsg = upsertRes.error.message || 'Supabase products table rejected upsert';
         setSupabaseConnected(false);
         setCloudSyncError(dbErrorMsg);
         return {
@@ -2104,66 +1533,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       setSupabaseConnected(true);
       setCloudSyncError(null);
-
-      if (upsertRes.data?.id) {
-        dbProdId = String(upsertRes.data.id);
-        savedId = dbProdId;
-      }
-
-      // Sync optional normalized child tables (`product_variants`, `product_notes`, `product_images`)
-      if (dbProdId) {
-        try {
-          await supabase.from('product_variants').delete().eq('product_id', dbProdId);
-          await supabase.from('product_variants').insert(
-            variantsToSave.map((v) => ({
-              product_id: dbProdId,
-              size_ml: v.sizeMl,
-              price: v.originalPrice,
-              sale_price: v.price,
-              stock_quantity: v.stockQuantity,
-              sku: v.sku
-            }))
-          );
-        } catch {
-          // Optional table; inline variants/metadata already saved in `products`
-        }
-
-        try {
-          await supabase.from('product_notes').delete().eq('product_id', dbProdId);
-          await supabase.from('product_notes').insert({
-            product_id: dbProdId,
-            top_notes: topNames,
-            middle_notes: heartNames,
-            base_notes: baseNames
-          });
-        } catch {
-          // Optional table
-        }
-
-        try {
-          await supabase.from('product_images').delete().eq('product_id', dbProdId);
-          await supabase.from('product_images').insert(
-            imagesList.map((url, idx) => ({
-              product_id: dbProdId,
-              image_url: url,
-              is_primary: idx === 0,
-              display_order: idx
-            }))
-          );
-        } catch {
-          // Optional table
-        }
-      }
-
       await refreshStoreData();
       return {
         ok: true,
         cloudSynced: true,
-        message: `✓ ${title} saved & synced to Supabase across all devices!`
+        message: `✓ "${title}" Saved & Synced Across All Devices!`
       };
     } catch (err: any) {
       const errMsg: string = err?.message || 'Unable to reach Supabase database';
-      dbErrorMsg = errMsg;
       setSupabaseConnected(false);
       setCloudSyncError(errMsg);
       return {
@@ -2473,63 +1850,69 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
-  const updateOrderStatusAdmin = async (orderId: string, newStatus: OrderStatus) => {
-    setOrders((prev) => {
-      const next = prev.map((o) =>
-        o.id === orderId
-          ? {
-              ...o,
-              orderStatus: newStatus,
-              paymentStatus: newStatus === 'Delivered' ? 'Paid' : o.paymentStatus
-            }
-          : o
-      );
-      try {
-        localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-    if (isTableLiveInCloud(dbHealth, 'orders')) {
-      try {
-        await supabase
+  const updateOrderStatusAdmin = async (
+    orderId: string,
+    newStatus: OrderStatus
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    try {
+      const payload: Record<string, any> = {
+        status: newStatus,
+        ...(newStatus === 'Delivered' ? { payment_status: 'Paid' } : {})
+      };
+      let { error } = await supabase.from('orders').update(payload).eq('id', orderId);
+      if (error && /column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)) {
+        const legacyRes = await supabase
           .from('orders')
           .update({
             order_status: newStatus,
             ...(newStatus === 'Delivered' ? { payment_status: 'Paid' } : {})
           })
           .eq('id', orderId);
-      } catch {
-        // ignore
+        error = legacyRes.error;
       }
+
+      if (error) {
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
+
+      setCloudSyncError(null);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                orderStatus: newStatus,
+                paymentStatus: newStatus === 'Delivered' ? 'Paid' : o.paymentStatus
+              }
+            : o
+        )
+      );
+      return { ok: true, message: `✓ Order status "${newStatus}" Saved & Synced Across All Devices!` };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to update order in Supabase';
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
   };
 
   const deleteOrderAdmin = async (
     orderId: string
-  ): Promise<{ ok: boolean; message: string }> => {
-    let targetOrderNumber = '';
-    setOrders((prev) => {
-      const found = prev.find((o) => o.id === orderId || o.orderNumber === orderId);
-      if (found) targetOrderNumber = found.orderNumber;
-      addDeletedOrderId(orderId, targetOrderNumber);
-      const next = prev.filter((o) => o.id !== orderId && o.orderNumber !== orderId);
-      try {
-        localStorage.setItem(LOCAL_ORDERS_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-    addDeletedOrderId(orderId, targetOrderNumber);
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     try {
-      await supabase.from('order_items').delete().eq('order_id', orderId);
-      await supabase.from('orders').delete().eq('id', orderId);
-    } catch {
-      // Local state and deleted_order_ids blacklist already updated
+      const { error } = await supabase.from('orders').delete().eq('id', orderId);
+      if (error) {
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
+      setCloudSyncError(null);
+      setOrders((prev) => prev.filter((o) => o.id !== orderId && o.orderNumber !== orderId));
+      return { ok: true, message: '✓ Order deleted & synced across all devices.' };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to delete order from Supabase';
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
-    return { ok: true, message: 'Order record permanently deleted.' };
   };
 
   // ============================================================================
@@ -2540,7 +1923,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     email: string,
     phone: string,
     password: string
-  ): Promise<{ ok: boolean; message: string }> => {
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     const cleanEmail = email.trim().toLowerCase();
     const cleanPhone = phone.replace(/\D/g, '').slice(-10);
 
@@ -2568,14 +1951,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         userId = authData.user.id;
       }
     } catch {
-      // Continue seamlessly with profile creation
+      // Continue with profile creation
     }
 
     try {
-      const { data: profRow } = await supabase
+      const { data: profRow, error: profErr } = await supabase
         .from('profiles')
         .upsert(
           {
+            id: userId,
             full_name: fullName.trim(),
             email: cleanEmail,
             phone: cleanPhone
@@ -2585,25 +1969,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         .select('*')
         .maybeSingle();
 
+      if (profErr) {
+        setCloudSyncError(profErr.message);
+        return { ok: false, dbError: profErr.message, message: `Database Sync Error: ${profErr.message}` };
+      }
+
       if (profRow?.id) {
         userId = String(profRow.id);
       }
-    } catch {
-      // Fallback to local customer vault
-    }
-
-    // Remove from deleted emails list if re-registering
-    try {
-      const rawDel = localStorage.getItem(DELETED_CUSTOMER_EMAILS_KEY);
-      if (rawDel) {
-        const parsed: string[] = JSON.parse(rawDel);
-        localStorage.setItem(
-          DELETED_CUSTOMER_EMAILS_KEY,
-          JSON.stringify(parsed.filter((e) => e.toLowerCase() !== cleanEmail))
-        );
-      }
-    } catch {
-      // ignore
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to register customer in Supabase';
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
 
     const newCustomer: CustomerProfile = {
@@ -2642,7 +2018,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         password
       });
     } catch {
-      // Allow fallback lookup in profiles / local customer vault
+      // Allow fallback lookup in profiles
     }
 
     let matchedProfile: CustomerProfile | null =
@@ -2675,7 +2051,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     if (!matchedProfile) {
-      // Check if customer placed an order previously with this email
       const orderWithEmail = orders.find(
         (o) => (o.email || '').trim().toLowerCase() === cleanEmail
       );
@@ -2691,7 +2066,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     if (!matchedProfile) {
-      // Create a live patron session so sign-in never blocks legitimate patrons
       matchedProfile = {
         id: `cust-${Date.now()}`,
         fullName: cleanEmail
@@ -2710,6 +2084,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       try {
         await supabase.from('profiles').upsert(
           {
+            id: matchedProfile.id,
             full_name: matchedProfile.fullName,
             email: matchedProfile.email,
             phone: matchedProfile.phone
@@ -2733,139 +2108,158 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const deleteCustomerAdmin = async (
     customerId: string,
     email?: string
-  ): Promise<{ ok: boolean; message: string }> => {
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     const cleanEmail = (email || '').trim().toLowerCase();
-
-    setCustomers((prev) =>
-      prev.filter(
-        (c) =>
-          c.id !== customerId &&
-          (!cleanEmail || c.email.trim().toLowerCase() !== cleanEmail)
-      )
-    );
-
-    if (
-      currentCustomer &&
-      (currentCustomer.id === customerId ||
-        (cleanEmail && currentCustomer.email.toLowerCase() === cleanEmail))
-    ) {
-      setCurrentCustomer(null);
-    }
-
-    if (cleanEmail) {
-      try {
-        const rawDel = localStorage.getItem(DELETED_CUSTOMER_EMAILS_KEY);
-        const list: string[] = rawDel ? JSON.parse(rawDel) : [];
-        if (!list.includes(cleanEmail)) {
-          localStorage.setItem(
-            DELETED_CUSTOMER_EMAILS_KEY,
-            JSON.stringify([...list, cleanEmail])
-          );
-        }
-      } catch {
-        // ignore
-      }
-    }
-
     try {
-      await supabase.from('profiles').delete().eq('id', customerId);
+      const { error } = await supabase.from('profiles').delete().eq('id', customerId);
+      if (error) {
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
       if (cleanEmail) {
         await supabase.from('profiles').delete().ilike('email', cleanEmail);
       }
-    } catch {
-      // Local state already updated seamlessly
+      setCloudSyncError(null);
+      setCustomers((prev) =>
+        prev.filter(
+          (c) =>
+            c.id !== customerId &&
+            (!cleanEmail || c.email.trim().toLowerCase() !== cleanEmail)
+        )
+      );
+      if (
+        currentCustomer &&
+        (currentCustomer.id === customerId ||
+          (cleanEmail && currentCustomer.email.toLowerCase() === cleanEmail))
+      ) {
+        setCurrentCustomer(null);
+      }
+      return { ok: true, message: '✓ Customer record permanently deleted across all devices.' };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to delete customer from Supabase';
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
-
-    return { ok: true, message: 'Customer record permanently deleted.' };
   };
 
   const saveCouponAdmin = async (
     couponInput: Omit<CouponRecord, 'id'> & { id?: string }
-  ): Promise<{ ok: boolean; message: string }> => {
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     const cleanCode = couponInput.code.trim().toUpperCase();
     if (!cleanCode) return { ok: false, message: 'Coupon code is required.' };
 
-    let savedId = couponInput.id || `coup-${Date.now()}`;
-    if (isTableLiveInCloud(dbHealth, 'coupons')) {
-      try {
-        const { data, error } = await supabase
-          .from('coupons')
-          .upsert(
-            {
-              code: cleanCode,
-              discount_type: couponInput.discount_type,
-              discount_value: couponInput.discount_value,
-              min_order_value: couponInput.min_order_value,
-              max_discount: couponInput.max_discount,
-              is_active: couponInput.is_active
-            },
-            { onConflict: 'code' }
-          )
-          .select('*')
-          .single();
+    const savedId = couponInput.id || `coup-${Date.now()}`;
+    try {
+      const { data, error } = await supabase
+        .from('coupons')
+        .upsert(
+          {
+            id: savedId,
+            code: cleanCode,
+            discount_type: couponInput.discount_type,
+            discount_value: Number(couponInput.discount_value),
+            min_order_value: Number(couponInput.min_order_value),
+            max_discount: Number(couponInput.max_discount),
+            is_active: couponInput.is_active
+          },
+          { onConflict: 'code' }
+        )
+        .select('*')
+        .maybeSingle();
 
-        if (!error && data) {
-          savedId = data.id;
+      if (error) {
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
+
+      const finalId = data?.id ? String(data.id) : savedId;
+      const newRecord: CouponRecord = {
+        id: finalId,
+        code: cleanCode,
+        discount_type: couponInput.discount_type,
+        discount_value: Number(couponInput.discount_value),
+        min_order_value: Number(couponInput.min_order_value),
+        max_discount: Number(couponInput.max_discount),
+        is_active: couponInput.is_active
+      };
+
+      setCloudSyncError(null);
+      setCoupons((prev) => {
+        const exists = prev.some((c) => c.code.toUpperCase() === cleanCode || c.id === finalId);
+        if (exists) {
+          return prev.map((c) =>
+            c.code.toUpperCase() === cleanCode || c.id === finalId ? newRecord : c
+          );
         }
-      } catch {
-        // fallback
-      }
-    }
+        return [newRecord, ...prev];
+      });
 
-    const newRecord: CouponRecord = {
-      id: savedId,
-      code: cleanCode,
-      discount_type: couponInput.discount_type,
-      discount_value: Number(couponInput.discount_value),
-      min_order_value: Number(couponInput.min_order_value),
-      max_discount: Number(couponInput.max_discount),
-      is_active: couponInput.is_active
-    };
-
-    setCoupons((prev) => {
-      const exists = prev.some((c) => c.code.toUpperCase() === cleanCode || c.id === savedId);
-      if (exists) {
-        return prev.map((c) =>
-          c.code.toUpperCase() === cleanCode || c.id === savedId ? newRecord : c
-        );
-      }
-      return [newRecord, ...prev];
-    });
-
-    return { ok: true, message: `Coupon ${cleanCode} saved.` };
-  };
-
-  const toggleCouponAdmin = async (couponId: string, isActive: boolean) => {
-    setCoupons((prev) =>
-      prev.map((c) => (c.id === couponId ? { ...c, is_active: isActive } : c))
-    );
-    if (isTableLiveInCloud(dbHealth, 'coupons')) {
-      try {
-        await supabase.from('coupons').update({ is_active: isActive }).eq('id', couponId);
-      } catch {
-        // ignore
-      }
+      return { ok: true, message: `✓ Coupon "${cleanCode}" Saved & Synced Across All Devices!` };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to save coupon to Supabase';
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
   };
 
-  const deleteCouponAdmin = async (couponId: string) => {
-    setCoupons((prev) => prev.filter((c) => c.id !== couponId));
-    if (isTableLiveInCloud(dbHealth, 'coupons')) {
-      try {
-        await supabase.from('coupons').delete().eq('id', couponId);
-      } catch {
-        // ignore
+  const toggleCouponAdmin = async (
+    couponId: string,
+    isActive: boolean
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    try {
+      const { error } = await supabase
+        .from('coupons')
+        .update({ is_active: isActive })
+        .eq('id', couponId);
+
+      if (error) {
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
       }
+      setCloudSyncError(null);
+      setCoupons((prev) =>
+        prev.map((c) => (c.id === couponId ? { ...c, is_active: isActive } : c))
+      );
+      return { ok: true, message: '✓ Coupon status Saved & Synced Across All Devices!' };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to update coupon in Supabase';
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
+    }
+  };
+
+  const deleteCouponAdmin = async (
+    couponId: string
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    try {
+      const { error } = await supabase.from('coupons').delete().eq('id', couponId);
+      if (error) {
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
+      setCloudSyncError(null);
+      setCoupons((prev) => prev.filter((c) => c.id !== couponId));
+      return { ok: true, message: '✓ Coupon deleted across all devices.' };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to delete coupon from Supabase';
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
   };
 
   const saveStoreSettingsAdmin = async (
     newSettings: StoreSettings
-  ): Promise<{ ok: boolean; message: string }> => {
-    setStoreSettings(newSettings);
-    if (isTableLiveInCloud(dbHealth, 'store_settings')) {
-      try {
-        await supabase.from('store_settings').upsert(
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    try {
+      let { error } = await supabase.from('store_settings').upsert(
+        {
+          key: 'global_settings',
+          value: newSettings,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'key' }
+      );
+
+      if (error && /column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)) {
+        const legacyRes = await supabase.from('store_settings').upsert(
           {
             id: 1,
             store_name: newSettings.store_name,
@@ -2874,28 +2268,52 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             instagram_url: newSettings.instagram_url,
             free_shipping_threshold: Number(newSettings.free_shipping_threshold),
             shipping_charge: Number(newSettings.shipping_charge)
-          },
-          { onConflict: 'id' }
+          } as any,
+          { onConflict: 'id' } as any
         );
-        return { ok: true, message: 'Store settings synced to Supabase & Storefront!' };
-      } catch {
-        // ignore
+        error = legacyRes.error;
       }
+
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setStoreSettings(newSettings);
+      return { ok: true, message: '✓ Store Settings Saved & Synced Across All Devices!' };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to save store settings to Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
-    return { ok: true, message: 'Store settings saved and live across the storefront!' };
   };
 
   const seedInitialCatalogToSupabase = async (): Promise<{ ok: boolean; message: string }> => {
     const result = await runDatabaseInitialization(true);
+    const hasErr = !result.allCloudTablesReady || Boolean(result.errorMessage);
+    if (hasErr) {
+      setCloudSyncError(result.errorMessage || result.summaryMessage);
+      return {
+        ok: false,
+        message: result.errorMessage
+          ? `Database Sync Error: ${result.errorMessage}`
+          : result.summaryMessage
+      };
+    }
+    setCloudSyncError(null);
     return {
-      ok: result.allCloudTablesReady,
-      message: result.summaryMessage
+      ok: true,
+      message: `✓ ${result.summaryMessage}`
     };
   };
 
   const saveHomepageCategoryAdmin = async (
     catInput: Omit<HomepageCategoryItem, 'id'> & { id?: string }
-  ): Promise<{ ok: boolean; message: string }> => {
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     const cleanName = catInput.name.trim();
     if (!cleanName) {
       return { ok: false, message: 'Category name is required.' };
@@ -2914,33 +2332,106 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       mainCategoryFallback: catInput.mainCategoryFallback || 'Perfume'
     };
 
-    setHomepageCategories((prev) => {
-      const exists = prev.some((c) => c.id === catId);
-      const updated = exists
-        ? prev.map((c) => (c.id === catId ? newCat : c))
-        : [...prev, newCat];
-      return [...updated].sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
-    });
+    try {
+      let { error } = await supabase.from('categories').upsert(
+        {
+          id: newCat.id,
+          name: newCat.name,
+          image_url: newCat.imageUrl,
+          filter_type: 'url',
+          filter_value: newCat.targetUrl,
+          target_url: newCat.targetUrl,
+          display_order: newCat.displayOrder,
+          main_category_fallback: newCat.mainCategoryFallback,
+          perfume_name_fallback: newCat.perfumeNameFallback,
+          size_ml_fallback: newCat.sizeMlFallback
+        },
+        { onConflict: 'id' }
+      );
 
-    return {
-      ok: true,
-      message: `Homepage Category "${cleanName}" saved and synced to storefront.`
-    };
+      if (
+        error &&
+        /column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)
+      ) {
+        const coreRes = await supabase.from('categories').upsert(
+          {
+            id: newCat.id,
+            name: newCat.name,
+            image_url: newCat.imageUrl,
+            filter_type: 'url',
+            filter_value: newCat.targetUrl,
+            display_order: newCat.displayOrder
+          },
+          { onConflict: 'id' }
+        );
+        error = coreRes.error;
+      }
+
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return {
+          ok: false,
+          dbError: error.message,
+          message: `Database Sync Error: ${error.message}`
+        };
+      }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setHomepageCategories((prev) => {
+        const exists = prev.some((c) => c.id === catId);
+        const updated = exists
+          ? prev.map((c) => (c.id === catId ? newCat : c))
+          : [...prev, newCat];
+        return [...updated].sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
+      });
+
+      return {
+        ok: true,
+        message: `✓ Category "${cleanName}" Saved & Synced Across All Devices!`
+      };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to save category to Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
+    }
   };
 
   const deleteHomepageCategoryAdmin = async (
     catId: string
-  ): Promise<{ ok: boolean; message: string }> => {
-    setHomepageCategories((prev) => prev.filter((c) => c.id !== catId));
-    return {
-      ok: true,
-      message: 'Category removed from Homepage showcase.'
-    };
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    try {
+      const { error } = await supabase.from('categories').delete().eq('id', catId);
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return {
+          ok: false,
+          dbError: error.message,
+          message: `Database Sync Error: ${error.message}`
+        };
+      }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setHomepageCategories((prev) => prev.filter((c) => c.id !== catId));
+      return {
+        ok: true,
+        message: '✓ Category deleted & synced across all devices.'
+      };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to delete category from Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
+    }
   };
 
   const saveHeroSpotlightAdmin = async (
     config: HeroSpotlightConfig
-  ): Promise<{ ok: boolean; message: string }> => {
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     const normalized: HeroSpotlightConfig = {
       productId: config.productId || 'azhar-39',
       productSlug: (config.productSlug || 'imperial-oud').trim(),
@@ -2959,28 +2450,47 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         `/product/${(config.productSlug || 'imperial-oud').trim()}`
     };
 
-    setHeroSpotlight(normalized);
     try {
-      localStorage.setItem(LOCAL_HERO_SPOTLIGHT_KEY, JSON.stringify(normalized));
-    } catch {
-      // ignore
-    }
+      let { error } = await supabase.from('store_settings').upsert(
+        {
+          key: 'hero_spotlight',
+          value: normalized,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'key' }
+      );
 
-    if (isTableLiveInCloud(dbHealth, 'store_settings')) {
-      try {
-        await supabase
+      if (error && /column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)) {
+        const legacyRes = await supabase
           .from('store_settings')
           .update({ hero_spotlight: normalized } as any)
           .eq('id', 1);
-      } catch {
-        // Remote schema may not have optional hero_spotlight column; LocalStorage + state persist cleanly
+        error = legacyRes.error;
       }
-    }
 
-    return {
-      ok: true,
-      message: `Homepage Hero Spotlight updated to "${normalized.headlineTitle}"!`
-    };
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return {
+          ok: false,
+          dbError: error.message,
+          message: `Database Sync Error: ${error.message}`
+        };
+      }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setHeroSpotlight(normalized);
+      return {
+        ok: true,
+        message: `✓ Hero Spotlight "${normalized.headlineTitle}" Saved & Synced Across All Devices!`
+      };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to save Hero Spotlight to Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
+    }
   };
 
   // ============================================================================
@@ -2988,14 +2498,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // ============================================================================
   const getReviewsForProduct = useCallback(
     (productId: string, productSlug: string): ProductReview[] => {
-      const deletedSet = getDeletedReviewIds();
       return reviews.filter(
         (r) =>
-          !deletedSet.has(r.id) &&
-          (r.productId === productId ||
-            r.productSlug === productSlug ||
-            r.productId === productSlug ||
-            r.productSlug === productId)
+          r.productId === productId ||
+          r.productSlug === productSlug ||
+          r.productId === productSlug ||
+          r.productSlug === productId
       );
     },
     [reviews]
@@ -3011,7 +2519,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     comment: string;
     sizePurchased?: string;
     verifiedBuyer?: boolean;
-  }): Promise<{ ok: boolean; message: string }> => {
+  }): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     const cleanName = reviewInput.reviewerName.trim();
     const cleanTitle = reviewInput.title.trim();
     const cleanComment = reviewInput.comment.trim();
@@ -3024,7 +2532,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     }
 
-    let reviewId = `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const reviewId = `rev-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const formattedDate = new Date().toLocaleDateString('en-IN', {
       day: 'numeric',
       month: 'short',
@@ -3032,27 +2540,30 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     });
 
     try {
-      const { data: insRow, error: insErr } = await supabase
-        .from('reviews')
-        .insert({
-          product_id: reviewInput.productId,
-          product_slug: reviewInput.productSlug,
-          product_name: reviewInput.productName,
-          reviewer_name: cleanName,
-          rating: cleanRating,
-          title: cleanTitle,
-          comment: cleanComment,
-          size_purchased: reviewInput.sizePurchased || '50ml',
-          verified_buyer: reviewInput.verifiedBuyer !== false
-        })
-        .select('*')
-        .maybeSingle();
+      const { error: insErr } = await supabase.from('reviews').insert({
+        id: reviewId,
+        product_id: reviewInput.productId,
+        product_slug: reviewInput.productSlug,
+        product_name: reviewInput.productName,
+        reviewer_name: cleanName,
+        rating: cleanRating,
+        title: cleanTitle,
+        comment: cleanComment,
+        size_purchased: reviewInput.sizePurchased || '50ml',
+        verified_buyer: reviewInput.verifiedBuyer !== false
+      });
 
-      if (!insErr && insRow?.id) {
-        reviewId = String(insRow.id);
+      if (insErr) {
+        setCloudSyncError(insErr.message);
+        return {
+          ok: false,
+          dbError: insErr.message,
+          message: `Database Sync Error: ${insErr.message}`
+        };
       }
-    } catch {
-      // Fallback to localStorage seamlessly
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to save review to Supabase';
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
 
     const newReview: ProductReview = {
@@ -3069,46 +2580,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdAt: formattedDate
     };
 
-    setReviews((prev) => {
-      const next = [newReview, ...prev];
-      try {
-        localStorage.setItem(LOCAL_REVIEWS_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    setCloudSyncError(null);
+    setReviews((prev) => [newReview, ...prev]);
 
     return {
       ok: true,
-      message: 'Thank you! Your fragrance review has been published.'
+      message: '✓ Fragrance Review Saved & Synced Across All Devices!'
     };
   };
 
   const deleteProductReviewAdmin = async (
     reviewId: string
-  ): Promise<{ ok: boolean; message: string }> => {
-    addDeletedReviewId(reviewId);
-    setReviews((prev) => {
-      const next = prev.filter((r) => r.id !== reviewId);
-      try {
-        localStorage.setItem(LOCAL_REVIEWS_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     try {
-      await supabase.from('reviews').delete().eq('id', reviewId);
-    } catch {
-      // Local state and deleted_review_ids blacklist already updated
+      const { error } = await supabase.from('reviews').delete().eq('id', reviewId);
+      if (error) {
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
+      setCloudSyncError(null);
+      setReviews((prev) => prev.filter((r) => r.id !== reviewId));
+      return {
+        ok: true,
+        message: '✓ Review permanently deleted across all devices.'
+      };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to delete review from Supabase';
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
     }
-
-    return {
-      ok: true,
-      message: 'Review permanently deleted.'
-    };
   };
 
   return (

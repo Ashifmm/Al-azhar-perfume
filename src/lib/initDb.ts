@@ -2,19 +2,19 @@ import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SQL_SCHEMA } from '
 import {
   PERFUMES as SEED_PERFUMES,
   DEFAULT_COUPONS,
-  DEFAULT_STORE_SETTINGS
+  DEFAULT_STORE_SETTINGS,
+  DEFAULT_HOMEPAGE_CATEGORIES,
+  DEFAULT_HERO_SPOTLIGHT
 } from '../data/perfumes';
 
 export const REQUIRED_TABLES = [
-  'profiles',
   'products',
-  'product_variants',
-  'product_notes',
-  'product_images',
+  'categories',
   'orders',
-  'order_items',
-  'coupons',
-  'store_settings'
+  'profiles',
+  'reviews',
+  'store_settings',
+  'coupons'
 ] as const;
 
 export type TableName = (typeof REQUIRED_TABLES)[number];
@@ -125,9 +125,8 @@ export async function checkSingleTableStatus(table: TableName): Promise<TableHea
 /**
  * Checks whether the one-time catalog migration has already occurred in Supabase `store_settings`.
  * Supports:
- *  - `catalog_seeded = true` boolean column on `store_settings`
- *  - `hero_spotlight.catalog_seeded = true` JSON fallback if column hasn't been added yet
- *  - `key = 'catalog_seeded'`, `value = true | 'true'` if using a key-value store_settings layout
+ *  - `key = 'catalog_seeded'`, `value = true | 'true'` (primary key-value layout)
+ *  - Legacy `catalog_seeded = true` boolean column on `store_settings`
  */
 export async function checkCatalogSeededInSupabase(): Promise<{
   catalogSeeded: boolean;
@@ -142,11 +141,11 @@ export async function checkCatalogSeededInSupabase(): Promise<{
     const rows = Array.isArray(data) ? data : [];
     const seeded = rows.some(
       (row: any) =>
+        (row?.key === 'catalog_seeded' &&
+          (row?.value === true || row?.value === 'true' || row?.value === 1)) ||
         row?.catalog_seeded === true ||
         row?.hero_spotlight?.catalog_seeded === true ||
-        row?.hero_spotlight?._catalog_seeded === true ||
-        (row?.key === 'catalog_seeded' &&
-          (row?.value === true || row?.value === 'true' || row?.value === 1))
+        row?.hero_spotlight?._catalog_seeded === true
     );
     return { catalogSeeded: seeded, settingsRows: rows };
   } catch (err: any) {
@@ -164,68 +163,59 @@ export async function checkCatalogSeededInSupabase(): Promise<{
  */
 export async function markCatalogSeededInSupabase(): Promise<void> {
   try {
-    // 1. Try updating dedicated `catalog_seeded` column on row id = 1
-    const { error: colErr } = await supabase
-      .from('store_settings')
-      .upsert(
-        {
-          id: 1,
-          store_name: DEFAULT_STORE_SETTINGS.store_name,
-          whatsapp_number: DEFAULT_STORE_SETTINGS.whatsapp_number,
-          contact_email: DEFAULT_STORE_SETTINGS.contact_email,
-          instagram_url: DEFAULT_STORE_SETTINGS.instagram_url,
-          free_shipping_threshold: DEFAULT_STORE_SETTINGS.free_shipping_threshold,
-          shipping_charge: DEFAULT_STORE_SETTINGS.shipping_charge,
-          catalog_seeded: true
-        },
-        { onConflict: 'id' }
-      );
+    // 1. Primary Key-Value store_settings layout (`key`, `value`, `updated_at`)
+    const { error: kvErr } = await supabase.from('store_settings').upsert(
+      {
+        key: 'catalog_seeded',
+        value: true,
+        updated_at: new Date().toISOString()
+      },
+      { onConflict: 'key' }
+    );
 
-    if (!colErr) {
+    if (!kvErr) {
       return;
     }
 
-    // 2. If `catalog_seeded` column doesn't exist yet on live table, store flag inside `hero_spotlight` JSONB
-    if (/column|schema cache|42703|PGRST204/i.test(`${colErr.code || ''} ${colErr.message || ''}`)) {
+    // 2. Fallback to legacy row-based `id: 1` layout if an older `store_settings` table exists
+    const { error: colErr } = await supabase.from('store_settings').upsert(
+      {
+        id: 1,
+        store_name: DEFAULT_STORE_SETTINGS.store_name,
+        whatsapp_number: DEFAULT_STORE_SETTINGS.whatsapp_number,
+        contact_email: DEFAULT_STORE_SETTINGS.contact_email,
+        instagram_url: DEFAULT_STORE_SETTINGS.instagram_url,
+        free_shipping_threshold: DEFAULT_STORE_SETTINGS.free_shipping_threshold,
+        shipping_charge: DEFAULT_STORE_SETTINGS.shipping_charge,
+        catalog_seeded: true
+      } as any,
+      { onConflict: 'id' } as any
+    );
+
+    if (colErr) {
       const { data: existingRow } = await supabase
         .from('store_settings')
         .select('*')
         .eq('id', 1)
         .maybeSingle();
 
-      const currentHero =
-        existingRow?.hero_spotlight && typeof existingRow.hero_spotlight === 'object'
-          ? existingRow.hero_spotlight
-          : {};
+      if (existingRow) {
+        const currentHero =
+          existingRow?.hero_spotlight && typeof existingRow.hero_spotlight === 'object'
+            ? existingRow.hero_spotlight
+            : {};
 
-      const { error: jsonErr } = await supabase
-        .from('store_settings')
-        .upsert(
-          {
-            id: 1,
-            store_name: existingRow?.store_name || DEFAULT_STORE_SETTINGS.store_name,
-            whatsapp_number: existingRow?.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
-            contact_email: existingRow?.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
-            instagram_url: existingRow?.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
-            free_shipping_threshold:
-              existingRow?.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold,
-            shipping_charge:
-              existingRow?.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge,
+        await supabase
+          .from('store_settings')
+          .update({
             hero_spotlight: {
               ...currentHero,
               catalog_seeded: true,
               _catalog_seeded: true
             }
-          },
-          { onConflict: 'id' }
-        );
-
-      if (!jsonErr) return;
-
-      // 3. Key-value store_settings fallback (`key`, `value`)
-      await supabase
-        .from('store_settings')
-        .upsert({ key: 'catalog_seeded', value: true } as any, { onConflict: 'key' } as any);
+          } as any)
+          .eq('id', 1);
+      }
     }
   } catch {
     // Non-fatal fallback
@@ -234,10 +224,10 @@ export async function markCatalogSeededInSupabase(): Promise<void> {
 
 /**
  * One-time cloud migration & schema health check:
- * - Supabase is the ONLY source of truth for products (never seeds into localStorage).
+ * - Supabase is the ONLY source of truth for products, categories, settings, orders, profiles, reviews, and coupons.
  * - If `catalog_seeded` is false/missing in `store_settings` AND `products` table is empty (0 rows),
- *   uploads the initial catalog once and sets `catalog_seeded = true` in `store_settings`.
- * - Once `catalog_seeded = true`, NEVER auto-reseeds even when `products` has 0 rows.
+ *   uploads the initial 83+ perfumes & attars + categories once and sets `catalog_seeded = true` in `store_settings`.
+ * - Once `catalog_seeded = true`, NEVER auto-reseeds even when `products` or `categories` have 0 rows.
  */
 export async function initializeAndSeedDatabase(
   forceSeed = false
@@ -265,48 +255,54 @@ export async function initializeAndSeedDatabase(
 
   let seededCount = 0;
 
-  // 2. Seed default store_settings if table exists and is empty
+  // 2. Ensure default store_settings (`global_settings` & `hero_spotlight`) exist if empty
   const settingsStatus = statuses.find((s) => s.table === 'store_settings');
-  if (settingsStatus?.existsInCloud && settingsStatus.rowCount === 0) {
+  const seededCheck = settingsStatus?.existsInCloud
+    ? await checkCatalogSeededInSupabase()
+    : { catalogSeeded: false, settingsRows: [] };
+
+  if (settingsStatus?.existsInCloud) {
+    const rows = seededCheck.settingsRows || [];
+    const hasGlobal = rows.some((r: any) => r?.key === 'global_settings' || r?.id === 1);
+    const hasHero = rows.some(
+      (r: any) =>
+        r?.key === 'hero_spotlight' ||
+        (r?.id === 1 && r?.hero_spotlight && r?.hero_spotlight?.headlineTitle)
+    );
+
     try {
-      const { error: insErr } = await supabase.from('store_settings').upsert(
-        {
-          id: 1,
-          store_name: DEFAULT_STORE_SETTINGS.store_name,
-          whatsapp_number: DEFAULT_STORE_SETTINGS.whatsapp_number,
-          contact_email: DEFAULT_STORE_SETTINGS.contact_email,
-          instagram_url: DEFAULT_STORE_SETTINGS.instagram_url,
-          free_shipping_threshold: DEFAULT_STORE_SETTINGS.free_shipping_threshold,
-          shipping_charge: DEFAULT_STORE_SETTINGS.shipping_charge,
-          catalog_seeded: false
-        },
-        { onConflict: 'id' }
-      );
-      if (insErr && /column|schema cache|42703|PGRST204/i.test(`${insErr.code || ''} ${insErr.message || ''}`)) {
+      if (!hasGlobal) {
         await supabase.from('store_settings').upsert(
           {
-            id: 1,
-            store_name: DEFAULT_STORE_SETTINGS.store_name,
-            whatsapp_number: DEFAULT_STORE_SETTINGS.whatsapp_number,
-            contact_email: DEFAULT_STORE_SETTINGS.contact_email,
-            instagram_url: DEFAULT_STORE_SETTINGS.instagram_url,
-            free_shipping_threshold: DEFAULT_STORE_SETTINGS.free_shipping_threshold,
-            shipping_charge: DEFAULT_STORE_SETTINGS.shipping_charge
+            key: 'global_settings',
+            value: DEFAULT_STORE_SETTINGS,
+            updated_at: new Date().toISOString()
           },
-          { onConflict: 'id' }
+          { onConflict: 'key' }
+        );
+      }
+      if (!hasHero) {
+        await supabase.from('store_settings').upsert(
+          {
+            key: 'hero_spotlight',
+            value: DEFAULT_HERO_SPOTLIGHT,
+            updated_at: new Date().toISOString()
+          },
+          { onConflict: 'key' }
         );
       }
     } catch {
-      // ignore
+      // Ignore if legacy schema differs
     }
   }
 
-  // 3. Seed default coupons if table exists and is empty
+  // 3. Seed default coupons once if table exists and is empty
   const couponsStatus = statuses.find((s) => s.table === 'coupons');
-  if (couponsStatus?.existsInCloud && couponsStatus.rowCount === 0) {
+  if (couponsStatus?.existsInCloud && couponsStatus.rowCount === 0 && (!seededCheck.catalogSeeded || forceSeed)) {
     try {
       await supabase.from('coupons').upsert(
         DEFAULT_COUPONS.map((c) => ({
+          id: c.id,
           code: c.code,
           discount_type: c.discount_type,
           discount_value: c.discount_value,
@@ -321,12 +317,85 @@ export async function initializeAndSeedDatabase(
     }
   }
 
-  // 4. One-Time Cloud Migration Logic for `products`
+  // 4. One-Time Seed for `categories` if empty and not yet seeded
+  const categoriesStatus = statuses.find((s) => s.table === 'categories');
+  if (
+    categoriesStatus?.existsInCloud &&
+    ((!seededCheck.catalogSeeded && categoriesStatus.rowCount === 0) || forceSeed)
+  ) {
+    try {
+      await supabase.from('categories').upsert(
+        DEFAULT_HOMEPAGE_CATEGORIES.map((cat) => ({
+          id: cat.id,
+          name: cat.name,
+          image_url: cat.imageUrl || '',
+          filter_type: 'url',
+          filter_value: cat.targetUrl || '/shop',
+          target_url: cat.targetUrl || '/shop',
+          display_order: cat.displayOrder ?? 1,
+          main_category_fallback: cat.mainCategoryFallback || 'Perfume',
+          perfume_name_fallback: cat.perfumeNameFallback || cat.name,
+          size_ml_fallback: cat.sizeMlFallback || 50
+        })),
+        { onConflict: 'id' }
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  // 4b. One-Time Seed for initial `reviews` if empty and not yet seeded
+  const reviewsStatus = statuses.find((s) => s.table === 'reviews');
+  if (
+    reviewsStatus?.existsInCloud &&
+    ((!seededCheck.catalogSeeded && reviewsStatus.rowCount === 0) || forceSeed)
+  ) {
+    try {
+      const reviewerPool = [
+        'Nawab Zafar Jung',
+        'Arundhati Singhania',
+        'Dr. Farhan Qureshi',
+        'Zoya Merchant',
+        'Vikramaditya Rathore',
+        'Syed Murtaza Ali'
+      ];
+      const titlePool = [
+        'Unmatched projection and royal sillage!',
+        'True extrait concentration — lasts over 14 hours effortlessly',
+        'Pure artisanal luxury in every drop',
+        'Authentic Arabian richness with smooth sandalwood dry-down'
+      ];
+      const starterReviews = SEED_PERFUMES.map((perfume, idx) => {
+        const isAttar = perfume.mainCategory === 'Attar';
+        return {
+          id: `rev-seed-${perfume.slug}-1`,
+          product_id: perfume.id,
+          product_slug: perfume.slug,
+          product_name: perfume.name,
+          reviewer_name: reviewerPool[idx % reviewerPool.length],
+          rating: 5,
+          title: titlePool[idx % titlePool.length],
+          comment: isAttar
+            ? `The purity of ${perfume.name} is extraordinary. Just a single swipe on the pulse points fills the room with warm ${perfume.keyNotes.slice(0, 2).join(' and ')} notes and lingers on fabric for days.`
+            : `Ordered the 50ml flacon of ${perfume.name} and the oil concentration rivals niche houses costing five times as much. Settling into a regal ${perfume.subCategory} trail.`,
+          size_purchased: isAttar ? '6ml' : '50ml',
+          verified_buyer: true
+        };
+      });
+      for (let i = 0; i < starterReviews.length; i += 50) {
+        await supabase
+          .from('reviews')
+          .upsert(starterReviews.slice(i, i + 50), { onConflict: 'id' });
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  // 5. One-Time Cloud Migration Logic for `products`
   const productsStatus = statuses.find((s) => s.table === 'products');
-  const seededCheck = settingsStatus?.existsInCloud
-    ? await checkCatalogSeededInSupabase()
-    : { catalogSeeded: false, settingsRows: [] };
   let catalogSeeded = seededCheck.catalogSeeded;
+  let seedErrorMessage: string | undefined;
 
   if (productsStatus?.existsInCloud) {
     if (productsStatus.rowCount > 0 && !catalogSeeded && !forceSeed) {
@@ -334,7 +403,7 @@ export async function initializeAndSeedDatabase(
       await markCatalogSeededInSupabase();
       catalogSeeded = true;
     } else if ((!catalogSeeded && productsStatus.rowCount === 0) || forceSeed) {
-      // Perform one-time batch upload of SEED_PERFUMES into Supabase `products`
+      // Perform batch upload of SEED_PERFUMES into Supabase `products`
       const BATCH_SIZE = 25;
       let useCoreFallback = false;
 
@@ -353,6 +422,10 @@ export async function initializeAndSeedDatabase(
             : perfume.isFeatured
             ? 'Royal Pick'
             : 'New Arrival';
+          const topNotesStr = perfume.pyramid.top.map((n) => n.name).join(', ');
+          const heartNotesStr = perfume.pyramid.heart.map((n) => n.name).join(', ');
+          const baseNotesStr = perfume.pyramid.base.map((n) => n.name).join(', ');
+          const anyInStock = perfume.variants.some((v) => v.inStock !== false && v.stockQuantity > 0);
           const metaEnvelope = {
             name: perfume.name,
             mainCategory: mainCat,
@@ -369,8 +442,9 @@ export async function initializeAndSeedDatabase(
           };
 
           return {
-            title: perfume.name,
+            id: perfume.id,
             name: perfume.name,
+            title: perfume.name,
             slug: perfume.slug,
             subtitle: perfume.subtitle,
             arabic_title: perfume.arabicTitle,
@@ -381,19 +455,27 @@ export async function initializeAndSeedDatabase(
             sub_category: subCat,
             fragrance_family: encodedFam,
             gender: perfume.gender,
-            longevity: perfume.longevity,
-            concentration: perfume.concentration,
             price: primaryVar.price,
+            mrp: primaryVar.originalPrice,
             original_price: primaryVar.originalPrice,
+            variants: perfume.variants,
+            images: [],
+            image_url: '',
+            top_notes: topNotesStr,
+            heart_notes: heartNotesStr,
+            base_notes: baseNotesStr,
+            longevity: perfume.longevity,
+            projection: perfume.sillage || 'Royal Trail',
+            occasion: mainCat === 'Attar' ? 'Daily Sunnah & Ceremonial' : 'Evening & Royal Occasions',
+            concentration: perfume.concentration,
             is_featured: perfume.isFeatured,
             is_bestseller: perfume.isBestseller,
-            is_published: true,
             show_on_homepage: showOnHome,
+            is_published: true,
+            in_stock: anyInStock,
             homepage_order: globalIdx + 1,
             homepage_badge: badge,
             status: 'active',
-            images: [],
-            variants: perfume.variants,
             pyramid: perfume.pyramid,
             key_notes: perfume.keyNotes,
             metadata: metaEnvelope
@@ -446,13 +528,13 @@ export async function initializeAndSeedDatabase(
 
           let upsertRes = await supabase
             .from('products')
-            .upsert(payload, { onConflict: 'slug' })
+            .upsert(payload, { onConflict: useCoreFallback ? 'slug' : 'id' })
             .select('id, slug');
 
           if (
             upsertRes.error &&
             !useCoreFallback &&
-            /column|schema cache|42703|PGRST204/i.test(
+            /column|schema cache|42703|PGRST204|invalid input syntax for type uuid/i.test(
               `${upsertRes.error.code || ''} ${upsertRes.error.message || ''}`
             )
           ) {
@@ -464,76 +546,17 @@ export async function initializeAndSeedDatabase(
               .select('id, slug');
           }
 
+          if (upsertRes.error && !seedErrorMessage) {
+            seedErrorMessage = upsertRes.error.message;
+          }
+
           if (!upsertRes.error && Array.isArray(upsertRes.data)) {
             seededCount += upsertRes.data.length;
-
-            // Sync normalized child tables in parallel batches
-            const idBySlug = new Map<string, string>(
-              upsertRes.data.map((r: any) => [String(r.slug), String(r.id)])
-            );
-            const dbIds = Array.from(idBySlug.values());
-
-            if (dbIds.length > 0) {
-              const variantInserts: any[] = [];
-              const noteInserts: any[] = [];
-              const imageInserts: any[] = [];
-
-              for (const perfume of batch) {
-                const dbId = idBySlug.get(perfume.slug);
-                if (!dbId) continue;
-
-                for (const v of perfume.variants) {
-                  variantInserts.push({
-                    product_id: dbId,
-                    size_ml: v.sizeMl,
-                    price: v.originalPrice,
-                    sale_price: v.price,
-                    stock_quantity: v.stockQuantity,
-                    sku: v.sku
-                  });
-                }
-
-                noteInserts.push({
-                  product_id: dbId,
-                  top_notes: perfume.pyramid.top.map((n) => n.name),
-                  middle_notes: perfume.pyramid.heart.map((n) => n.name),
-                  base_notes: perfume.pyramid.base.map((n) => n.name)
-                });
-
-                perfume.images.forEach((imgUrl, imgIdx) => {
-                  imageInserts.push({
-                    product_id: dbId,
-                    image_url: imgUrl,
-                    is_primary: imgIdx === 0,
-                    display_order: imgIdx
-                  });
-                });
-              }
-
-              await Promise.allSettled([
-                (async () => {
-                  await supabase.from('product_variants').delete().in('product_id', dbIds);
-                  if (variantInserts.length > 0) {
-                    await supabase.from('product_variants').insert(variantInserts);
-                  }
-                })(),
-                (async () => {
-                  await supabase.from('product_notes').delete().in('product_id', dbIds);
-                  if (noteInserts.length > 0) {
-                    await supabase.from('product_notes').insert(noteInserts);
-                  }
-                })(),
-                (async () => {
-                  await supabase.from('product_images').delete().in('product_id', dbIds);
-                  if (imageInserts.length > 0) {
-                    await supabase.from('product_images').insert(imageInserts);
-                  }
-                })()
-              ]);
-            }
           }
-        } catch {
-          // Continue batch safely
+        } catch (err: any) {
+          if (!seedErrorMessage) {
+            seedErrorMessage = err?.message || 'Unable to seed products table';
+          }
         }
       }
 
@@ -546,18 +569,21 @@ export async function initializeAndSeedDatabase(
     }
   }
 
-  const productsError = productsStatus?.errorMessage || settingsStatus?.errorMessage;
-  const allCloudTablesReady = Boolean(productsStatus?.existsInCloud && settingsStatus?.existsInCloud);
+  const missingTables = statuses.filter((s) => !s.existsInCloud);
+  const firstError = missingTables[0]?.errorMessage || seedErrorMessage;
+  const allCloudTablesReady = missingTables.length === 0;
+  const finalProductsCount = statuses.find((s) => s.table === 'products')?.rowCount ?? 0;
+  const finalCategoriesCount = statuses.find((s) => s.table === 'categories')?.rowCount ?? 0;
 
   const result: InitDatabaseResult = {
     allCloudTablesReady,
     seededCount,
     catalogSeeded,
     tables: statuses,
-    errorMessage: productsError,
-    summaryMessage: allCloudTablesReady
-      ? `Supabase Cloud Connected (${productsStatus?.rowCount ?? 0} live products in database).`
-      : `Cloud Sync Error: ${productsError || 'Required Supabase tables are missing.'}`,
+    errorMessage: firstError,
+    summaryMessage: allCloudTablesReady && !seedErrorMessage
+      ? `Supabase Cloud Connected (${finalProductsCount} live products, ${finalCategoriesCount} categories synced).`
+      : `Cloud Sync Error: ${firstError || `Missing tables: ${missingTables.map((t) => t.table).join(', ')}`}`,
     timestamp: new Date().toLocaleTimeString('en-IN')
   };
 

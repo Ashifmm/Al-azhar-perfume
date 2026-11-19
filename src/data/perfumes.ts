@@ -1316,7 +1316,7 @@ export const SEEDED_PERFUMES_ONLY: Perfume[] = RAW_83_PERFUMES.map((seed, idx) =
 });
 
 // ============================================================================
-// 6 AUTHENTIC ROYAL ATTARS (100% NON-ALCOHOLIC HERITAGE OILS · 3ML, 6ML, 12ML)
+// 7 AUTHENTIC ROYAL ATTARS (100% NON-ALCOHOLIC HERITAGE OILS · 3ML, 6ML, 12ML)
 // ============================================================================
 interface RawAttarSeed {
   id: string;
@@ -1415,6 +1415,19 @@ const RAW_ATTARS: RawAttarSeed[] = [
     base: ['Golden Amber Oil', 'Creamy Sandalwood'],
     tagline: 'Everyday Luxury Alcohol-Free Roll-On of White Oudh & Saffron',
     prices: { p3: 299, m3: 399, p6: 499, m6: 699, p12: 899, m12: 1199 }
+  },
+  {
+    id: 'attar-07',
+    name: 'Kesar Chandan Attar',
+    arabicTitle: 'دهن الزعفران والصندل الملكي',
+    subCategory: 'Traditional Heritage',
+    gender: 'Unisex',
+    longevity: '18+ Hours',
+    top: ['Pampore Kashmiri Kesar Saffron', 'Green Cardamom Pod'],
+    heart: ['Aged Mysore White Chandan', 'Warm Nutmeg Blossom'],
+    base: ['Creamy Sandalwood Heartwood', 'Golden Amber & White Musk'],
+    tagline: 'Sacred Kashmiri Kesar Saffron Infused into Aged Mysore Chandan · Non-Alcoholic',
+    prices: { p3: 349, m3: 499, p6: 599, m6: 799, p12: 1099, m12: 1499 }
   }
 ];
 

@@ -161,8 +161,11 @@ export const HomePage: React.FC = () => {
     [perfumes, heroSpotlight.productId, heroSpotlight.productSlug]
   );
 
-  const heroResolvedImage = useMemo(() => {
+  React.useEffect(() => {
     setHeroImgFailed(false);
+  }, [heroSpotlight.customImageUrl, heroLinkedProduct?.id]);
+
+  const heroResolvedImage = useMemo(() => {
     if (
       heroSpotlight.customImageUrl &&
       heroSpotlight.customImageUrl.trim() &&

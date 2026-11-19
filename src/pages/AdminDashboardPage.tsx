@@ -22,7 +22,8 @@ import {
   AlertTriangle,
   Droplets,
   Layers,
-  Star
+  Star,
+  RefreshCw
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -70,6 +71,7 @@ const LONGEVITIES: ('10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours')[]
   '18+ Hours'
 ];
 const ORDER_STATUSES: OrderStatus[] = [
+  'Confirmed',
   'Pending',
   'Processing',
   'Shipped',
@@ -94,15 +96,34 @@ const CATEGORY_FILTER_PRESETS: { label: string; url: string }[] = [
   { label: 'Complete Fragrance Vault (/shop)', url: '/shop' }
 ];
 
+const MAX_DATA_URL_CHARS = 195000; // Strictly < 150KB binary payload in Base64
+
+function dataUrlToBlob(dataUrl: string): Blob | null {
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return null;
+    const mimeMatch = parts[0].match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+    const bstr = atob(parts[1]);
+    let n = bstr.length;
+    const u8arr = new Uint8Array(n);
+    while (n--) {
+      u8arr[n] = bstr.charCodeAt(n);
+    }
+    return new Blob([u8arr], { type: mime });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Compresses and resizes an uploaded image File using HTML5 Canvas so that
- * Base64 Data URLs stay lightweight (max 700px, 0.75 JPEG quality, ~60-90KB) and fit cleanly
- * inside Supabase and localStorage without hitting request or quota limits.
+ * resulting JPEG Data URLs are strictly under 150KB for fast cross-device Supabase sync.
  */
 async function compressImageFileToDataUrl(
   file: File,
   maxDimension = 700,
-  quality = 0.75
+  quality = 0.78
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -113,31 +134,42 @@ async function compressImageFileToDataUrl(
       img.onerror = () => resolve(dataUrl);
       img.onload = () => {
         try {
-          let width = img.naturalWidth || img.width || 800;
-          let height = img.naturalHeight || img.height || 800;
-          if (width > maxDimension || height > maxDimension) {
-            if (width >= height) {
-              height = Math.round((height * maxDimension) / width);
-              width = maxDimension;
-            } else {
-              width = Math.round((width * maxDimension) / height);
-              height = maxDimension;
+          let dim = maxDimension;
+          let q = quality;
+          let result = dataUrl;
+
+          for (let attempt = 0; attempt < 6; attempt++) {
+            let width = img.naturalWidth || img.width || 800;
+            let height = img.naturalHeight || img.height || 800;
+            if (width > dim || height > dim) {
+              if (width >= height) {
+                height = Math.round((height * dim) / width);
+                width = dim;
+              } else {
+                width = Math.round((width * dim) / height);
+                height = dim;
+              }
             }
+            const canvas = document.createElement('canvas');
+            canvas.width = width;
+            canvas.height = height;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              resolve(dataUrl);
+              return;
+            }
+            ctx.fillStyle = '#FAF7F2';
+            ctx.fillRect(0, 0, width, height);
+            ctx.drawImage(img, 0, 0, width, height);
+            result = canvas.toDataURL('image/jpeg', q);
+            if (result.length <= MAX_DATA_URL_CHARS) {
+              break;
+            }
+            q = Math.max(0.4, q - 0.1);
+            dim = Math.max(360, Math.round(dim * 0.8));
           }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            resolve(dataUrl);
-            return;
-          }
-          // Fill soft warm cream backdrop in case of transparent PNGs
-          ctx.fillStyle = '#FAF7F2';
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          const compressed = canvas.toDataURL('image/jpeg', quality);
-          resolve(compressed);
+
+          resolve(result);
         } catch {
           resolve(dataUrl);
         }
@@ -146,6 +178,35 @@ async function compressImageFileToDataUrl(
     };
     reader.readAsDataURL(file);
   });
+}
+
+async function uploadCompressedImageAsset(
+  file: File,
+  folder: 'perfumes' | 'categories' | 'hero',
+  maxDimension = 700,
+  quality = 0.78
+): Promise<string> {
+  const compressedDataUrl = await compressImageFileToDataUrl(file, maxDimension, quality);
+  try {
+    const blob = dataUrlToBlob(compressedDataUrl);
+    const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`;
+    const { error: uploadError } = await supabase.storage
+      .from('product-images')
+      .upload(filePath, blob || file, {
+        upsert: true,
+        contentType: 'image/jpeg'
+      });
+
+    if (!uploadError) {
+      const { data: pubUrl } = supabase.storage.from('product-images').getPublicUrl(filePath);
+      if (pubUrl?.publicUrl) {
+        return pubUrl.publicUrl;
+      }
+    }
+  } catch {
+    // Fallback to <150KB compressed Data URL
+  }
+  return compressedDataUrl;
 }
 
 export const AdminDashboardPage: React.FC = () => {
@@ -178,6 +239,7 @@ export const AdminDashboardPage: React.FC = () => {
     toggleCouponAdmin,
     deleteCouponAdmin,
     saveStoreSettingsAdmin,
+    seedInitialCatalogToSupabase,
     reviews,
     addProductReview,
     deleteProductReviewAdmin
@@ -249,6 +311,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [newImageUrl, setNewImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [isSavingPerfume, setIsSavingPerfume] = useState(false);
+  const [isSeedingCatalog, setIsSeedingCatalog] = useState(false);
   const [dbSyncErrorBanner, setDbSyncErrorBanner] = useState<string | null>(null);
   const [pVariants, setPVariants] = useState<SizeVariant[]>([]);
   const [variantFormError, setVariantFormError] = useState<string | null>(null);
@@ -598,7 +661,7 @@ export const AdminDashboardPage: React.FC = () => {
     setPVariants((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  // Multi-Image Gallery Upload with Client-Side Canvas Compression + Supabase Storage Fallback
+  // Multi-Image Gallery Upload with <150KB Client-Side Canvas Compression + Supabase Storage Upload
   const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = e.target.files;
     if (!fileList || fileList.length === 0) return;
@@ -609,30 +672,7 @@ export const AdminDashboardPage: React.FC = () => {
       const uploadedUrls: string[] = [];
 
       for (const file of files) {
-        // Compress & resize client-side first (max 700px, 0.75 JPEG, ~60-90KB) so Data URLs fit cleanly in Supabase & localStorage
-        const compressedDataUrl = await compressImageFileToDataUrl(file, 700, 0.75);
-
-        // Try uploading to Supabase Storage bucket if available, otherwise use compressed Data URL seamlessly
-        let finalUrl = compressedDataUrl;
-        try {
-          const fileExt = file.name.split('.').pop() || 'jpg';
-          const filePath = `perfumes/${Date.now()}-${Math.random().toString(36).slice(2)}.${fileExt}`;
-          const { error: uploadError } = await supabase.storage
-            .from('product-images')
-            .upload(filePath, file, { upsert: true });
-
-          if (!uploadError) {
-            const { data: pubUrl } = supabase.storage
-              .from('product-images')
-              .getPublicUrl(filePath);
-            if (pubUrl?.publicUrl) {
-              finalUrl = pubUrl.publicUrl;
-            }
-          }
-        } catch {
-          // Automatic fallback to compressed Data URL
-        }
-
+        const finalUrl = await uploadCompressedImageAsset(file, 'perfumes', 700, 0.75);
         uploadedUrls.push(finalUrl);
       }
 
@@ -644,7 +684,7 @@ export const AdminDashboardPage: React.FC = () => {
         showToast(
           `${uploadedUrls.length} ${
             uploadedUrls.length === 1 ? 'photo' : 'photos'
-          } uploaded to product gallery.`
+          } compressed & ready for product gallery.`
         );
       }
     } finally {
@@ -698,9 +738,9 @@ export const AdminDashboardPage: React.FC = () => {
     if (!file) return;
     setUploadingCategoryImage(true);
     try {
-      const compressed = await compressImageFileToDataUrl(file, 600, 0.84);
-      setCatImageUrl(compressed);
-      showToast('Category circular image ready.');
+      const uploadedUrl = await uploadCompressedImageAsset(file, 'categories', 600, 0.8);
+      setCatImageUrl(uploadedUrl);
+      showToast('Category circular image compressed & ready.');
     } finally {
       setUploadingCategoryImage(false);
       e.target.value = '';
@@ -720,7 +760,12 @@ export const AdminDashboardPage: React.FC = () => {
       sizeMlFallback: catMainFallback === 'Attar' ? 6 : 50,
       mainCategoryFallback: catMainFallback
     });
-    if (res.ok) {
+    if (!res.ok || res.dbError) {
+      const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+      setDbSyncErrorBanner(errMsg);
+      showToast(errMsg);
+    } else {
+      setDbSyncErrorBanner(null);
       setIsCategoryModalOpen(false);
       showToast(res.message);
     }
@@ -859,7 +904,12 @@ export const AdminDashboardPage: React.FC = () => {
       max_discount: Number(cMaxDiscount),
       is_active: true
     });
-    if (res.ok) {
+    if (!res.ok || res.dbError) {
+      const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+      setDbSyncErrorBanner(errMsg);
+      showToast(errMsg);
+    } else {
+      setDbSyncErrorBanner(null);
       setCCode('');
       showToast(res.message);
     }
@@ -868,7 +918,31 @@ export const AdminDashboardPage: React.FC = () => {
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await saveStoreSettingsAdmin(settingsForm);
-    showToast(res.message);
+    if (!res.ok || res.dbError) {
+      const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+      setDbSyncErrorBanner(errMsg);
+      showToast(errMsg);
+    } else {
+      setDbSyncErrorBanner(null);
+      showToast(res.message);
+    }
+  };
+
+  const handleSeedDefaultCatalog = async () => {
+    setIsSeedingCatalog(true);
+    setDbSyncErrorBanner(null);
+    try {
+      const res = await seedInitialCatalogToSupabase();
+      if (!res.ok) {
+        setDbSyncErrorBanner(res.message);
+        showToast(res.message);
+      } else {
+        setDbSyncErrorBanner(null);
+        showToast(res.message);
+      }
+    } finally {
+      setIsSeedingCatalog(false);
+    }
   };
 
   const handleCreateAdminReview = async (e: React.FormEvent) => {
@@ -877,7 +951,10 @@ export const AdminDashboardPage: React.FC = () => {
       allPerfumesAdmin.find(
         (p) => p.slug === adminRevProductSlug || p.id === adminRevProductSlug
       ) || allPerfumesAdmin[0];
-    if (!targetPerfume) return;
+    if (!targetPerfume) {
+      showToast('Database Sync Error: No products loaded from Supabase to attach this review.');
+      return;
+    }
 
     const res = await addProductReview({
       productId: targetPerfume.id,
@@ -891,14 +968,17 @@ export const AdminDashboardPage: React.FC = () => {
       verifiedBuyer: true
     });
 
-    if (res.ok) {
+    if (!res.ok || res.dbError) {
+      const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+      setDbSyncErrorBanner(errMsg);
+      showToast(errMsg);
+    } else {
+      setDbSyncErrorBanner(null);
       setAdminRevName('');
       setAdminRevTitle('');
       setAdminRevComment('');
       setAdminRevRating(5);
-      showToast(`Featured review added to "${targetPerfume.name}".`);
-    } else {
-      showToast(res.message);
+      showToast(res.message || `Featured review added to "${targetPerfume.name}".`);
     }
   };
 
@@ -956,9 +1036,9 @@ export const AdminDashboardPage: React.FC = () => {
     if (!file) return;
     setUploadingHeroImage(true);
     try {
-      const compressed = await compressImageFileToDataUrl(file, 900, 0.84);
-      setHeroForm((prev) => ({ ...prev, customImageUrl: compressed }));
-      showToast('Custom Hero Spotlight image uploaded.');
+      const uploadedUrl = await uploadCompressedImageAsset(file, 'hero', 850, 0.8);
+      setHeroForm((prev) => ({ ...prev, customImageUrl: uploadedUrl }));
+      showToast('Custom Hero Spotlight image compressed & ready.');
     } finally {
       setUploadingHeroImage(false);
       e.target.value = '';
@@ -968,13 +1048,27 @@ export const AdminDashboardPage: React.FC = () => {
   const handleSaveHeroSpotlight = async (e: React.FormEvent) => {
     e.preventDefault();
     const res = await saveHeroSpotlightAdmin(heroForm);
-    showToast(res.message);
+    if (!res.ok || res.dbError) {
+      const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+      setDbSyncErrorBanner(errMsg);
+      showToast(errMsg);
+    } else {
+      setDbSyncErrorBanner(null);
+      showToast(res.message);
+    }
   };
 
   const handleResetHeroSpotlight = async () => {
     setHeroForm(DEFAULT_HERO_SPOTLIGHT);
     const res = await saveHeroSpotlightAdmin(DEFAULT_HERO_SPOTLIGHT);
-    showToast(`Reset to default: ${res.message}`);
+    if (!res.ok || res.dbError) {
+      const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+      setDbSyncErrorBanner(errMsg);
+      showToast(errMsg);
+    } else {
+      setDbSyncErrorBanner(null);
+      showToast(`Reset to default: ${res.message}`);
+    }
   };
 
   // Dashboard Metrics
@@ -984,7 +1078,10 @@ export const AdminDashboardPage: React.FC = () => {
   const totalOrdersCount = orders.length;
   const livePerfumesCount = allPerfumesAdmin.filter((p) => p.status === 'active').length;
   const pendingShipmentsCount = orders.filter(
-    (o) => o.orderStatus === 'Pending' || o.orderStatus === 'Processing'
+    (o) =>
+      o.orderStatus === 'Confirmed' ||
+      o.orderStatus === 'Pending' ||
+      o.orderStatus === 'Processing'
   ).length;
 
   if (!authChecked) {
@@ -1260,9 +1357,20 @@ export const AdminDashboardPage: React.FC = () => {
                           <td className="py-3 px-3">
                             <select
                               value={o.orderStatus}
-                              onChange={(e) =>
-                                updateOrderStatusAdmin(o.id, e.target.value as OrderStatus)
-                              }
+                              onChange={async (e) => {
+                                const res = await updateOrderStatusAdmin(
+                                  o.id,
+                                  e.target.value as OrderStatus
+                                );
+                                if (!res.ok || res.dbError) {
+                                  const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                                  setDbSyncErrorBanner(errMsg);
+                                  showToast(errMsg);
+                                } else {
+                                  setDbSyncErrorBanner(null);
+                                  showToast(res.message);
+                                }
+                              }}
                               className="bg-[#F8F5EE] border border-[#C5A059] rounded px-2.5 py-1 text-xs font-semibold text-[#1A1513]"
                             >
                               {ORDER_STATUSES.map((st) => (
@@ -1326,6 +1434,23 @@ export const AdminDashboardPage: React.FC = () => {
                     <Droplets className="w-4 h-4 text-[#C5A059]" />
                     <span>Add New Attar</span>
                   </button>
+                  {allPerfumesAdmin.length === 0 && (
+                    <button
+                      type="button"
+                      onClick={handleSeedDefaultCatalog}
+                      disabled={isSeedingCatalog}
+                      className="px-4 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-1.5 cursor-pointer luxury-shadow shrink-0 disabled:opacity-60"
+                    >
+                      <RefreshCw
+                        className={`w-4 h-4 ${isSeedingCatalog ? 'animate-spin' : ''}`}
+                      />
+                      <span>
+                        {isSeedingCatalog
+                          ? 'Seeding Catalog...'
+                          : 'Seed / Restore 83+ Default Catalog'}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -1385,6 +1510,44 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
             </div>
+
+            {allPerfumesAdmin.length === 0 && (
+              <div className="bg-white border border-[#C5A059] rounded-lg p-8 sm:p-10 text-center space-y-4 luxury-shadow">
+                <Sparkles className="w-8 h-8 text-[#9A752C] mx-auto" />
+                <div className="space-y-1">
+                  <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                    Your Supabase Product Catalog Is Empty
+                  </h3>
+                  <p className="text-xs text-[#524E48] max-w-lg mx-auto leading-relaxed">
+                    Add products manually or restore the full 83+ Luxury Perfumes &amp; 7 Royal Attars collection with studio bottle visuals and default categories directly into Supabase.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleSeedDefaultCatalog}
+                    disabled={isSeedingCatalog}
+                    className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow disabled:opacity-60"
+                  >
+                    <RefreshCw
+                      className={`w-4 h-4 ${isSeedingCatalog ? 'animate-spin' : ''}`}
+                    />
+                    <span>
+                      {isSeedingCatalog
+                        ? 'Seeding 83+ Perfumes & Attars...'
+                        : 'Seed / Restore 83+ Default Catalog'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openCreatePerfumeModal('Perfume')}
+                    className="px-4 py-2.5 bg-[#FAF9F6] hover:bg-[#F3ECE0] border border-[#E6DCB8] text-[#1A1513] font-semibold text-xs uppercase tracking-wider rounded cursor-pointer"
+                  >
+                    + Add Custom Perfume
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {allPerfumesAdmin
@@ -1927,9 +2090,20 @@ export const AdminDashboardPage: React.FC = () => {
                       <div className="flex flex-wrap items-center gap-2.5">
                         <select
                           value={order.orderStatus}
-                          onChange={(e) =>
-                            updateOrderStatusAdmin(order.id, e.target.value as OrderStatus)
-                          }
+                          onChange={async (e) => {
+                            const res = await updateOrderStatusAdmin(
+                              order.id,
+                              e.target.value as OrderStatus
+                            );
+                            if (!res.ok || res.dbError) {
+                              const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                              setDbSyncErrorBanner(errMsg);
+                              showToast(errMsg);
+                            } else {
+                              setDbSyncErrorBanner(null);
+                              showToast(res.message);
+                            }
+                          }}
                           className="bg-[#F8F5EE] border border-[#C5A059] rounded px-3.5 py-2 text-xs font-semibold text-[#1A1513] cursor-pointer"
                         >
                           {ORDER_STATUSES.map((st) => (
@@ -2243,7 +2417,17 @@ export const AdminDashboardPage: React.FC = () => {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => toggleCouponAdmin(c.id, !c.is_active)}
+                        onClick={async () => {
+                          const res = await toggleCouponAdmin(c.id, !c.is_active);
+                          if (!res.ok || res.dbError) {
+                            const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                            setDbSyncErrorBanner(errMsg);
+                            showToast(errMsg);
+                          } else {
+                            setDbSyncErrorBanner(null);
+                            showToast(res.message);
+                          }
+                        }}
                         className={`px-3 py-1.5 rounded text-xs font-semibold cursor-pointer ${
                           c.is_active
                             ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
@@ -2255,7 +2439,17 @@ export const AdminDashboardPage: React.FC = () => {
 
                       <button
                         type="button"
-                        onClick={() => deleteCouponAdmin(c.id)}
+                        onClick={async () => {
+                          const res = await deleteCouponAdmin(c.id);
+                          if (!res.ok || res.dbError) {
+                            const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                            setDbSyncErrorBanner(errMsg);
+                            showToast(errMsg);
+                          } else {
+                            setDbSyncErrorBanner(null);
+                            showToast(res.message);
+                          }
+                        }}
                         className="p-2 text-red-700 hover:bg-red-50 rounded cursor-pointer"
                         title="Delete Coupon"
                       >
@@ -2772,6 +2966,37 @@ export const AdminDashboardPage: React.FC = () => {
                 Save Store Settings
               </button>
             </form>
+
+            {/* Catalog Maintenance & Cloud Seeding Card */}
+            <div className="bg-white border border-[#C5A059] rounded-lg p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 luxury-shadow">
+              <div className="space-y-1">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C] flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#C5A059]" />
+                  <span>Supabase Catalog Backup &amp; Seeding</span>
+                </span>
+                <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
+                  Default 83+ Luxury Perfumes &amp; 7 Royal Attars ({allPerfumesAdmin.length} Live in Cloud)
+                </h3>
+                <p className="text-xs text-[#524E48] leading-relaxed">
+                  Manually populate or restore the complete 83+ Perfumes, Royal Attars, and Homepage Circular Categories in Supabase without overwriting your custom store settings.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSeedDefaultCatalog}
+                disabled={isSeedingCatalog}
+                className="px-4 py-2.5 bg-[#1A1513] hover:bg-[#2E2622] text-[#F3E5AB] border border-[#C5A059] font-semibold text-xs uppercase tracking-wider rounded flex items-center gap-2 shrink-0 cursor-pointer luxury-shadow disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 text-[#C5A059] ${isSeedingCatalog ? 'animate-spin' : ''}`}
+                />
+                <span>
+                  {isSeedingCatalog
+                    ? 'Seeding Catalog...'
+                    : 'Seed / Restore 83+ Default Catalog'}
+                </span>
+              </button>
+            </div>
 
             {/* User Access Control Security Sub-Section */}
             <div className="bg-[#F8F5EE] border border-[#E6DCB8] rounded-lg p-6 flex items-start gap-3.5 luxury-shadow">
@@ -3997,7 +4222,14 @@ export const AdminDashboardPage: React.FC = () => {
                   const target = customerToDelete;
                   setCustomerToDelete(null);
                   const res = await deleteCustomerAdmin(target.id, target.email);
-                  showToast(res.message);
+                  if (!res.ok || res.dbError) {
+                    const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                    setDbSyncErrorBanner(errMsg);
+                    showToast(errMsg);
+                  } else {
+                    setDbSyncErrorBanner(null);
+                    showToast(res.message);
+                  }
                 }}
                 className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
               >
@@ -4047,7 +4279,14 @@ export const AdminDashboardPage: React.FC = () => {
                   const target = orderToDelete;
                   setOrderToDelete(null);
                   const res = await deleteOrderAdmin(target.id);
-                  showToast(res.message);
+                  if (!res.ok || res.dbError) {
+                    const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                    setDbSyncErrorBanner(errMsg);
+                    showToast(errMsg);
+                  } else {
+                    setDbSyncErrorBanner(null);
+                    showToast(res.message);
+                  }
                 }}
                 className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
               >
@@ -4287,7 +4526,14 @@ export const AdminDashboardPage: React.FC = () => {
                   const target = categoryToDelete;
                   setCategoryToDelete(null);
                   const res = await deleteHomepageCategoryAdmin(target.id);
-                  showToast(res.message);
+                  if (!res.ok || res.dbError) {
+                    const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                    setDbSyncErrorBanner(errMsg);
+                    showToast(errMsg);
+                  } else {
+                    setDbSyncErrorBanner(null);
+                    showToast(res.message);
+                  }
                 }}
                 className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
               >
@@ -4337,7 +4583,14 @@ export const AdminDashboardPage: React.FC = () => {
                   const target = reviewToDelete;
                   setReviewToDelete(null);
                   const res = await deleteProductReviewAdmin(target.id);
-                  showToast(res.message);
+                  if (!res.ok || res.dbError) {
+                    const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                    setDbSyncErrorBanner(errMsg);
+                    showToast(errMsg);
+                  } else {
+                    setDbSyncErrorBanner(null);
+                    showToast(res.message);
+                  }
                 }}
                 className="px-4 py-2 bg-red-700 hover:bg-red-800 text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
               >

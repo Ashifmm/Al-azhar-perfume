@@ -94,6 +94,8 @@ export interface Perfume {
   oilConcentrationPct: number;
   longevity: '10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours';
   sillage: 'Moderate-High' | 'Commanding' | 'Royal Trail';
+  projection?: string;
+  occasion?: string;
   rating: number;
   reviewCount: number;
   shortDescription: string;
@@ -161,7 +163,7 @@ export interface ShippingAddress {
   state: string;
 }
 
-export type OrderStatus = 'Pending' | 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
+export type OrderStatus = 'Confirmed' | 'Pending' | 'Processing' | 'Shipped' | 'Delivered' | 'Cancelled';
 export type PaymentStatus = 'Pending' | 'Paid';
 export type PaymentMethodType = 'COD' | 'Razorpay';
 
