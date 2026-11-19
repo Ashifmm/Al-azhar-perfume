@@ -1,10 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 
 export const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || 'https://igqibbwjplsldhwtpzcs.supabase.co';
+  (import.meta.env.VITE_SUPABASE_URL || '').trim() || 'https://igqibbwjplsldhwtpzcs.supabase.co';
 
 export const SUPABASE_ANON_KEY =
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
+  (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim() ||
   'sb_publishable_uUJv_Cn-SkGWoVw98DGU8g_MuNx7BsV';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
@@ -187,10 +187,12 @@ create table if not exists public.store_settings (
   instagram_url text not null default 'https://www.instagram.com/alazharperfumes.official/',
   free_shipping_threshold numeric not null default 1499,
   shipping_charge numeric not null default 99,
-  hero_spotlight jsonb default '{}'::jsonb
+  hero_spotlight jsonb default '{}'::jsonb,
+  catalog_seeded boolean not null default false
 );
 
 alter table public.store_settings add column if not exists hero_spotlight jsonb default '{}'::jsonb;
+alter table public.store_settings add column if not exists catalog_seeded boolean default false;
 
 -- 10. PRODUCT REVIEWS TABLE
 create table if not exists public.reviews (

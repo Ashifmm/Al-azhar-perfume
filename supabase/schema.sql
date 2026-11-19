@@ -168,8 +168,12 @@ create table if not exists public.store_settings (
   instagram_url text not null default 'https://www.instagram.com/alazharperfumes.official/',
   free_shipping_threshold numeric not null default 1499,
   shipping_charge numeric not null default 99,
-  hero_spotlight jsonb default '{}'::jsonb
+  hero_spotlight jsonb default '{}'::jsonb,
+  catalog_seeded boolean not null default false
 );
+
+alter table public.store_settings add column if not exists hero_spotlight jsonb default '{}'::jsonb;
+alter table public.store_settings add column if not exists catalog_seeded boolean default false;
 
 -- 10. PRODUCT REVIEWS TABLE
 create table if not exists public.reviews (

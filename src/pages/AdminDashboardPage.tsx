@@ -152,6 +152,10 @@ export const AdminDashboardPage: React.FC = () => {
   const navigate = useNavigate();
   const {
     allPerfumesAdmin,
+    supabaseConnected,
+    cloudSyncError,
+    isLoadingData,
+    refreshStoreData,
     homepageCategories,
     heroSpotlight,
     orders,
@@ -830,13 +834,14 @@ export const AdminDashboardPage: React.FC = () => {
         }
       });
 
-      setIsPerfumeModalOpen(false);
-      if (res.dbError) {
-        const errMsg = `Database Sync Error: ${res.dbError}`;
+      if (!res.ok || res.dbError) {
+        const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
         setDbSyncErrorBanner(errMsg);
         showToast(errMsg);
       } else {
-        showToast(`✓ ${pTitle.trim()} saved & published to store!`);
+        setDbSyncErrorBanner(null);
+        setIsPerfumeModalOpen(false);
+        showToast(res.message || `✓ ${pTitle.trim()} saved & synced to Supabase!`);
       }
     } finally {
       setIsSavingPerfume(false);
@@ -997,15 +1002,39 @@ export const AdminDashboardPage: React.FC = () => {
         {/* Top Executive Bar */}
         <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 luxury-shadow">
           <div>
-            <p className="text-xs font-semibold text-[#9A752C] uppercase tracking-widest">
-              Executive Command Suite
-            </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <p className="text-xs font-semibold text-[#9A752C] uppercase tracking-widest">
+                Executive Command Suite
+              </p>
+              {isLoadingData ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300">
+                  ● Syncing with Supabase...
+                </span>
+              ) : supabaseConnected && !cloudSyncError ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
+                  ● Cloud Synced (Supabase Connected)
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-800 border border-red-400">
+                  ● Cloud Sync Error: {cloudSyncError || 'Supabase connection failed'}
+                </span>
+              )}
+            </div>
             <h1 className="font-serif-luxury text-3xl font-bold text-[#1A1513] mt-1">
               {storeSettings.store_name} — Admin Portal
             </h1>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() => refreshStoreData()}
+              disabled={isLoadingData}
+              className="px-3.5 py-2 bg-white hover:bg-[#FAF9F6] border border-[#E6DCB8] rounded text-xs font-semibold text-[#1A1513] flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+            >
+              <span>{isLoadingData ? 'Syncing...' : 'Refresh Cloud'}</span>
+            </button>
+
             <Link
               to="/shop"
               className="px-4 py-2 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#E6DCB8] rounded text-xs font-semibold text-[#1A1513] flex items-center gap-1.5 transition-colors"
@@ -1047,15 +1076,15 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         )}
 
-        {dbSyncErrorBanner && (
-          <div className="p-4 rounded-lg bg-red-50 border border-red-300 text-xs text-red-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 luxury-shadow">
+        {(dbSyncErrorBanner || cloudSyncError) && (
+          <div className="p-4 rounded-lg bg-red-600 text-white border border-red-700 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 luxury-shadow">
             <div className="space-y-1">
-              <p className="font-bold flex items-center gap-1.5 text-red-800">
+              <p className="font-bold flex items-center gap-1.5 text-white">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
-                <span>{dbSyncErrorBanner}</span>
+                <span>{dbSyncErrorBanner || `Cloud Sync Error: ${cloudSyncError}`}</span>
               </p>
-              <p className="text-[11px] text-red-700">
-                The product was saved to this device&apos;s local storage, but Supabase rejected the cloud sync. Run the updated <code className="font-mono font-bold">supabase_schema.sql</code> in your Supabase SQL Editor to enable public cross-device sync (mobile &rarr; laptop).
+              <p className="text-[11px] text-red-100">
+                Supabase rejected or could not complete the cloud database operation. Run the updated <code className="font-mono font-bold underline">supabase_schema.sql</code> in your Supabase SQL Editor and verify your <code className="font-mono font-bold">VITE_SUPABASE_URL</code> / <code className="font-mono font-bold">VITE_SUPABASE_ANON_KEY</code> settings.
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -1065,17 +1094,19 @@ export const AdminDashboardPage: React.FC = () => {
                   navigator.clipboard.writeText(SUPABASE_SQL_SCHEMA);
                   showToast('✓ Copied supabase_schema.sql to clipboard! Paste & Run in Supabase SQL Editor.');
                 }}
-                className="px-3.5 py-2 bg-red-800 hover:bg-red-900 text-white text-xs font-semibold rounded cursor-pointer"
+                className="px-3.5 py-2 bg-white hover:bg-red-50 text-red-800 text-xs font-semibold rounded cursor-pointer"
               >
                 Copy SQL Fix
               </button>
-              <button
-                type="button"
-                onClick={() => setDbSyncErrorBanner(null)}
-                className="p-1.5 text-red-700 hover:text-red-900 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              {dbSyncErrorBanner && (
+                <button
+                  type="button"
+                  onClick={() => setDbSyncErrorBanner(null)}
+                  className="p-1.5 text-red-100 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1459,7 +1490,17 @@ export const AdminDashboardPage: React.FC = () => {
                               </button>
                               <button
                                 type="button"
-                                onClick={() => deletePerfumeAdmin(perfume.id)}
+                                onClick={async () => {
+                                  const res = await deletePerfumeAdmin(perfume.id);
+                                  if (!res.ok) {
+                                    const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+                                    setDbSyncErrorBanner(errMsg);
+                                    showToast(errMsg);
+                                  } else {
+                                    setDbSyncErrorBanner(null);
+                                    showToast(res.message);
+                                  }
+                                }}
                                 className="p-2 text-red-700 hover:bg-red-50 rounded cursor-pointer"
                                 title="Delete Product"
                               >
@@ -1495,14 +1536,20 @@ export const AdminDashboardPage: React.FC = () => {
                           type="button"
                           onClick={async () => {
                             const nextVal = !isPinnedToHome;
-                            await updateHomepageCurationAdmin(perfume.id, {
+                            const res = await updateHomepageCurationAdmin(perfume.id, {
                               showOnHomepage: nextVal
                             });
-                            showToast(
-                              nextVal
-                                ? `"${perfume.name}" pinned to Homepage showcase.`
-                                : `"${perfume.name}" removed from Homepage showcase.`
-                            );
+                            if (!res.ok) {
+                              const errMsg = `Database Sync Error: ${res.dbError || 'Update failed'}`;
+                              setDbSyncErrorBanner(errMsg);
+                              showToast(errMsg);
+                            } else {
+                              showToast(
+                                nextVal
+                                  ? `"${perfume.name}" pinned to Homepage showcase.`
+                                  : `"${perfume.name}" removed from Homepage showcase.`
+                              );
+                            }
                           }}
                           className="flex items-center gap-2.5 cursor-pointer group"
                         >
@@ -1534,10 +1581,16 @@ export const AdminDashboardPage: React.FC = () => {
                               value={currentBadge}
                               onChange={async (e) => {
                                 const badge = e.target.value as HomepageFeatureBadge;
-                                await updateHomepageCurationAdmin(perfume.id, {
+                                const res = await updateHomepageCurationAdmin(perfume.id, {
                                   homepageBadge: badge
                                 });
-                                showToast(`"${perfume.name}" badge set to ${badge}.`);
+                                if (!res.ok) {
+                                  const errMsg = `Database Sync Error: ${res.dbError || 'Update failed'}`;
+                                  setDbSyncErrorBanner(errMsg);
+                                  showToast(errMsg);
+                                } else {
+                                  showToast(`"${perfume.name}" badge set to ${badge}.`);
+                                }
                               }}
                               className="bg-white border border-[#C5A059] rounded px-2 py-1 text-[11px] font-semibold text-[#1A1513] focus:outline-none"
                             >
@@ -1554,11 +1607,14 @@ export const AdminDashboardPage: React.FC = () => {
                               min={1}
                               max={999}
                               value={perfume.homepageOrder ?? 20}
-                              onChange={(e) =>
-                                updateHomepageCurationAdmin(perfume.id, {
+                              onChange={async (e) => {
+                                const res = await updateHomepageCurationAdmin(perfume.id, {
                                   homepageOrder: Math.max(1, Number(e.target.value) || 1)
-                                })
-                              }
+                                });
+                                if (!res.ok) {
+                                  setDbSyncErrorBanner(`Database Sync Error: ${res.dbError}`);
+                                }
+                              }}
                               className="w-14 bg-white border border-[#E6DCB8] focus:border-[#C5A059] rounded px-2 py-1 text-[11px] font-mono-tabular font-bold text-[#1A1513] text-center"
                             />
                           </label>
@@ -1570,13 +1626,18 @@ export const AdminDashboardPage: React.FC = () => {
                         <div className="flex items-center gap-2">
                           <button
                             type="button"
-                            onClick={() =>
-                              togglePerfumeFlagAdmin(
+                            onClick={async () => {
+                              const res = await togglePerfumeFlagAdmin(
                                 perfume.id,
                                 'status',
                                 perfume.status === 'active' ? 'draft' : 'active'
-                              )
-                            }
+                              );
+                              if (!res.ok) {
+                                const errMsg = `Database Sync Error: ${res.dbError}`;
+                                setDbSyncErrorBanner(errMsg);
+                                showToast(errMsg);
+                              }
+                            }}
                             className={`px-3 py-1 rounded font-semibold cursor-pointer ${
                               perfume.status === 'active'
                                 ? 'bg-emerald-50 text-emerald-800 border border-emerald-300'
@@ -1588,9 +1649,18 @@ export const AdminDashboardPage: React.FC = () => {
 
                           <button
                             type="button"
-                            onClick={() =>
-                              togglePerfumeFlagAdmin(perfume.id, 'isBestseller', !perfume.isBestseller)
-                            }
+                            onClick={async () => {
+                              const res = await togglePerfumeFlagAdmin(
+                                perfume.id,
+                                'isBestseller',
+                                !perfume.isBestseller
+                              );
+                              if (!res.ok) {
+                                const errMsg = `Database Sync Error: ${res.dbError}`;
+                                setDbSyncErrorBanner(errMsg);
+                                showToast(errMsg);
+                              }
+                            }}
                             className={`px-3 py-1 rounded font-semibold cursor-pointer ${
                               perfume.isBestseller
                                 ? 'bg-[#F8F5EE] text-[#9A752C] border border-[#C5A059]'
@@ -1602,9 +1672,18 @@ export const AdminDashboardPage: React.FC = () => {
 
                           <button
                             type="button"
-                            onClick={() =>
-                              togglePerfumeFlagAdmin(perfume.id, 'isFeatured', !perfume.isFeatured)
-                            }
+                            onClick={async () => {
+                              const res = await togglePerfumeFlagAdmin(
+                                perfume.id,
+                                'isFeatured',
+                                !perfume.isFeatured
+                              );
+                              if (!res.ok) {
+                                const errMsg = `Database Sync Error: ${res.dbError}`;
+                                setDbSyncErrorBanner(errMsg);
+                                showToast(errMsg);
+                              }
+                            }}
                             className={`px-3 py-1 rounded font-semibold cursor-pointer ${
                               perfume.isFeatured
                                 ? 'bg-[#F8F5EE] text-[#9A752C] border border-[#C5A059]'
@@ -3562,6 +3641,13 @@ export const AdminDashboardPage: React.FC = () => {
                 </div>
               </div>
 
+              {dbSyncErrorBanner && (
+                <div className="p-3.5 rounded-lg bg-red-600 text-white text-xs font-semibold flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <span>{dbSyncErrorBanner}</span>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E6DCB8]">
                 <button
                   type="button"
@@ -3686,8 +3772,14 @@ export const AdminDashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={async () => {
-                      await setAllHomepageVisibilityAdmin(false, 'ALL');
-                      showToast('All products hidden from Homepage showcase.');
+                      const res = await setAllHomepageVisibilityAdmin(false, 'ALL');
+                      if (!res.ok) {
+                        const errMsg = `Database Sync Error: ${res.dbError}`;
+                        setDbSyncErrorBanner(errMsg);
+                        showToast(errMsg);
+                      } else {
+                        showToast('All products hidden from Homepage showcase.');
+                      }
                     }}
                     className="px-3 py-1 rounded bg-stone-100 hover:bg-stone-200 border border-stone-300 text-[#1A1513] font-semibold cursor-pointer"
                   >
@@ -3696,8 +3788,14 @@ export const AdminDashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={async () => {
-                      await setAllHomepageVisibilityAdmin(true, 'ALL');
-                      showToast('All products pinned to Homepage showcase.');
+                      const res = await setAllHomepageVisibilityAdmin(true, 'ALL');
+                      if (!res.ok) {
+                        const errMsg = `Database Sync Error: ${res.dbError}`;
+                        setDbSyncErrorBanner(errMsg);
+                        showToast(errMsg);
+                      } else {
+                        showToast('All products pinned to Homepage showcase.');
+                      }
                     }}
                     className="px-3 py-1 rounded bg-[#FAF7F2] hover:bg-[#F3ECE0] border border-[#C5A059] text-[#1A1513] font-semibold cursor-pointer"
                   >
@@ -3783,11 +3881,14 @@ export const AdminDashboardPage: React.FC = () => {
                         {/* Feature Badge Dropdown */}
                         <select
                           value={currentBadge}
-                          onChange={(e) =>
-                            updateHomepageCurationAdmin(perfume.id, {
+                          onChange={async (e) => {
+                            const res = await updateHomepageCurationAdmin(perfume.id, {
                               homepageBadge: e.target.value as HomepageFeatureBadge
-                            })
-                          }
+                            });
+                            if (!res.ok) {
+                              setDbSyncErrorBanner(`Database Sync Error: ${res.dbError}`);
+                            }
+                          }}
                           className="bg-[#FAF7F2] border border-[#E6DCB8] rounded px-2.5 py-1.5 text-xs font-semibold text-[#1A1513]"
                         >
                           <option value="Bestseller">★ Bestseller</option>
@@ -3803,11 +3904,14 @@ export const AdminDashboardPage: React.FC = () => {
                             min={1}
                             max={999}
                             value={perfume.homepageOrder ?? 20}
-                            onChange={(e) =>
-                              updateHomepageCurationAdmin(perfume.id, {
+                            onChange={async (e) => {
+                              const res = await updateHomepageCurationAdmin(perfume.id, {
                                 homepageOrder: Math.max(1, Number(e.target.value) || 1)
-                              })
-                            }
+                              });
+                              if (!res.ok) {
+                                setDbSyncErrorBanner(`Database Sync Error: ${res.dbError}`);
+                              }
+                            }}
                             className="w-11 text-xs font-mono-tabular font-bold text-[#1A1513] text-center bg-transparent focus:outline-none"
                           />
                         </div>
@@ -3815,11 +3919,14 @@ export const AdminDashboardPage: React.FC = () => {
                         {/* Show on Homepage Toggle Switch */}
                         <button
                           type="button"
-                          onClick={() =>
-                            updateHomepageCurationAdmin(perfume.id, {
+                          onClick={async () => {
+                            const res = await updateHomepageCurationAdmin(perfume.id, {
                               showOnHomepage: !isPinned
-                            })
-                          }
+                            });
+                            if (!res.ok) {
+                              setDbSyncErrorBanner(`Database Sync Error: ${res.dbError}`);
+                            }
+                          }}
                           className={`px-3 py-1.5 rounded text-xs font-semibold border transition-colors cursor-pointer ${
                             isPinned
                               ? 'bg-[#C5A059] text-white border-[#C5A059]'

@@ -49,6 +49,7 @@ interface StoreContextType {
   allPerfumesAdmin: Perfume[];
   isLoadingData: boolean;
   supabaseConnected: boolean;
+  cloudSyncError: string | null;
   dbHealth: InitDatabaseResult | null;
   storeSettings: StoreSettings;
   coupons: CouponRecord[];
@@ -84,12 +85,14 @@ interface StoreContextType {
   savePerfumeAdmin: (
     perfumeData: Partial<Perfume> & { title?: string }
   ) => Promise<{ ok: boolean; cloudSynced?: boolean; dbError?: string; message: string }>;
-  deletePerfumeAdmin: (perfumeId: string) => Promise<{ ok: boolean; message: string }>;
+  deletePerfumeAdmin: (
+    perfumeId: string
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
   togglePerfumeFlagAdmin: (
     perfumeId: string,
     field: 'isFeatured' | 'isBestseller' | 'showOnHomepage' | 'status' | 'isPublished',
     value: boolean | 'active' | 'draft'
-  ) => Promise<void>;
+  ) => Promise<{ ok: boolean; dbError?: string }>;
   updateHomepageCurationAdmin: (
     perfumeId: string,
     updates: {
@@ -97,11 +100,11 @@ interface StoreContextType {
       homepageOrder?: number;
       homepageBadge?: HomepageFeatureBadge;
     }
-  ) => Promise<void>;
+  ) => Promise<{ ok: boolean; dbError?: string }>;
   setAllHomepageVisibilityAdmin: (
     show: boolean,
     categoryFilter?: 'ALL' | 'Perfume' | 'Attar'
-  ) => Promise<void>;
+  ) => Promise<{ ok: boolean; dbError?: string }>;
   homepageCategories: HomepageCategoryItem[];
   saveHomepageCategoryAdmin: (
     cat: Omit<HomepageCategoryItem, 'id'> & { id?: string }
@@ -588,61 +591,8 @@ function applySavedOverridesToPerfume(p: any, idx: number): Perfume {
 }
 
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [allPerfumesAdmin, setAllPerfumesAdmin] = useState<Perfume[]>(() => {
-    try {
-      const deletedProdIds = getDeletedProductIds();
-      const customProds = getSavedCustomProducts().map((p, idx) =>
-        applySavedOverridesToPerfume(p, idx)
-      );
-      const customSlugs = new Set(customProds.map((p) => p.slug));
-      const customIds = new Set(customProds.map((p) => p.id));
-
-      const saved = localStorage.getItem(LOCAL_PERFUMES_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          const normalizedSaved: Perfume[] = parsed
-            .filter(
-              (p: any) =>
-                !deletedProdIds.has(p.id) &&
-                !deletedProdIds.has(p.slug) &&
-                !customSlugs.has(p.slug) &&
-                !customIds.has(p.id)
-            )
-            .map((p: any, idx: number) =>
-              applySavedOverridesToPerfume(p, customProds.length + idx)
-            );
-          const seenSlugs = new Set([
-            ...Array.from(customSlugs),
-            ...normalizedSaved.map((p) => p.slug)
-          ]);
-          const missingSeeds = SEED_PERFUMES.filter(
-            (s) =>
-              !seenSlugs.has(s.slug) &&
-              !deletedProdIds.has(s.id) &&
-              !deletedProdIds.has(s.slug)
-          ).map((s, idx) =>
-            applySavedOverridesToPerfume(
-              s,
-              customProds.length + normalizedSaved.length + idx
-            )
-          );
-          return [...customProds, ...normalizedSaved, ...missingSeeds];
-        }
-      }
-
-      const remainingSeeds = SEED_PERFUMES.filter(
-        (s) =>
-          !customSlugs.has(s.slug) &&
-          !customIds.has(s.id) &&
-          !deletedProdIds.has(s.id) &&
-          !deletedProdIds.has(s.slug)
-      ).map((s, idx) => applySavedOverridesToPerfume(s, customProds.length + idx));
-      return [...customProds, ...remainingSeeds];
-    } catch {
-      return SEED_PERFUMES.map((s, idx) => applySavedOverridesToPerfume(s, idx));
-    }
-  });
+  // Supabase is the ONLY source of truth for products — never seed or merge hardcoded items into state
+  const [allPerfumesAdmin, setAllPerfumesAdmin] = useState<Perfume[]>([]);
 
   const [homepageCategories, setHomepageCategories] = useState<HomepageCategoryItem[]>(() => {
     try {
@@ -725,21 +675,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   });
 
-  const [isLoadingData, setIsLoadingData] = useState<boolean>(false);
+  const [isLoadingData, setIsLoadingData] = useState<boolean>(true);
   const [supabaseConnected, setSupabaseConnected] = useState<boolean>(false);
-  const [dbHealth, setDbHealth] = useState<InitDatabaseResult | null>(() => ({
-    allCloudTablesReady: false,
-    seededCount: SEED_PERFUMES.length,
-    tables: REQUIRED_TABLES.map((t) => ({
-      table: t,
-      existsInCloud: false,
-      rowCount: t === 'products' ? SEED_PERFUMES.length : 1,
-      mode: 'auto_local_vault',
-      message: 'Initialized in Local Vault'
-    })),
-    summaryMessage: `Auto-Initialized Local Vault with ${SEED_PERFUMES.length} luxury perfumes (20ml, 50ml, 100ml variants).`,
-    timestamp: new Date().toLocaleTimeString('en-IN')
-  }));
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [dbHealth, setDbHealth] = useState<InitDatabaseResult | null>(null);
 
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
@@ -811,13 +750,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }, [cart]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(LOCAL_PERFUMES_KEY, JSON.stringify(allPerfumesAdmin));
-    } catch {
-      // ignore quota limit on full catalog if custom products carry base64 images
-    }
-  }, [allPerfumesAdmin]);
+  // Note: Products are NEVER persisted to localStorage so Supabase remains the sole source of truth across all devices.
 
   useEffect(() => {
     try {
@@ -1113,41 +1046,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       baseArr[0] || 'Amber'
     ];
 
-    const curationMap = getSavedHomepageCurationMap();
-    const ov = curationMap[prod.slug] || curationMap[prod.id] || {};
     const resolvedStatus: 'active' | 'draft' | 'archived' =
-      ov.status ||
-      (ov.isPublished === false
+      prod.is_published === false || meta.isPublished === false
         ? 'draft'
-        : prod.is_published === false || meta.isPublished === false
-        ? 'draft'
-        : (prod.status as 'active' | 'draft' | 'archived') || 'active');
+        : (prod.status as 'active' | 'draft' | 'archived') || 'active';
     const resolvedIsPublished: boolean =
-      typeof ov.isPublished === 'boolean'
-        ? ov.isPublished
-        : typeof prod.is_published === 'boolean'
+      typeof prod.is_published === 'boolean'
         ? prod.is_published
         : typeof meta.isPublished === 'boolean'
         ? meta.isPublished
         : resolvedStatus === 'active';
     const defaultShowOnHome =
-      typeof ov.showOnHomepage === 'boolean'
-        ? ov.showOnHomepage
-        : typeof prod.show_on_homepage === 'boolean'
+      typeof prod.show_on_homepage === 'boolean'
         ? prod.show_on_homepage
         : typeof meta.showOnHomepage === 'boolean'
         ? meta.showOnHomepage
         : Boolean(prod.is_featured ?? true);
-    const resolvedIsBestseller =
-      typeof ov.isBestseller === 'boolean'
-        ? ov.isBestseller
-        : Boolean(prod.is_bestseller ?? meta.isBestseller);
-    const resolvedIsFeatured =
-      typeof ov.isFeatured === 'boolean'
-        ? ov.isFeatured
-        : Boolean(prod.is_featured ?? meta.isFeatured ?? true);
+    const resolvedIsBestseller = Boolean(prod.is_bestseller ?? meta.isBestseller);
+    const resolvedIsFeatured = Boolean(prod.is_featured ?? meta.isFeatured ?? true);
     const resolvedBadge: HomepageFeatureBadge =
-      ov.homepageBadge ||
       prod.homepage_badge ||
       meta.homepageBadge ||
       (resolvedIsBestseller
@@ -1156,12 +1073,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? 'Royal Pick'
         : 'New Arrival');
 
-    const customImgMap = getSavedCustomImagesMap();
-    const localCustomImgs = customImgMap[prod.slug] || customImgMap[prod.id] || [];
     const mergedImages =
-      localCustomImgs.length > 0
-        ? localCustomImgs
-        : prodImages.length > 0
+      prodImages.length > 0
         ? prodImages
         : inlineJsonImages.length > 0
         ? inlineJsonImages
@@ -1193,9 +1106,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       isPublished: resolvedIsPublished,
       showOnHomepage: defaultShowOnHome,
       homepageOrder:
-        typeof ov.homepageOrder === 'number'
-          ? ov.homepageOrder
-          : typeof prod.homepage_order === 'number'
+        typeof prod.homepage_order === 'number'
           ? prod.homepage_order
           : typeof meta.homepageOrder === 'number'
           ? meta.homepageOrder
@@ -1252,10 +1163,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const refreshStoreData = useCallback(async () => {
     setIsLoadingData(true);
     try {
-      // Run non-throwing database auto-init & table probe
+      // Run one-time cloud migration check (only seeds if `catalog_seeded` is false AND `products` is empty)
       const health = await initializeAndSeedDatabase(false);
       setDbHealth(health);
-      setSupabaseConnected(health.allCloudTablesReady);
 
       // 1. Fetch store_settings if table exists in cloud
       if (isTableLiveInCloud(health, 'store_settings')) {
@@ -1292,87 +1202,59 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
 
-      // 2. Always query Supabase `products` directly so products added on mobile immediately appear on laptop/desktop
-      const deletedProdIds = getDeletedProductIds();
-      let mappedFromDb: Perfume[] = [];
+      // 2. Fetch products STRICTLY from Supabase (NO hardcoded fallback, NO localStorage merge)
       try {
         const { data: prodsData, error: prodsErr } = await supabase
           .from('products')
           .select('*')
           .order('created_at', { ascending: false });
 
-        if (!prodsErr && Array.isArray(prodsData) && prodsData.length > 0) {
+        if (prodsErr) {
+          setSupabaseConnected(false);
+          setCloudSyncError(prodsErr.message);
+          setAllPerfumesAdmin([]);
+        } else {
           setSupabaseConnected(true);
-          const [variantsRes, notesRes, imagesRes] = await Promise.all([
-            supabase
-              .from('product_variants')
-              .select('*')
-              .then((r) => ({ data: r.data || [] }), () => ({ data: [] })),
-            supabase
-              .from('product_notes')
-              .select('*')
-              .then((r) => ({ data: r.data || [] }), () => ({ data: [] })),
-            supabase
-              .from('product_images')
-              .select('*')
-              .then((r) => ({ data: r.data || [] }), () => ({ data: [] }))
-          ]);
+          setCloudSyncError(null);
 
-          mappedFromDb = prodsData
-            .filter(
-              (p) =>
-                p &&
-                !deletedProdIds.has(String(p.id || '')) &&
-                !deletedProdIds.has(String(p.slug || ''))
-            )
-            .map((p) =>
-              mapDbRowToPerfume(
-                p,
-                variantsRes.data || [],
-                notesRes.data || [],
-                imagesRes.data || []
-              )
-            );
+          const rows = Array.isArray(prodsData) ? prodsData : [];
+          if (rows.length > 0) {
+            const [variantsRes, notesRes, imagesRes] = await Promise.all([
+              supabase
+                .from('product_variants')
+                .select('*')
+                .then((r) => ({ data: r.data || [] }), () => ({ data: [] })),
+              supabase
+                .from('product_notes')
+                .select('*')
+                .then((r) => ({ data: r.data || [] }), () => ({ data: [] })),
+              supabase
+                .from('product_images')
+                .select('*')
+                .then((r) => ({ data: r.data || [] }), () => ({ data: [] }))
+            ]);
+
+            const mappedFromDb = rows
+              .filter((p) => Boolean(p && p.id))
+              .map((p) =>
+                mapDbRowToPerfume(
+                  p,
+                  variantsRes.data || [],
+                  notesRes.data || [],
+                  imagesRes.data || []
+                )
+              );
+            setAllPerfumesAdmin(mappedFromDb);
+          } else {
+            // 0 products in Supabase — reflect 0 products on storefront & admin across all devices
+            setAllPerfumesAdmin([]);
+          }
         }
-      } catch {
-        // Fallback to local custom products + base catalog
+      } catch (err: any) {
+        setSupabaseConnected(false);
+        setCloudSyncError(err?.message || 'Unable to connect to Supabase products table');
+        setAllPerfumesAdmin([]);
       }
-
-      const localCustomProds = getSavedCustomProducts().map((p, idx) =>
-        applySavedOverridesToPerfume(p, idx)
-      );
-
-      const seenSlugs = new Set<string>();
-      const seenIds = new Set<string>();
-      const mergedCatalog: Perfume[] = [];
-
-      // 1st priority: Live products from Supabase
-      for (const dbProd of mappedFromDb) {
-        if (deletedProdIds.has(dbProd.id) || deletedProdIds.has(dbProd.slug)) continue;
-        seenSlugs.add(dbProd.slug);
-        seenIds.add(dbProd.id);
-        mergedCatalog.push(dbProd);
-      }
-
-      // 2nd priority: Local custom/edited products saved in `al_azhar_custom_products`
-      for (const customProd of localCustomProds) {
-        if (deletedProdIds.has(customProd.id) || deletedProdIds.has(customProd.slug)) continue;
-        if (seenSlugs.has(customProd.slug) || seenIds.has(customProd.id)) continue;
-        seenSlugs.add(customProd.slug);
-        seenIds.add(customProd.id);
-        mergedCatalog.push(customProd);
-      }
-
-      // 3rd priority: Base catalog SEED_PERFUMES
-      SEED_PERFUMES.forEach((seed, idx) => {
-        if (deletedProdIds.has(seed.id) || deletedProdIds.has(seed.slug)) return;
-        if (seenSlugs.has(seed.slug) || seenIds.has(seed.id)) return;
-        seenSlugs.add(seed.slug);
-        seenIds.add(seed.id);
-        mergedCatalog.push(applySavedOverridesToPerfume(seed, mergedCatalog.length + idx));
-      });
-
-      setAllPerfumesAdmin(mergedCatalog);
 
       // 3. Fetch coupons if coupons table exists in cloud
       if (isTableLiveInCloud(health, 'coupons')) {
@@ -1992,7 +1874,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   // ============================================================================
-  // ADMIN CRUD FUNCTIONS (Synced with Local Vault + Supabase Cloud)
+  // ADMIN CRUD FUNCTIONS (Supabase Cloud Single Source of Truth)
   // ============================================================================
   const savePerfumeAdmin = async (
     perfumeData: Partial<Perfume> & { title?: string }
@@ -2077,11 +1959,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       : [];
     const imagesList = rawSubmittedImages.length > 0 ? rawSubmittedImages : [HERO_IMAGE];
 
-    let savedId = perfumeData.id || `azhar-${Date.now()}`;
+    let savedId = perfumeData.id || '';
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedId);
-
-    saveCustomImagesOverride(slug, rawSubmittedImages);
-    saveCustomImagesOverride(savedId, rawSubmittedImages);
 
     const showOnHomepage =
       typeof perfumeData.showOnHomepage === 'boolean'
@@ -2103,25 +1982,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       typeof perfumeData.isPublished === 'boolean'
         ? perfumeData.isPublished
         : resolvedStatus === 'active';
-
-    saveHomepageCurationOverride(slug, {
-      showOnHomepage,
-      isPublished: resolvedIsPublished,
-      status: resolvedStatus,
-      isFeatured: Boolean(perfumeData.isFeatured),
-      isBestseller: Boolean(perfumeData.isBestseller),
-      homepageOrder,
-      homepageBadge
-    });
-    saveHomepageCurationOverride(savedId, {
-      showOnHomepage,
-      isPublished: resolvedIsPublished,
-      status: resolvedStatus,
-      isFeatured: Boolean(perfumeData.isFeatured),
-      isBestseller: Boolean(perfumeData.isBestseller),
-      homepageOrder,
-      homepageBadge
-    });
 
     const cleanStory = (perfumeData.story || perfumeData.shortDescription || '')
       .replace(/<!--AL_AZHAR_META:[\s\S]*?-->/g, '')
@@ -2160,7 +2020,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const descriptionWithMeta = packDescriptionWithMeta(cleanStory, metaEnvelope);
 
-    let cloudSynced = false;
     let dbErrorMsg: string | undefined;
 
     try {
@@ -2170,8 +2029,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const tier1Payload: Record<string, any> = {
         ...(isUuid ? { id: savedId } : {}),
         title,
+        name: title,
         slug,
         description: cleanStory,
+        story: cleanStory,
+        short_description: cleanStory,
         fragrance_family: encodedFamily,
         main_category: mainCategory,
         sub_category: subCategory,
@@ -2196,7 +2058,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
       let upsertRes = await supabase
         .from('products')
-        .upsert(tier1Payload, { onConflict: 'slug' })
+        .upsert(tier1Payload, { onConflict: isUuid ? 'id' : 'slug' })
         .select('*')
         .maybeSingle();
 
@@ -2223,319 +2085,232 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         upsertRes = await supabase
           .from('products')
-          .upsert(tier2Payload, { onConflict: 'slug' })
-          .select('*')
-          .maybeSingle();
-      }
-
-      // Tier 3: Legacy `name` + `collection` + `price` schema
-      if (
-        upsertRes.error &&
-        /column|schema cache|42703|PGRST204/i.test(
-          `${upsertRes.error.code || ''} ${upsertRes.error.message || ''}`
-        )
-      ) {
-        const tier3Payload: Record<string, any> = {
-          id: savedId,
-          slug,
-          name: title,
-          subtitle: `${subCategory} · ${
-            perfumeData.longevity || (mainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours')
-          }`,
-          collection: encodedFamily,
-          gender: perfumeData.gender || 'Unisex',
-          longevity:
-            perfumeData.longevity || (mainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours'),
-          description: descriptionWithMeta,
-          story: cleanStory,
-          price: primaryVariant.price,
-          original_price: primaryVariant.originalPrice,
-          is_bestseller: Boolean(perfumeData.isBestseller),
-          in_stock: true
-        };
-
-        upsertRes = await supabase
-          .from('products')
-          .upsert(tier3Payload, { onConflict: 'slug' })
+          .upsert(tier2Payload, { onConflict: isUuid ? 'id' : 'slug' })
           .select('*')
           .maybeSingle();
       }
 
       if (upsertRes.error) {
         dbErrorMsg = upsertRes.error.message || 'Supabase products table rejected upsert';
-      } else {
-        cloudSynced = true;
-        setSupabaseConnected(true);
-        if (upsertRes.data?.id) {
-          dbProdId = String(upsertRes.data.id);
-          savedId = dbProdId;
-          saveCustomImagesOverride(savedId, rawSubmittedImages);
-          saveHomepageCurationOverride(savedId, {
-            showOnHomepage,
-            isPublished: resolvedIsPublished,
-            status: resolvedStatus,
-            isFeatured: Boolean(perfumeData.isFeatured),
-            isBestseller: Boolean(perfumeData.isBestseller),
-            homepageOrder,
-            homepageBadge
-          });
-        }
+        setSupabaseConnected(false);
+        setCloudSyncError(dbErrorMsg);
+        return {
+          ok: false,
+          cloudSynced: false,
+          dbError: dbErrorMsg,
+          message: `Database Sync Error: ${dbErrorMsg}`
+        };
+      }
 
-        // Best-effort sync to optional normalized tables (`product_variants`, `product_notes`, `product_images`)
-        if (dbProdId) {
-          try {
-            await supabase.from('product_variants').delete().eq('product_id', dbProdId);
-            await supabase.from('product_variants').insert(
-              variantsToSave.map((v) => ({
-                product_id: dbProdId,
-                size_ml: v.sizeMl,
-                price: v.originalPrice,
-                sale_price: v.price,
-                stock_quantity: v.stockQuantity,
-                sku: v.sku
-              }))
-            );
-          } catch {
-            // Optional table or size constraint; inline variants/metadata already saved in `products`
-          }
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
 
-          try {
-            await supabase.from('product_notes').delete().eq('product_id', dbProdId);
-            await supabase.from('product_notes').insert({
+      if (upsertRes.data?.id) {
+        dbProdId = String(upsertRes.data.id);
+        savedId = dbProdId;
+      }
+
+      // Sync optional normalized child tables (`product_variants`, `product_notes`, `product_images`)
+      if (dbProdId) {
+        try {
+          await supabase.from('product_variants').delete().eq('product_id', dbProdId);
+          await supabase.from('product_variants').insert(
+            variantsToSave.map((v) => ({
               product_id: dbProdId,
-              top_notes: topNames,
-              middle_notes: heartNames,
-              base_notes: baseNames
-            });
-          } catch {
-            // Optional table
-          }
+              size_ml: v.sizeMl,
+              price: v.originalPrice,
+              sale_price: v.price,
+              stock_quantity: v.stockQuantity,
+              sku: v.sku
+            }))
+          );
+        } catch {
+          // Optional table; inline variants/metadata already saved in `products`
+        }
 
-          try {
-            await supabase.from('product_images').delete().eq('product_id', dbProdId);
-            await supabase.from('product_images').insert(
-              imagesList.map((url, idx) => ({
-                product_id: dbProdId,
-                image_url: url,
-                is_primary: idx === 0,
-                display_order: idx
-              }))
-            );
-          } catch {
-            // Optional table
-          }
+        try {
+          await supabase.from('product_notes').delete().eq('product_id', dbProdId);
+          await supabase.from('product_notes').insert({
+            product_id: dbProdId,
+            top_notes: topNames,
+            middle_notes: heartNames,
+            base_notes: baseNames
+          });
+        } catch {
+          // Optional table
+        }
+
+        try {
+          await supabase.from('product_images').delete().eq('product_id', dbProdId);
+          await supabase.from('product_images').insert(
+            imagesList.map((url, idx) => ({
+              product_id: dbProdId,
+              image_url: url,
+              is_primary: idx === 0,
+              display_order: idx
+            }))
+          );
+        } catch {
+          // Optional table
         }
       }
-    } catch (err: any) {
-      dbErrorMsg = err?.message || 'Unable to reach Supabase database';
-    }
 
-    const newPerfumeObject: Perfume = {
-      id: savedId,
-      slug,
-      name: title,
-      arabicTitle:
-        perfumeData.arabicTitle ||
-        (mainCategory === 'Attar' ? 'دهن الأزهر الملكي الصافي' : 'عطر الأزهر الملكي الفاخر'),
-      subtitle: `${subCategory} · ${perfumeData.longevity || (mainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours')}`,
-      mainCategory,
-      subCategory,
-      family: subCategory,
-      gender: (perfumeData.gender as GenderCategory) || 'Unisex',
-      collectionTier:
-        homepageBadge === 'Bestseller' || perfumeData.isBestseller
-          ? 'Bestsellers'
-          : homepageBadge === 'Royal Pick' || perfumeData.isFeatured
-          ? 'Royal Editions'
-          : 'New Arrivals',
-      isFeatured: Boolean(perfumeData.isFeatured),
-      isBestseller: Boolean(perfumeData.isBestseller),
-      isPublished: resolvedIsPublished,
-      showOnHomepage,
-      homepageOrder,
-      homepageBadge,
-      status: resolvedStatus,
-      concentration: mainCategory === 'Attar' ? 'Pure Dehn Al Oudh' : 'Extrait de Parfum',
-      oilConcentrationPct: mainCategory === 'Attar' ? 100 : 36,
-      longevity: (perfumeData.longevity as any) || (mainCategory === 'Attar' ? '18+ Hours' : '12-16 Hours'),
-      sillage: 'Royal Trail',
-      rating: 4.96,
-      reviewCount: 112,
-      shortDescription: cleanStory,
-      story: cleanStory,
-      keyNotes:
-        perfumeData.keyNotes || [
-          topNames[0] || 'Saffron',
-          heartNames[0] || 'Oudh',
-          baseNames[0] || 'Amber'
-        ],
-      pyramid: pyramidToSave,
-      variants: variantsToSave,
-      images: imagesList,
-      image_url: imagesList[0],
-      craftsmanshipNote:
-        mainCategory === 'Attar'
-          ? '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
-          : 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
-    };
-
-    // Persist immediately into dedicated custom products local storage (`al_azhar_custom_products`)
-    saveCustomProductToLocal(newPerfumeObject);
-
-    setAllPerfumesAdmin((prev) => {
-      const exists = prev.some(
-        (p) => p.id === perfumeData.id || p.id === savedId || p.slug === slug
-      );
-      const next = exists
-        ? prev.map((p) =>
-            p.id === perfumeData.id || p.id === savedId || p.slug === slug
-              ? newPerfumeObject
-              : p
-          )
-        : [newPerfumeObject, ...prev];
-      try {
-        localStorage.setItem(LOCAL_PERFUMES_KEY, JSON.stringify(next));
-      } catch {
-        // Dedicated `al_azhar_custom_products` already saved above
-      }
-      return next;
-    });
-
-    if (cloudSynced) {
-      // Re-fetch fresh product list from Supabase so all devices & state are 100% synchronized
       await refreshStoreData();
       return {
         ok: true,
         cloudSynced: true,
-        message: `✓ ${title} saved & published to store!`
+        message: `✓ ${title} saved & synced to Supabase across all devices!`
+      };
+    } catch (err: any) {
+      const errMsg: string = err?.message || 'Unable to reach Supabase database';
+      dbErrorMsg = errMsg;
+      setSupabaseConnected(false);
+      setCloudSyncError(errMsg);
+      return {
+        ok: false,
+        cloudSynced: false,
+        dbError: errMsg,
+        message: `Database Sync Error: ${errMsg}`
       };
     }
-
-    return {
-      ok: true,
-      cloudSynced: false,
-      dbError: dbErrorMsg,
-      message: dbErrorMsg
-        ? `Database Sync Error: ${dbErrorMsg}`
-        : `✓ ${title} saved & published to store!`
-    };
   };
 
-  const deletePerfumeAdmin = async (perfumeId: string): Promise<{ ok: boolean; message: string }> => {
-    let targetSlug = '';
-    setAllPerfumesAdmin((prev) => {
-      const target = prev.find((p) => p.id === perfumeId);
-      if (target) targetSlug = target.slug;
-      addDeletedProductId(perfumeId, targetSlug);
-      removeCustomProductFromLocal(perfumeId);
-      if (targetSlug) removeCustomProductFromLocal(targetSlug);
-      const next = prev.filter((p) => p.id !== perfumeId);
-      try {
-        localStorage.setItem(LOCAL_PERFUMES_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+  const deletePerfumeAdmin = async (
+    perfumeId: string
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     try {
-      await supabase.from('products').delete().eq('id', perfumeId);
-      if (targetSlug) {
-        await supabase.from('products').delete().eq('slug', targetSlug);
+      const { error } = await supabase.from('products').delete().eq('id', perfumeId);
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return {
+          ok: false,
+          dbError: error.message,
+          message: `Failed to delete from Supabase: ${error.message}`
+        };
       }
-    } catch {
-      // ignore
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setAllPerfumesAdmin((prev) => prev.filter((p) => p.id !== perfumeId));
+      return {
+        ok: true,
+        message: '✓ Product permanently deleted from Supabase across all devices.'
+      };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to reach Supabase database';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return {
+        ok: false,
+        dbError: msg,
+        message: `Failed to delete from Supabase: ${msg}`
+      };
     }
-    return { ok: true, message: 'Perfume deleted from catalog.' };
   };
 
   const togglePerfumeFlagAdmin = async (
     perfumeId: string,
     field: 'isFeatured' | 'isBestseller' | 'showOnHomepage' | 'status' | 'isPublished',
     value: boolean | 'active' | 'draft'
-  ) => {
-    let targetSlug = '';
-    setAllPerfumesAdmin((prev) => {
-      const next = prev.map((p) => {
-        if (p.id !== perfumeId) return p;
-        targetSlug = p.slug;
-        const updated: Perfume = { ...p };
+  ): Promise<{ ok: boolean; dbError?: string }> => {
+    const target = allPerfumesAdmin.find((p) => p.id === perfumeId);
+    if (!target) return { ok: false, dbError: 'Product not found in current state.' };
 
-        if (field === 'status') {
-          const nextStatus: 'active' | 'draft' = value === 'draft' ? 'draft' : 'active';
-          updated.status = nextStatus;
-          updated.isPublished = nextStatus === 'active';
-          saveHomepageCurationOverride(p.slug, {
-            status: nextStatus,
-            isPublished: nextStatus === 'active'
-          });
-          saveHomepageCurationOverride(p.id, {
-            status: nextStatus,
-            isPublished: nextStatus === 'active'
-          });
-        } else if (field === 'isPublished') {
-          const nextPub = Boolean(value);
-          updated.isPublished = nextPub;
-          updated.status = nextPub ? 'active' : 'draft';
-          saveHomepageCurationOverride(p.slug, {
-            isPublished: nextPub,
-            status: nextPub ? 'active' : 'draft'
-          });
-          saveHomepageCurationOverride(p.id, {
-            isPublished: nextPub,
-            status: nextPub ? 'active' : 'draft'
-          });
-        } else if (field === 'showOnHomepage') {
-          const nextShow = Boolean(value);
-          updated.showOnHomepage = nextShow;
-          saveHomepageCurationOverride(p.slug, { showOnHomepage: nextShow });
-          saveHomepageCurationOverride(p.id, { showOnHomepage: nextShow });
-        } else if (field === 'isBestseller') {
-          const nextBest = Boolean(value);
-          updated.isBestseller = nextBest;
-          saveHomepageCurationOverride(p.slug, { isBestseller: nextBest });
-          saveHomepageCurationOverride(p.id, { isBestseller: nextBest });
-        } else if (field === 'isFeatured') {
-          const nextFeat = Boolean(value);
-          updated.isFeatured = nextFeat;
-          saveHomepageCurationOverride(p.slug, { isFeatured: nextFeat });
-          saveHomepageCurationOverride(p.id, { isFeatured: nextFeat });
-        }
+    const updated: Perfume = { ...target };
+    const dbRichPayload: Record<string, any> = {};
+    const dbFallbackPayload: Record<string, any> = {};
 
-        updated.collectionTier = updated.isBestseller
-          ? 'Bestsellers'
-          : updated.isFeatured
-          ? 'Royal Editions'
-          : 'New Arrivals';
-        saveCustomProductToLocal(updated);
-        return updated;
-      });
-      try {
-        localStorage.setItem(LOCAL_PERFUMES_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+    if (field === 'status') {
+      const nextStatus: 'active' | 'draft' = value === 'draft' ? 'draft' : 'active';
+      updated.status = nextStatus;
+      updated.isPublished = nextStatus === 'active';
+      dbRichPayload.status = nextStatus;
+      dbRichPayload.is_published = nextStatus === 'active';
+      dbFallbackPayload.status = nextStatus;
+    } else if (field === 'isPublished') {
+      const nextPub = Boolean(value);
+      updated.isPublished = nextPub;
+      updated.status = nextPub ? 'active' : 'draft';
+      dbRichPayload.is_published = nextPub;
+      dbRichPayload.status = nextPub ? 'active' : 'draft';
+      dbFallbackPayload.status = nextPub ? 'active' : 'draft';
+    } else if (field === 'showOnHomepage') {
+      const nextShow = Boolean(value);
+      updated.showOnHomepage = nextShow;
+      dbRichPayload.show_on_homepage = nextShow;
+      dbFallbackPayload.is_featured = nextShow;
+    } else if (field === 'isBestseller') {
+      const nextBest = Boolean(value);
+      updated.isBestseller = nextBest;
+      dbRichPayload.is_bestseller = nextBest;
+      dbFallbackPayload.is_bestseller = nextBest;
+    } else if (field === 'isFeatured') {
+      const nextFeat = Boolean(value);
+      updated.isFeatured = nextFeat;
+      dbRichPayload.is_featured = nextFeat;
+      dbFallbackPayload.is_featured = nextFeat;
+    }
 
-    const dbColumn =
-      field === 'isFeatured' || field === 'showOnHomepage'
-        ? 'is_featured'
-        : field === 'isBestseller'
-        ? 'is_bestseller'
-        : 'status';
-    const dbValue =
-      field === 'isPublished'
-        ? value
-          ? 'active'
-          : 'draft'
-        : value;
+    updated.collectionTier = updated.isBestseller
+      ? 'Bestsellers'
+      : updated.isFeatured
+      ? 'Royal Editions'
+      : 'New Arrivals';
+
+    const metaEnvelope = {
+      name: updated.name,
+      mainCategory: updated.mainCategory,
+      subCategory: updated.subCategory,
+      variants: updated.variants,
+      images: updated.images,
+      pyramid: updated.pyramid,
+      showOnHomepage: Boolean(updated.showOnHomepage),
+      isPublished: updated.isPublished !== false,
+      isFeatured: Boolean(updated.isFeatured),
+      isBestseller: Boolean(updated.isBestseller),
+      homepageOrder: updated.homepageOrder ?? 10,
+      homepageBadge: updated.homepageBadge || 'Royal Pick'
+    };
+
     try {
-      await supabase
+      let { error } = await supabase
         .from('products')
-        .update({ [dbColumn]: dbValue })
-        .or(`id.eq.${perfumeId}${targetSlug ? `,slug.eq.${targetSlug}` : ''}`);
-    } catch {
-      // ignore
+        .update({ ...dbRichPayload, metadata: metaEnvelope })
+        .eq('id', perfumeId);
+
+      if (
+        error &&
+        /column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)
+      ) {
+        const cleanStory = (updated.story || updated.shortDescription || '')
+          .replace(/<!--AL_AZHAR_META:[\s\S]*?-->/g, '')
+          .trim();
+        const fallbackRes = await supabase
+          .from('products')
+          .update({
+            ...dbFallbackPayload,
+            description: packDescriptionWithMeta(cleanStory, metaEnvelope)
+          })
+          .eq('id', perfumeId);
+        error = fallbackRes.error;
+      }
+
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message };
+      }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setAllPerfumesAdmin((prev) => prev.map((p) => (p.id === perfumeId ? updated : p)));
+      return { ok: true };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to sync product toggle to Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg };
     }
   };
 
@@ -2546,143 +2321,155 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       homepageOrder?: number;
       homepageBadge?: HomepageFeatureBadge;
     }
-  ) => {
-    let targetSlug = '';
-    let nextIsBestseller: boolean | undefined;
-    let nextIsFeatured: boolean | undefined;
+  ): Promise<{ ok: boolean; dbError?: string }> => {
+    const target = allPerfumesAdmin.find((p) => p.id === perfumeId);
+    if (!target) return { ok: false, dbError: 'Product not found in current state.' };
 
-    setAllPerfumesAdmin((prev) => {
-      const next = prev.map((p) => {
-        if (p.id !== perfumeId) return p;
-        targetSlug = p.slug;
-        const nextBadge = updates.homepageBadge ?? p.homepageBadge ?? 'Royal Pick';
-        const isBest =
-          updates.homepageBadge !== undefined
-            ? nextBadge === 'Bestseller'
-            : p.isBestseller;
-        const isFeat =
-          updates.homepageBadge !== undefined
-            ? nextBadge === 'Royal Pick' || nextBadge === 'Bestseller'
-            : p.isFeatured;
-        nextIsBestseller = isBest;
-        nextIsFeatured = isFeat;
+    const nextBadge = updates.homepageBadge ?? target.homepageBadge ?? 'Royal Pick';
+    const isBest =
+      updates.homepageBadge !== undefined ? nextBadge === 'Bestseller' : target.isBestseller;
+    const isFeat =
+      updates.homepageBadge !== undefined
+        ? nextBadge === 'Royal Pick' || nextBadge === 'Bestseller'
+        : target.isFeatured;
+    const nextShow =
+      typeof updates.showOnHomepage === 'boolean'
+        ? updates.showOnHomepage
+        : Boolean(target.showOnHomepage);
+    const nextOrder =
+      typeof updates.homepageOrder === 'number'
+        ? updates.homepageOrder
+        : target.homepageOrder ?? 20;
 
-        const merged: Perfume = {
-          ...p,
-          showOnHomepage:
-            typeof updates.showOnHomepage === 'boolean'
-              ? updates.showOnHomepage
-              : Boolean(p.showOnHomepage),
-          homepageOrder:
-            typeof updates.homepageOrder === 'number'
-              ? updates.homepageOrder
-              : p.homepageOrder ?? 20,
-          homepageBadge: nextBadge,
-          isBestseller: isBest,
-          isFeatured: isFeat,
-          collectionTier:
-            nextBadge === 'Bestseller'
-              ? 'Bestsellers'
-              : nextBadge === 'Royal Pick'
-              ? 'Royal Editions'
-              : 'New Arrivals'
-        };
+    const merged: Perfume = {
+      ...target,
+      showOnHomepage: nextShow,
+      homepageOrder: nextOrder,
+      homepageBadge: nextBadge,
+      isBestseller: isBest,
+      isFeatured: isFeat,
+      collectionTier:
+        nextBadge === 'Bestseller'
+          ? 'Bestsellers'
+          : nextBadge === 'Royal Pick'
+          ? 'Royal Editions'
+          : 'New Arrivals'
+    };
 
-        saveHomepageCurationOverride(p.slug, {
-          showOnHomepage: merged.showOnHomepage,
-          homepageOrder: merged.homepageOrder,
-          homepageBadge: merged.homepageBadge,
-          isBestseller: merged.isBestseller,
-          isFeatured: merged.isFeatured
-        });
-        saveHomepageCurationOverride(p.id, {
-          showOnHomepage: merged.showOnHomepage,
-          homepageOrder: merged.homepageOrder,
-          homepageBadge: merged.homepageBadge,
-          isBestseller: merged.isBestseller,
-          isFeatured: merged.isFeatured
-        });
+    const metaEnvelope = {
+      name: merged.name,
+      mainCategory: merged.mainCategory,
+      subCategory: merged.subCategory,
+      variants: merged.variants,
+      images: merged.images,
+      pyramid: merged.pyramid,
+      showOnHomepage: nextShow,
+      isPublished: merged.isPublished !== false,
+      isFeatured: isFeat,
+      isBestseller: isBest,
+      homepageOrder: nextOrder,
+      homepageBadge: nextBadge
+    };
 
-        return merged;
-      });
-      try {
-        localStorage.setItem(LOCAL_PERFUMES_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
+    try {
+      let { error } = await supabase
+        .from('products')
+        .update({
+          show_on_homepage: nextShow,
+          homepage_order: nextOrder,
+          homepage_badge: nextBadge,
+          is_bestseller: isBest,
+          is_featured: nextShow || isFeat,
+          metadata: metaEnvelope
+        })
+        .eq('id', perfumeId);
+
+      if (
+        error &&
+        /column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)
+      ) {
+        const cleanStory = (merged.story || merged.shortDescription || '')
+          .replace(/<!--AL_AZHAR_META:[\s\S]*?-->/g, '')
+          .trim();
+        const fallbackRes = await supabase
+          .from('products')
+          .update({
+            is_featured: nextShow || isFeat,
+            is_bestseller: isBest,
+            description: packDescriptionWithMeta(cleanStory, metaEnvelope)
+          })
+          .eq('id', perfumeId);
+        error = fallbackRes.error;
       }
-      return next;
-    });
 
-    if (isTableLiveInCloud(dbHealth, 'products')) {
-      try {
-        const dbPayload: Record<string, any> = {};
-        if (typeof updates.showOnHomepage === 'boolean') {
-          dbPayload.is_featured = updates.showOnHomepage;
-        }
-        if (typeof nextIsBestseller === 'boolean') {
-          dbPayload.is_bestseller = nextIsBestseller;
-        }
-        if (typeof nextIsFeatured === 'boolean' && updates.showOnHomepage === undefined) {
-          dbPayload.is_featured = nextIsFeatured;
-        }
-        if (Object.keys(dbPayload).length > 0) {
-          await supabase
-            .from('products')
-            .update(dbPayload)
-            .or(`id.eq.${perfumeId}${targetSlug ? `,slug.eq.${targetSlug}` : ''}`);
-        }
-      } catch {
-        // Local state and curation storage already updated
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message };
       }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setAllPerfumesAdmin((prev) => prev.map((p) => (p.id === perfumeId ? merged : p)));
+      return { ok: true };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to sync homepage curation to Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg };
     }
   };
 
   const setAllHomepageVisibilityAdmin = async (
     show: boolean,
     categoryFilter: 'ALL' | 'Perfume' | 'Attar' = 'ALL'
-  ) => {
-    const batchOverrides: Array<{
-      id: string;
-      slug: string;
-      updates: HomepageCurationOverride;
-    }> = [];
+  ): Promise<{ ok: boolean; dbError?: string }> => {
+    try {
+      const targetIds = allPerfumesAdmin
+        .filter((p) => categoryFilter === 'ALL' || (p.mainCategory || 'Perfume') === categoryFilter)
+        .map((p) => p.id);
 
-    setAllPerfumesAdmin((prev) => {
-      const next = prev.map((p) => {
-        const prodMain = p.mainCategory || 'Perfume';
-        if (categoryFilter !== 'ALL' && prodMain !== categoryFilter) {
-          return p;
-        }
-        batchOverrides.push({
-          id: p.id,
-          slug: p.slug,
-          updates: { showOnHomepage: show }
-        });
-        return {
-          ...p,
-          showOnHomepage: show
-        };
-      });
-      saveBatchHomepageCurationOverrides(batchOverrides);
-      try {
-        localStorage.setItem(LOCAL_PERFUMES_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      return next;
-    });
+      if (targetIds.length === 0) return { ok: true };
 
-    if (isTableLiveInCloud(dbHealth, 'products')) {
-      try {
-        if (categoryFilter === 'ALL') {
-          await supabase
-            .from('products')
-            .update({ is_featured: show })
-            .neq('slug', '__none__');
-        }
-      } catch {
-        // Local state and curation storage already updated
+      let { error } = await supabase
+        .from('products')
+        .update({ show_on_homepage: show, is_featured: show })
+        .in('id', targetIds);
+
+      if (
+        error &&
+        /column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)
+      ) {
+        const fallbackRes = await supabase
+          .from('products')
+          .update({ is_featured: show })
+          .in('id', targetIds);
+        error = fallbackRes.error;
       }
+
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message };
+      }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setAllPerfumesAdmin((prev) =>
+        prev.map((p) => {
+          const prodMain = p.mainCategory || 'Perfume';
+          if (categoryFilter !== 'ALL' && prodMain !== categoryFilter) {
+            return p;
+          }
+          return { ...p, showOnHomepage: show };
+        })
+      );
+      return { ok: true };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to update homepage visibility in Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg };
     }
   };
 
@@ -3099,16 +2886,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const seedInitialCatalogToSupabase = async (): Promise<{ ok: boolean; message: string }> => {
-    // Always restore / ensure all 8 seed perfumes are in the active catalog
-    setAllPerfumesAdmin((prev) => {
-      const existingSlugs = new Set(prev.map((p) => p.slug));
-      const missing = SEED_PERFUMES.filter((s) => !existingSlugs.has(s.slug));
-      return [...prev, ...missing];
-    });
-
     const result = await runDatabaseInitialization(true);
     return {
-      ok: true,
+      ok: result.allCloudTablesReady,
       message: result.summaryMessage
     };
   };
@@ -3338,6 +3118,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         allPerfumesAdmin,
         isLoadingData,
         supabaseConnected,
+        cloudSyncError,
         dbHealth,
         storeSettings,
         coupons,
