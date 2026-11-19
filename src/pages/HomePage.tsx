@@ -12,10 +12,6 @@ import {
 import { motion } from 'motion/react';
 import {
   HERITAGE_IMAGE,
-  NOTE_DEHN_IMAGE,
-  NOTE_ROSE_IMAGE,
-  NOTE_AMBER_IMAGE,
-  NOTE_SANDALWOOD_IMAGE,
   TESTIMONIALS,
   getCustomUploadedImages,
   isDefaultPlaceholderImageUrl
@@ -54,69 +50,6 @@ const GOLD_DUST_PARTICLES: GoldParticle[] = [
   { id: 10, left: '82%', top: '32%', size: 4, delay: '1.5s', duration: '7.9s' }
 ];
 
-interface OlfactoryNoteShowcaseItem {
-  id: string;
-  name: string;
-  arabic: string;
-  pyramidLayer: 'Top Note' | 'Heart Note' | 'Base Note';
-  filterNote: string;
-  origin: string;
-  concentration: string;
-  description: string;
-  image: string;
-}
-
-const OLFACTORY_NOTES_SHOWCASE: OlfactoryNoteShowcaseItem[] = [
-  {
-    id: 'dehn-al-oudh',
-    name: 'Pure Dehn Al Oudh',
-    arabic: 'دهن العود الملكي المعتق',
-    pyramidLayer: 'Base Note',
-    filterNote: 'Oudh',
-    origin: '20-Year Aged Koh Kong & Upper Assam',
-    concentration: '45% Pure Reserve',
-    description:
-      'Hydro-distilled in copper alembics over slow wood fires, yielding a warm, resinous gold elixir with 18+ hours of sillage.',
-    image: NOTE_DEHN_IMAGE
-  },
-  {
-    id: 'taif-rose',
-    name: 'First-Harvest Taif Rose',
-    arabic: 'ورد الطائف الدمشقي الفاخر',
-    pyramidLayer: 'Heart Note',
-    filterNote: 'Rose',
-    origin: 'High-Altitude Al Hada Mountains, Taif',
-    concentration: '35% Extrait de Parfum',
-    description:
-      'Hand-picked before dawn at 2,000 meters elevation. Delivers an intoxicating honeyed-crimson floral heart over velvet white musk.',
-    image: NOTE_ROSE_IMAGE
-  },
-  {
-    id: 'royal-ambergris',
-    name: 'Sacred Ambergris & Saffron',
-    arabic: 'العنبر الملكي وزعفران خراسان',
-    pyramidLayer: 'Top Note',
-    filterNote: 'Amber',
-    origin: 'Omani Hojari Resin & Kashmiri Mongra',
-    concentration: '36% Extrait de Parfum',
-    description:
-      'Luminous golden ambergris infused with crimson Kashmiri saffron threads and roasted tonka bean for an opulent warm-skin aura.',
-    image: NOTE_AMBER_IMAGE
-  },
-  {
-    id: 'royal-sandalwood',
-    name: 'Royal Mysore Sandalwood',
-    arabic: 'خشب الصندل الملكي المعتق',
-    pyramidLayer: 'Base Note',
-    filterNote: 'Sandalwood',
-    origin: 'Aged Reserve Mysore Heartwood',
-    concentration: '38% Extrait de Parfum',
-    description:
-      'Creamy, meditative sacred santal album heartwood that anchors volatile florals and spices into a velvety second-skin trail.',
-    image: NOTE_SANDALWOOD_IMAGE
-  }
-];
-
 export const HomePage: React.FC = () => {
   const {
     perfumes,
@@ -128,9 +61,6 @@ export const HomePage: React.FC = () => {
   } = useStore();
   const [activeCollection, setActiveCollection] = useState<'All' | CollectionTier>('All');
   const [activeAttarSubCat, setActiveAttarSubCat] = useState<'All' | AttarSubCategory>('All');
-  const [activePyramidFilter, setActivePyramidFilter] = useState<
-    'All' | 'Top Note' | 'Heart Note' | 'Base Note'
-  >('All');
 
   // Interactive 3D Hover-Tilt / Parallax state for the floating crystal flacon
   const [tilt, setTilt] = useState<{ rx: number; ry: number; gx: number; gy: number }>({
@@ -210,14 +140,6 @@ export const HomePage: React.FC = () => {
       .filter((a) => (a.subCategory || a.family) === activeAttarSubCat)
       .slice(0, 6);
   }, [homepagePinnedAttars, activeAttarSubCat]);
-
-  const displayedNotes = useMemo(
-    () =>
-      activePyramidFilter === 'All'
-        ? OLFACTORY_NOTES_SHOWCASE
-        : OLFACTORY_NOTES_SHOWCASE.filter((item) => item.pyramidLayer === activePyramidFilter),
-    [activePyramidFilter]
-  );
 
   const heroWhatsAppUrl = useMemo(
     () =>
@@ -746,96 +668,7 @@ export const HomePage: React.FC = () => {
         </div>
       </section>
 
-      {/* Section 6: Fragrance Olfactory Notes Pyramid */}
-      <section className="py-14 lg:py-22 border-b border-[#E6DCB8] bg-white">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
-          <RevealOnScroll>
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-9">
-              <div>
-                <p className="text-xs font-semibold text-[#9A752C] tracking-widest uppercase">
-                  Olfactory Architecture
-                </p>
-                <h2 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#1A1513] mt-1">
-                  Sacred Notes of the Royal Pyramid
-                </h2>
-              </div>
-
-              {/* Interactive Pyramid Tier Filter */}
-              <div className="flex items-center gap-1 p-1 bg-[#F8F5EE] border border-[#E6DCB8] rounded-lg overflow-x-auto self-start lg:self-auto">
-                {(['All', 'Top Note', 'Heart Note', 'Base Note'] as const).map((layer) => (
-                  <button
-                    key={layer}
-                    type="button"
-                    onClick={() => setActivePyramidFilter(layer)}
-                    className={`px-3.5 py-2 text-xs font-semibold rounded-md transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer ${
-                      activePyramidFilter === layer
-                        ? 'bg-[#1A1513] text-[#F3E5AB]'
-                        : 'text-[#524E48] hover:text-[#1A1513]'
-                    }`}
-                  >
-                    {layer === 'All' ? 'All Pyramid Layers' : `${layer}s`}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </RevealOnScroll>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {displayedNotes.map((note, idx) => (
-              <RevealOnScroll key={note.id} delay={idx * 0.05}>
-                <Link
-                  to={`/shop?note=${encodeURIComponent(note.filterNote)}`}
-                  className="group h-full rounded-lg overflow-hidden bg-[#FAF9F6] border border-[#E6DCB8] hover:border-[#C5A059] flex flex-col justify-between transition-all duration-300 hover:-translate-y-0.5 luxury-shadow"
-                >
-                  <div className="aspect-[4/3] w-full overflow-hidden relative border-b border-[#E6DCB8]">
-                    <LuxuryImage
-                      src={note.image}
-                      alt={note.name}
-                      showBrandPlaque
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/10 to-transparent pointer-events-none" />
-
-                    <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded bg-gradient-to-r from-[#D4AF37] via-[#F3E5AB] to-[#C5A059] text-[#1A1513] text-[10px] font-bold uppercase tracking-wider shadow-xs">
-                      {note.pyramidLayer}
-                    </span>
-
-                    <span className="absolute bottom-3 left-3 z-10 font-serif-luxury text-xs text-[#F3E5AB]">
-                      {note.arabic}
-                    </span>
-                  </div>
-
-                  <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
-                    <div>
-                      <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A752C]">
-                        {note.origin}
-                      </p>
-                      <h3 className="font-serif-luxury text-2xl font-bold text-[#1A1513] group-hover:text-[#9A752C] transition-colors mt-0.5">
-                        {note.name}
-                      </h3>
-                      <p className="text-xs text-[#524E48] mt-2 leading-relaxed">
-                        {note.description}
-                      </p>
-                    </div>
-
-                    <div className="pt-3 border-t border-[#E6DCB8] flex items-center justify-between text-xs">
-                      <span className="font-mono-tabular font-semibold text-[#1A1513]">
-                        {note.concentration}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-semibold text-[#9A752C]">
-                        <span>Shop {note.filterNote}</span>
-                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
-                      </span>
-                    </div>
-                  </div>
-                </Link>
-              </RevealOnScroll>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Section 7: Brand Heritage & Customer Reviews / Verified Patron Testimonials */}
+      {/* Section 6: Brand Heritage & Customer Reviews / Verified Patron Testimonials */}
       <section className="py-14 lg:py-22 bg-[#FAF9F6]">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
           {/* Heritage Split */}

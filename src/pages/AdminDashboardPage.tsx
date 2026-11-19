@@ -47,7 +47,7 @@ import {
   isDefaultPlaceholderImageUrl,
   DEFAULT_HERO_SPOTLIGHT
 } from '../data/perfumes';
-import { supabase } from '../lib/supabase';
+import { supabase, SUPABASE_SQL_SCHEMA } from '../lib/supabase';
 import { ADMIN_SESSION_STORAGE_KEY } from './AdminLoginPage';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
@@ -96,13 +96,13 @@ const CATEGORY_FILTER_PRESETS: { label: string; url: string }[] = [
 
 /**
  * Compresses and resizes an uploaded image File using HTML5 Canvas so that
- * Base64 Data URLs stay lightweight (max 900px, 0.82 JPEG quality) and fit cleanly
- * inside localStorage and Supabase without hitting payload limits.
+ * Base64 Data URLs stay lightweight (max 700px, 0.75 JPEG quality, ~60-90KB) and fit cleanly
+ * inside Supabase and localStorage without hitting request or quota limits.
  */
 async function compressImageFileToDataUrl(
   file: File,
-  maxDimension = 900,
-  quality = 0.82
+  maxDimension = 700,
+  quality = 0.75
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -244,6 +244,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [pImages, setPImages] = useState<string[]>([]);
   const [newImageUrl, setNewImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [isSavingPerfume, setIsSavingPerfume] = useState(false);
+  const [dbSyncErrorBanner, setDbSyncErrorBanner] = useState<string | null>(null);
   const [pVariants, setPVariants] = useState<SizeVariant[]>([]);
   const [variantFormError, setVariantFormError] = useState<string | null>(null);
 
@@ -603,8 +605,8 @@ export const AdminDashboardPage: React.FC = () => {
       const uploadedUrls: string[] = [];
 
       for (const file of files) {
-        // Compress & resize client-side first (max 900px, 0.82 JPEG) so Data URLs fit cleanly in localStorage & Supabase
-        const compressedDataUrl = await compressImageFileToDataUrl(file, 900, 0.82);
+        // Compress & resize client-side first (max 700px, 0.75 JPEG, ~60-90KB) so Data URLs fit cleanly in Supabase & localStorage
+        const compressedDataUrl = await compressImageFileToDataUrl(file, 700, 0.75);
 
         // Try uploading to Supabase Storage bucket if available, otherwise use compressed Data URL seamlessly
         let finalUrl = compressedDataUrl;
@@ -780,51 +782,65 @@ export const AdminDashboardPage: React.FC = () => {
         (pMainCategory === 'Attar' ? 'Pure Ruh & Oudh' : 'Woody & Oudh')
       : pSubCategory;
 
-    const res = await savePerfumeAdmin({
-      id: editingPerfumeId || undefined,
-      name: pTitle.trim(),
-      slug:
-        pSlug.trim() ||
-        pTitle
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-'),
-      mainCategory: pMainCategory,
-      subCategory: resolvedSubCategory,
-      family: resolvedSubCategory,
-      gender: pGender,
-      longevity: pLongevity,
-      story: pDescription,
-      shortDescription: pDescription,
-      isFeatured: pIsFeatured,
-      isBestseller: pIsBestseller,
-      showOnHomepage: pShowOnHomepage,
-      homepageBadge: pHomepageBadge,
-      homepageOrder: Number(pHomepageOrder) || 10,
-      status: pStatus,
-      images: pImages,
-      variants: cleanedVariants,
-      pyramid: {
-        top: topArr.map((name) => ({
-          name,
-          origin: 'Select Harvest',
-          description: 'Luminous opening note.'
-        })),
-        heart: heartArr.map((name) => ({
-          name,
-          origin: 'Royal Atelier Reserve',
-          description: 'Rich heart accord.'
-        })),
-        base: baseArr.map((name) => ({
-          name,
-          origin: 'Aged Fixative Vault',
-          description: 'Long-lasting foundation note.'
-        }))
-      }
-    });
+    setIsSavingPerfume(true);
+    setDbSyncErrorBanner(null);
 
-    setIsPerfumeModalOpen(false);
-    showToast(res.message);
+    try {
+      const res = await savePerfumeAdmin({
+        id: editingPerfumeId || undefined,
+        name: pTitle.trim(),
+        slug:
+          pSlug.trim() ||
+          pTitle
+            .trim()
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-'),
+        mainCategory: pMainCategory,
+        subCategory: resolvedSubCategory,
+        family: resolvedSubCategory,
+        gender: pGender,
+        longevity: pLongevity,
+        story: pDescription,
+        shortDescription: pDescription,
+        isFeatured: pIsFeatured,
+        isBestseller: pIsBestseller,
+        showOnHomepage: pShowOnHomepage,
+        homepageBadge: pHomepageBadge,
+        homepageOrder: Number(pHomepageOrder) || 10,
+        status: pStatus,
+        isPublished: pStatus === 'active',
+        images: pImages,
+        variants: cleanedVariants,
+        pyramid: {
+          top: topArr.map((name) => ({
+            name,
+            origin: 'Select Harvest',
+            description: 'Luminous opening note.'
+          })),
+          heart: heartArr.map((name) => ({
+            name,
+            origin: 'Royal Atelier Reserve',
+            description: 'Rich heart accord.'
+          })),
+          base: baseArr.map((name) => ({
+            name,
+            origin: 'Aged Fixative Vault',
+            description: 'Long-lasting foundation note.'
+          }))
+        }
+      });
+
+      setIsPerfumeModalOpen(false);
+      if (res.dbError) {
+        const errMsg = `Database Sync Error: ${res.dbError}`;
+        setDbSyncErrorBanner(errMsg);
+        showToast(errMsg);
+      } else {
+        showToast(`✓ ${pTitle.trim()} saved & published to store!`);
+      }
+    } finally {
+      setIsSavingPerfume(false);
+    }
   };
 
   const handleCreateCoupon = async (e: React.FormEvent) => {
@@ -1010,14 +1026,57 @@ export const AdminDashboardPage: React.FC = () => {
         </div>
 
         {statusBanner && (
-          <div className="p-4 rounded-lg bg-[#F8F5EE] border border-[#C5A059] text-xs font-semibold text-[#1A1513] flex items-center justify-between luxury-shadow">
+          <div
+            className={`p-4 rounded-lg border text-xs font-semibold flex items-center justify-between luxury-shadow ${
+              statusBanner.startsWith('Database Sync Error:')
+                ? 'bg-red-50 border-red-400 text-red-900'
+                : 'bg-[#F8F5EE] border-[#C5A059] text-[#1A1513]'
+            }`}
+          >
             <span className="flex items-center gap-2">
-              <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+              {statusBanner.startsWith('Database Sync Error:') ? (
+                <AlertTriangle className="w-4 h-4 text-red-700 shrink-0" />
+              ) : (
+                <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+              )}
               <span>{statusBanner}</span>
             </span>
             <button onClick={() => setStatusBanner(null)} className="text-[#524E48]">
               <X className="w-4 h-4" />
             </button>
+          </div>
+        )}
+
+        {dbSyncErrorBanner && (
+          <div className="p-4 rounded-lg bg-red-50 border border-red-300 text-xs text-red-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 luxury-shadow">
+            <div className="space-y-1">
+              <p className="font-bold flex items-center gap-1.5 text-red-800">
+                <AlertTriangle className="w-4 h-4 shrink-0" />
+                <span>{dbSyncErrorBanner}</span>
+              </p>
+              <p className="text-[11px] text-red-700">
+                The product was saved to this device&apos;s local storage, but Supabase rejected the cloud sync. Run the updated <code className="font-mono font-bold">supabase_schema.sql</code> in your Supabase SQL Editor to enable public cross-device sync (mobile &rarr; laptop).
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(SUPABASE_SQL_SCHEMA);
+                  showToast('✓ Copied supabase_schema.sql to clipboard! Paste & Run in Supabase SQL Editor.');
+                }}
+                className="px-3.5 py-2 bg-red-800 hover:bg-red-900 text-white text-xs font-semibold rounded cursor-pointer"
+              >
+                Copy SQL Fix
+              </button>
+              <button
+                type="button"
+                onClick={() => setDbSyncErrorBanner(null)}
+                className="p-1.5 text-red-700 hover:text-red-900 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         )}
 
@@ -3506,16 +3565,25 @@ export const AdminDashboardPage: React.FC = () => {
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E6DCB8]">
                 <button
                   type="button"
+                  disabled={isSavingPerfume}
                   onClick={() => setIsPerfumeModalOpen(false)}
-                  className="px-5 py-2.5 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer"
+                  className="px-5 py-2.5 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer luxury-shadow"
+                  disabled={isSavingPerfume}
+                  className="px-6 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer luxury-shadow disabled:opacity-60 flex items-center gap-2"
                 >
-                  Save Product &amp; Sync Variants
+                  {isSavingPerfume ? (
+                    <>
+                      <span className="w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
+                      <span>Saving to Cloud...</span>
+                    </>
+                  ) : (
+                    <span>Save Product &amp; Sync Variants</span>
+                  )}
                 </button>
               </div>
             </form>
