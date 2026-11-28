@@ -230,11 +230,38 @@ export const CheckoutPage: React.FC = () => {
         .trim() || 'AL AZHAR PERFUMES';
 
     try {
-      // Strictly omit `order_id` for client-side Standard Checkout without a backend Razorpay Orders API
+      const orderResponse = await fetch('/api/create-razorpay-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          amount: totalAmount,
+          receipt: `azhar_${Date.now()}`
+        })
+      });
+
+      const orderData = (await orderResponse.json().catch(() => ({}))) as {
+        orderId?: string;
+        amount?: number;
+        currency?: string;
+        error?: string;
+      };
+
+      if (!orderResponse.ok || !orderData?.orderId) {
+        setIsSubmitting(false);
+        setFormError(
+          orderData?.error ||
+            `Unable to create Razorpay order (HTTP ${orderResponse.status}). Please try again or choose Cash on Delivery.`
+        );
+        return;
+      }
+
       const razorpayOptions: Record<string, any> = {
         key: activeKeyId,
-        amount: amountInPaise,
-        currency: 'INR',
+        amount: Number(orderData.amount) || amountInPaise,
+        currency: orderData.currency || 'INR',
+        order_id: orderData.orderId,
         name: cleanStoreName,
         description: 'Luxury Extrait de Parfum and Pure Royal Attars',
         prefill: {
@@ -245,7 +272,10 @@ export const CheckoutPage: React.FC = () => {
         theme: {
           color: '#C5A059'
         },
-        handler: async (response: { razorpay_payment_id?: string }) => {
+        handler: async (response: {
+          razorpay_payment_id?: string;
+          razorpay_order_id?: string;
+        }) => {
           const paymentId = String(response?.razorpay_payment_id || '').trim();
           try {
             const order = await placeOrder(normalizedAddress, 'Razorpay', {

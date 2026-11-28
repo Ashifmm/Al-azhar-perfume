@@ -3018,7 +3018,7 @@ export const AdminDashboardPage: React.FC = () => {
                   </h2>
                 </div>
                 <span className="px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider text-emerald-800">
-                  Client Standard Checkout
+                  Orders API + Checkout
                 </span>
               </div>
 
