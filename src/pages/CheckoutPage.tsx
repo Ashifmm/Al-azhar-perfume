@@ -210,24 +210,37 @@ export const CheckoutPage: React.FC = () => {
     }
 
     const activeKeyId =
-      (paymentSettings?.razorpay_key_id || '').trim() || 'rzp_live_U5haQIpKC8ydBP';
-    const amountInPaise = Math.max(100, Math.round(totalAmount * 100));
+      (paymentSettings?.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
+      'rzp_live_U5haQIpKC8ydBP';
+    const amountInPaise = Math.max(100, Math.round(Number(totalAmount) * 100));
+    const cleanContact = normalizedAddress.phone.replace(/\D/g, '').slice(-10);
+    const rawEmail = normalizedAddress.email.trim();
+    const cleanEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
+      ? rawEmail
+      : 'customer@alazharperfume.com';
+    const cleanPrefillName =
+      normalizedAddress.fullName
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || 'AL AZHAR PERFUMES';
+    const cleanStoreName =
+      (storeSettings.store_name || '')
+        .replace(/[^a-zA-Z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim() || 'AL AZHAR PERFUMES';
 
     try {
-      const rzp = new window.Razorpay({
+      // Strictly omit `order_id` for client-side Standard Checkout without a backend Razorpay Orders API
+      const razorpayOptions: Record<string, any> = {
         key: activeKeyId,
         amount: amountInPaise,
         currency: 'INR',
-        name: storeSettings.store_name || 'AL AZHAR PERFUMES',
-        description: 'Luxury Extrait de Parfum & Pure Royal Attars',
+        name: cleanStoreName,
+        description: 'Luxury Extrait de Parfum and Pure Royal Attars',
         prefill: {
-          name: normalizedAddress.fullName,
-          email: normalizedAddress.email,
-          contact: normalizedAddress.phone
-        },
-        notes: {
-          city: normalizedAddress.city,
-          pincode: normalizedAddress.pinCode
+          name: cleanPrefillName,
+          email: cleanEmail,
+          contact: cleanContact
         },
         theme: {
           color: '#C5A059'
@@ -235,7 +248,7 @@ export const CheckoutPage: React.FC = () => {
         handler: async (response: { razorpay_payment_id?: string }) => {
           const paymentId = String(response?.razorpay_payment_id || '').trim();
           try {
-            const order = await placeOrder(normalizedAddress, 'Razorpay Online (Paid)', {
+            const order = await placeOrder(normalizedAddress, 'Razorpay', {
               razorpayPaymentId: paymentId,
               paymentStatus: 'Paid',
               orderStatus: 'Confirmed'
@@ -252,17 +265,30 @@ export const CheckoutPage: React.FC = () => {
             setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
           }
         }
-      });
+      };
 
-      rzp.on('payment.failed', () => {
-        setIsSubmitting(false);
-        setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
-      });
+      const rzp = new window.Razorpay(razorpayOptions);
+
+      rzp.on(
+        'payment.failed',
+        (response: { error?: { description?: string; reason?: string; code?: string } }) => {
+          setIsSubmitting(false);
+          const failureDesc =
+            response?.error?.description ||
+            response?.error?.reason ||
+            'Payment was declined or could not be processed. Please try another method or Cash on Delivery.';
+          setFormError(`Payment Failed: ${failureDesc}`);
+        }
+      );
 
       rzp.open();
-    } catch {
+    } catch (err: any) {
       setIsSubmitting(false);
-      setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
+      setFormError(
+        err?.message
+          ? `Unable to launch Razorpay Checkout: ${err.message}`
+          : 'Unable to open Razorpay Checkout. Please try again or choose Cash on Delivery.'
+      );
     }
   };
 
@@ -620,7 +646,7 @@ export const CheckoutPage: React.FC = () => {
                         setFormError(null);
                       }}
                       className={`p-4 rounded border text-left transition-all cursor-pointer ${
-                        paymentMethod === 'Razorpay' || paymentMethod === 'Razorpay Online (Paid)'
+                        paymentMethod === 'Razorpay'
                           ? 'bg-[#F8F5EE] border-[#C5A059] ring-1 ring-[#C5A059]/40'
                           : 'bg-[#FAF9F6] border-[#E6DCB8] hover:border-[#C5A059]'
                       }`}

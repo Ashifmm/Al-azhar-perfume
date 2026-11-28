@@ -198,6 +198,7 @@ export interface ConfirmedOrder {
   totalAmount: number;
   paymentMethod: PaymentMethodType;
   paymentStatus: PaymentStatus;
+  paymentId?: string;
   orderStatus: OrderStatus;
 }
 
@@ -212,6 +213,12 @@ export interface CouponRecord {
   created_at?: string;
 }
 
+export interface PaymentSettings {
+  razorpay_key_id: string;
+  enable_razorpay: boolean;
+  enable_cod: boolean;
+}
+
 export interface StoreSettings {
   id: number;
   store_name: string;
@@ -220,6 +227,7 @@ export interface StoreSettings {
   instagram_url: string;
   free_shipping_threshold: number;
   shipping_charge: number;
+  payment_settings?: PaymentSettings;
 }
 
 export interface CustomerProfile {

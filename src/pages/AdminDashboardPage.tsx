@@ -23,7 +23,8 @@ import {
   Droplets,
   Layers,
   Star,
-  RefreshCw
+  RefreshCw,
+  CreditCard
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -36,6 +37,7 @@ import {
   OrderStatus,
   SizeVariant,
   StoreSettings,
+  PaymentSettings,
   ConfirmedOrder,
   CustomerProfile,
   HomepageFeatureBadge,
@@ -223,6 +225,7 @@ export const AdminDashboardPage: React.FC = () => {
     customers,
     coupons,
     storeSettings,
+    paymentSettings,
     formatINR,
     savePerfumeAdmin,
     deletePerfumeAdmin,
@@ -239,6 +242,7 @@ export const AdminDashboardPage: React.FC = () => {
     toggleCouponAdmin,
     deleteCouponAdmin,
     saveStoreSettingsAdmin,
+    savePaymentSettingsAdmin,
     seedInitialCatalogToSupabase,
     reviews,
     addProductReview,
@@ -325,6 +329,7 @@ export const AdminDashboardPage: React.FC = () => {
 
   // Store Settings Form State
   const [settingsForm, setSettingsForm] = useState<StoreSettings>(storeSettings);
+  const [paymentForm, setPaymentForm] = useState<PaymentSettings>(paymentSettings);
 
   // Hero Spotlight Form State
   const [heroForm, setHeroForm] = useState<HeroSpotlightConfig>(heroSpotlight);
@@ -333,6 +338,10 @@ export const AdminDashboardPage: React.FC = () => {
   useEffect(() => {
     setSettingsForm(storeSettings);
   }, [storeSettings]);
+
+  useEffect(() => {
+    setPaymentForm(paymentSettings);
+  }, [paymentSettings]);
 
   useEffect(() => {
     setHeroForm(heroSpotlight);
@@ -928,6 +937,19 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
+  const handleSavePaymentSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await savePaymentSettingsAdmin(paymentForm);
+    if (!res.ok || res.dbError) {
+      const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+      setDbSyncErrorBanner(errMsg);
+      showToast(errMsg);
+    } else {
+      setDbSyncErrorBanner(null);
+      showToast(res.message);
+    }
+  };
+
   const handleSeedDefaultCatalog = async () => {
     setIsSeedingCatalog(true);
     setDbSyncErrorBanner(null);
@@ -1352,7 +1374,12 @@ export const AdminDashboardPage: React.FC = () => {
                             {formatINR(o.totalAmount)}
                           </td>
                           <td className="py-3 px-3 font-medium text-[#1A1513]">
-                            {o.paymentMethod}
+                            <span>{o.paymentMethod === 'Razorpay' ? 'Razorpay (Paid)' : 'COD'}</span>
+                            {o.paymentId && (
+                              <span className="block font-mono-tabular text-[10px] text-emerald-700 font-semibold mt-0.5">
+                                {o.paymentId}
+                              </span>
+                            )}
                           </td>
                           <td className="py-3 px-3">
                             <select
@@ -2070,14 +2097,22 @@ export const AdminDashboardPage: React.FC = () => {
                   >
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E6DCB8]">
                       <div>
-                        <div className="flex items-center gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5">
                           <span className="font-mono-tabular text-lg font-bold text-[#9A752C]">
                             {order.orderNumber}
                           </span>
                           <span className="text-xs text-[#524E48]">· {order.createdAt}</span>
                           <span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-[#F8F5EE] border border-[#E6DCB8] text-[#1A1513]">
-                            {order.paymentMethod} ({order.paymentStatus})
+                            {order.paymentMethod === 'Razorpay'
+                              ? 'Razorpay Online'
+                              : 'COD'}{' '}
+                            ({order.paymentStatus})
                           </span>
+                          {order.paymentId && (
+                            <span className="text-[11px] font-mono-tabular font-semibold px-2.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800">
+                              Payment ID: {order.paymentId}
+                            </span>
+                          )}
                         </div>
                         <p className="font-serif-luxury text-xl font-bold text-[#1A1513] mt-1">
                           {order.customerName} ·{' '}
@@ -2964,6 +2999,93 @@ export const AdminDashboardPage: React.FC = () => {
                 className="px-6 py-3.5 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded cursor-pointer luxury-shadow"
               >
                 Save Store Settings
+              </button>
+            </form>
+
+            {/* Razorpay & COD Payment Gateway Configuration Card */}
+            <form
+              onSubmit={handleSavePaymentSettings}
+              className="bg-white border border-[#C5A059] rounded-lg p-6 sm:p-8 space-y-5 luxury-shadow"
+            >
+              <div className="pb-3 border-b border-[#E6DCB8] flex items-center justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C] flex items-center gap-1.5">
+                    <CreditCard className="w-3.5 h-3.5 text-[#C5A059]" />
+                    <span>Live Checkout Gateway</span>
+                  </span>
+                  <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] mt-0.5">
+                    Razorpay &amp; Cash on Delivery Settings
+                  </h2>
+                </div>
+                <span className="px-2.5 py-1 rounded bg-emerald-50 border border-emerald-200 text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                  Client Standard Checkout
+                </span>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  Razorpay Live Key ID (Publishable Key)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={paymentForm.razorpay_key_id}
+                  onChange={(e) =>
+                    setPaymentForm({
+                      ...paymentForm,
+                      razorpay_key_id: e.target.value.replace(/\s+/g, '')
+                    })
+                  }
+                  placeholder="rzp_live_U5haQIpKC8ydBP"
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label className="flex items-center justify-between gap-3 p-3.5 rounded bg-[#FAF9F6] border border-[#E6DCB8] cursor-pointer">
+                  <div>
+                    <span className="block text-xs font-semibold text-[#1A1513]">
+                      Enable Online Payments (Razorpay)
+                    </span>
+                    <span className="block text-[11px] text-[#524E48]">
+                      UPI, Cards, NetBanking &amp; Wallets
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={paymentForm.enable_razorpay}
+                    onChange={(e) =>
+                      setPaymentForm({ ...paymentForm, enable_razorpay: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#C5A059]"
+                  />
+                </label>
+
+                <label className="flex items-center justify-between gap-3 p-3.5 rounded bg-[#FAF9F6] border border-[#E6DCB8] cursor-pointer">
+                  <div>
+                    <span className="block text-xs font-semibold text-[#1A1513]">
+                      Enable Cash on Delivery (COD)
+                    </span>
+                    <span className="block text-[11px] text-[#524E48]">
+                      Pay at doorstep upon delivery
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={paymentForm.enable_cod}
+                    onChange={(e) =>
+                      setPaymentForm({ ...paymentForm, enable_cod: e.target.checked })
+                    }
+                    className="w-4 h-4 accent-[#C5A059]"
+                  />
+                </label>
+              </div>
+
+              <button
+                type="submit"
+                className="px-6 py-3.5 bg-[#1A1513] hover:bg-[#2E2622] text-[#F3E5AB] border border-[#C5A059] font-semibold text-xs uppercase tracking-wider rounded cursor-pointer luxury-shadow"
+              >
+                Save Payment Gateway Settings
               </button>
             </form>
 

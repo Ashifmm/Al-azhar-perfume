@@ -144,6 +144,7 @@ create table if not exists public.orders (
   total_amount numeric default 0,
   payment_method text default 'COD',
   payment_status text default 'Pending',
+  payment_id text default '',
   status text default 'Confirmed',
   created_at timestamptz default now()
 );
@@ -160,6 +161,7 @@ alter table public.orders add column if not exists discount_amount numeric defau
 alter table public.orders add column if not exists coupon_code text;
 alter table public.orders add column if not exists shipping_fee numeric default 0;
 alter table public.orders add column if not exists payment_status text default 'Pending';
+alter table public.orders add column if not exists payment_id text default '';
 alter table public.orders add column if not exists status text default 'Confirmed';
 
 -- 4. PROFILES TABLE (Customers)

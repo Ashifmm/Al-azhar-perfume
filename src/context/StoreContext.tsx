@@ -8,7 +8,9 @@ import {
   CouponRecord,
   StoreSettings,
   OrderStatus,
+  PaymentStatus,
   PaymentMethodType,
+  PaymentSettings,
   SizeVariant,
   MainCategory,
   SubCategory,
@@ -23,6 +25,7 @@ import {
 import {
   DEFAULT_COUPONS,
   DEFAULT_STORE_SETTINGS,
+  DEFAULT_PAYMENT_SETTINGS,
   DEFAULT_HOMEPAGE_CATEGORIES,
   DEFAULT_HERO_SPOTLIGHT,
   HERO_IMAGE,
@@ -42,6 +45,7 @@ interface StoreContextType {
   cloudSyncError: string | null;
   dbHealth: InitDatabaseResult | null;
   storeSettings: StoreSettings;
+  paymentSettings: PaymentSettings;
   coupons: CouponRecord[];
   orders: ConfirmedOrder[];
   cart: CartItem[];
@@ -63,7 +67,15 @@ interface StoreContextType {
   totalAmount: number;
   totalItems: number;
   lastOrder: ConfirmedOrder | null;
-  placeOrder: (address: ShippingAddress, paymentMethod: PaymentMethodType) => Promise<ConfirmedOrder>;
+  placeOrder: (
+    address: ShippingAddress,
+    paymentMethod: PaymentMethodType,
+    paymentMeta?: {
+      razorpayPaymentId?: string;
+      paymentStatus?: PaymentStatus;
+      orderStatus?: OrderStatus;
+    }
+  ) => Promise<ConfirmedOrder>;
   formatINR: (amount: number) => string;
   getFormattedWhatsAppNumber: () => string;
   buildWhatsAppProductUrl: (perfume: Perfume, size: BottleSize, quantity?: number) => string;
@@ -125,6 +137,9 @@ interface StoreContextType {
   ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
   saveStoreSettingsAdmin: (
     settings: StoreSettings
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  savePaymentSettingsAdmin: (
+    settings: PaymentSettings
   ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
   seedInitialCatalogToSupabase: () => Promise<{ ok: boolean; message: string }>;
   // Customer Auth & Admin Customer Controls
@@ -218,6 +233,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     DEFAULT_HOMEPAGE_CATEGORIES
   );
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(DEFAULT_STORE_SETTINGS);
+  const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(
+    DEFAULT_PAYMENT_SETTINGS
+  );
   const [heroSpotlight, setHeroSpotlight] = useState<HeroSpotlightConfig>(DEFAULT_HERO_SPOTLIGHT);
   const [coupons, setCoupons] = useState<CouponRecord[]>(DEFAULT_COUPONS);
   const [orders, setOrders] = useState<ConfirmedOrder[]>([]);
@@ -640,6 +658,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!settingsErr && Array.isArray(settingsRows) && settingsRows.length > 0) {
           const globalRow = settingsRows.find((r: any) => r?.key === 'global_settings');
           const heroRow = settingsRows.find((r: any) => r?.key === 'hero_spotlight');
+          const paymentRow = settingsRows.find((r: any) => r?.key === 'payment_settings');
           const legacyRow = settingsRows.find((r: any) => r?.id === 1);
 
           const gsVal =
@@ -660,6 +679,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               shipping_charge: Number(
                 gsVal.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
               )
+            });
+          }
+
+          const psVal =
+            paymentRow?.value && typeof paymentRow.value === 'object'
+              ? paymentRow.value
+              : gsVal?.payment_settings && typeof gsVal.payment_settings === 'object'
+              ? gsVal.payment_settings
+              : null;
+
+          if (psVal) {
+            const cleanKey =
+              String(psVal.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
+              DEFAULT_PAYMENT_SETTINGS.razorpay_key_id;
+            setPaymentSettings({
+              razorpay_key_id: cleanKey,
+              enable_razorpay: psVal.enable_razorpay !== false,
+              enable_cod: psVal.enable_cod !== false
             });
           }
 
@@ -804,8 +841,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               couponCode: o.coupon_code || null,
               shippingFee: Number(o.shipping_fee || 0),
               totalAmount: Number(o.total_amount || 0),
-              paymentMethod: o.payment_method === 'Razorpay' ? 'Razorpay' : 'COD',
+              paymentMethod:
+                o.payment_method === 'Razorpay' ||
+                String(o.payment_method || '').toLowerCase().includes('razorpay')
+                  ? 'Razorpay'
+                  : 'COD',
               paymentStatus: o.payment_status === 'Paid' ? 'Paid' : 'Pending',
+              paymentId: o.payment_id ? String(o.payment_id).trim() || undefined : undefined,
               orderStatus: (o.status || o.order_status || 'Confirmed') as OrderStatus
             };
           });
@@ -1083,7 +1125,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const placeOrder = async (
     address: ShippingAddress,
-    paymentMethod: PaymentMethodType
+    paymentMethod: PaymentMethodType,
+    paymentMeta?: {
+      razorpayPaymentId?: string;
+      paymentStatus?: PaymentStatus;
+      orderStatus?: OrderStatus;
+    }
   ): Promise<ConfirmedOrder> => {
     const fullAddressString = [
       address.addressLine1,
@@ -1111,31 +1158,52 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .trim()
       .toLowerCase();
     const cleanPhone = address.phone.replace(/\D/g, '').slice(-10);
+    const cleanPaymentId = String(paymentMeta?.razorpayPaymentId || '').trim() || undefined;
+    const resolvedPaymentStatus: PaymentStatus =
+      paymentMeta?.paymentStatus || (paymentMethod === 'Razorpay' ? 'Paid' : 'Pending');
+    const resolvedOrderStatus: OrderStatus = paymentMeta?.orderStatus || 'Confirmed';
+
+    const baseOrderPayload = {
+      id: insertedOrderId,
+      order_number: orderNumber,
+      customer_name: address.fullName,
+      customer_email: cleanEmail,
+      customer_phone: cleanPhone,
+      shipping_address: fullAddressString,
+      city: address.city,
+      state: address.state,
+      pincode: address.pinCode,
+      items: orderItemsPayload,
+      subtotal,
+      discount_amount: discountAmount,
+      coupon_code: couponCode,
+      shipping_fee: shippingFee,
+      total_amount: totalAmount,
+      payment_method: paymentMethod,
+      payment_status: resolvedPaymentStatus,
+      status: resolvedOrderStatus
+    };
 
     try {
-      const { error: orderErr } = await supabase.from('orders').upsert(
-        {
-          id: insertedOrderId,
-          order_number: orderNumber,
-          customer_name: address.fullName,
-          customer_email: cleanEmail,
-          customer_phone: cleanPhone,
-          shipping_address: fullAddressString,
-          city: address.city,
-          state: address.state,
-          pincode: address.pinCode,
-          items: orderItemsPayload,
-          subtotal,
-          discount_amount: discountAmount,
-          coupon_code: couponCode,
-          shipping_fee: shippingFee,
-          total_amount: totalAmount,
-          payment_method: paymentMethod,
-          payment_status: paymentMethod === 'Razorpay' ? 'Paid' : 'Pending',
-          status: 'Confirmed'
-        },
-        { onConflict: 'id' }
-      );
+      let { error: orderErr } = await supabase
+        .from('orders')
+        .upsert(
+          {
+            ...baseOrderPayload,
+            payment_id: cleanPaymentId || ''
+          },
+          { onConflict: 'id' }
+        );
+
+      if (
+        orderErr &&
+        /column|schema cache|42703|PGRST204/i.test(`${orderErr.code || ''} ${orderErr.message || ''}`)
+      ) {
+        const retryRes = await supabase
+          .from('orders')
+          .upsert(baseOrderPayload, { onConflict: 'id' });
+        orderErr = retryRes.error;
+      }
 
       if (orderErr) {
         setCloudSyncError(`Order Sync Error: ${orderErr.message}`);
@@ -1171,8 +1239,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       shippingFee,
       totalAmount,
       paymentMethod,
-      paymentStatus: paymentMethod === 'Razorpay' ? 'Paid' : 'Pending',
-      orderStatus: 'Confirmed'
+      paymentStatus: resolvedPaymentStatus,
+      paymentId: cleanPaymentId,
+      orderStatus: resolvedOrderStatus
     };
 
     setOrders((prev) => [confirmed, ...prev]);
@@ -2292,6 +2361,59 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const savePaymentSettingsAdmin = async (
+    newPaymentSettings: PaymentSettings
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    const normalized: PaymentSettings = {
+      razorpay_key_id:
+        String(newPaymentSettings.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
+        DEFAULT_PAYMENT_SETTINGS.razorpay_key_id,
+      enable_razorpay: newPaymentSettings.enable_razorpay !== false,
+      enable_cod: newPaymentSettings.enable_cod !== false
+    };
+
+    try {
+      let { error } = await supabase.from('store_settings').upsert(
+        {
+          key: 'payment_settings',
+          value: normalized,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'key' }
+      );
+
+      if (
+        error &&
+        /column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)
+      ) {
+        const legacyRes = await supabase.from('store_settings').upsert(
+          {
+            id: 1,
+            payment_settings: normalized
+          } as any,
+          { onConflict: 'id' } as any
+        );
+        error = legacyRes.error;
+      }
+
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setPaymentSettings(normalized);
+      return { ok: true, message: '✓ Payment Gateway Settings Saved & Synced Across All Devices!' };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to save payment settings to Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
+    }
+  };
+
   const seedInitialCatalogToSupabase = async (): Promise<{ ok: boolean; message: string }> => {
     const result = await runDatabaseInitialization(true);
     const hasErr = !result.allCloudTablesReady || Boolean(result.errorMessage);
@@ -2621,6 +2743,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         cloudSyncError,
         dbHealth,
         storeSettings,
+        paymentSettings,
         coupons,
         orders,
         cart,
@@ -2666,6 +2789,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         toggleCouponAdmin,
         deleteCouponAdmin,
         saveStoreSettingsAdmin,
+        savePaymentSettingsAdmin,
         seedInitialCatalogToSupabase,
         currentCustomer,
         customers,
