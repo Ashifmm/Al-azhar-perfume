@@ -7,7 +7,8 @@ import {
   GenderCategory,
   CollectionTier,
   HomepageCategoryItem,
-  HeroSpotlightConfig
+  HeroSpotlightConfig,
+  PaymentSettings
 } from '../types/perfume';
 import heritageDistilleryAsset from '../assets/images/heritage_distillery_craft_1794381145860.jpg';
 import productSultanAsset from '../assets/images/product_sultan_al_oudh_1794381141652.jpg';
@@ -19,6 +20,12 @@ import studioFlacon50mlAsset from '../assets/images/studio_flacon_50ml_179485213
 import studioFlacon100mlAsset from '../assets/images/studio_flacon_100ml_1794852134337.jpg';
 import studioFlaconAttarAsset from '../assets/images/studio_flacon_attar_1794852134060.jpg';
 
+export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
+  razorpay_key_id: 'rzp_live_U5haQIpKC8ydBP',
+  enable_razorpay: true,
+  enable_cod: true
+};
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: 1,
   store_name: 'AL AZHAR PERFUMES',
@@ -26,7 +33,8 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   contact_email: 'alazharperfumes.in@gmail.com',
   instagram_url: 'https://www.instagram.com/alazharperfumes.official/',
   free_shipping_threshold: 999,
-  shipping_charge: 79
+  shipping_charge: 79,
+  payment_settings: DEFAULT_PAYMENT_SETTINGS
 };
 
 export const DEFAULT_HERO_SPOTLIGHT: HeroSpotlightConfig = {

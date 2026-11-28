@@ -385,7 +385,23 @@ export const CustomerAccountPage: React.FC = () => {
                           </span>
                         </div>
                         <p className="text-xs text-[#524E48] mt-1">
-                          Payment: <strong className="text-[#1A1513]">{order.paymentMethod}</strong> ({order.paymentStatus}) · Delivery to{' '}
+                          Payment:{' '}
+                          <strong className="text-[#1A1513]">
+                            {order.paymentMethod === 'COD'
+                              ? 'Cash on Delivery (COD)'
+                              : 'Razorpay Online (Paid)'}
+                          </strong>{' '}
+                          ({order.paymentStatus})
+                          {order.paymentId && (
+                            <>
+                              {' '}
+                              · Payment ID:{' '}
+                              <span className="font-mono-tabular font-semibold text-emerald-700">
+                                {order.paymentId}
+                              </span>
+                            </>
+                          )}{' '}
+                          · Delivery to{' '}
                           <strong className="text-[#1A1513]">
                             {order.city}, {order.state} ({order.pincode})
                           </strong>

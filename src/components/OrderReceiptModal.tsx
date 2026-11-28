@@ -209,7 +209,8 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({ order, onC
           <span class="meta-label">Order Particulars</span>
           <strong>Order ID:</strong> <span style="color:#7D5A18; font-weight:800;">${order.orderNumber}</span><br/>
           <strong>Order Date:</strong> ${order.createdAt}<br/>
-          <strong>Payment Method:</strong> ${order.paymentMethod === 'COD' ? 'Cash on Delivery (COD)' : 'Online Payment (Razorpay)'}<br/>
+          <strong>Payment Method:</strong> ${order.paymentMethod === 'COD' ? 'Cash on Delivery (COD)' : 'Razorpay Online (Paid)'}<br/>
+          ${order.paymentId ? `<strong>Payment ID:</strong> <span style="font-family:monospace; color:#047857; font-weight:700;">${order.paymentId}</span><br/>` : ''}
           <strong>Payment Status:</strong> ${order.paymentStatus}<br/>
           <strong>Fulfillment Status:</strong> ${order.orderStatus}
         </div>
@@ -363,9 +364,15 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({ order, onC
           <p>
             <span className="text-[#524E48]">Payment Method: </span>
             <strong className="text-[#1A1513]">
-              {order.paymentMethod === 'COD' ? 'Cash on Delivery (COD)' : 'Online Payment'}
+              {order.paymentMethod === 'COD' ? 'Cash on Delivery (COD)' : 'Razorpay Online (Paid)'}
             </strong>
           </p>
+          {order.paymentId && (
+            <p>
+              <span className="text-[#524E48]">Payment ID: </span>
+              <strong className="font-mono-tabular text-emerald-700">{order.paymentId}</strong>
+            </p>
+          )}
           <p>
             <span className="text-[#524E48]">Fulfillment Status: </span>
             <span className="inline-block px-2 py-0.5 rounded bg-[#F8F5EE] border border-[#C5A059] font-semibold text-[#1A1513]">

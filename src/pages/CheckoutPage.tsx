@@ -9,13 +9,47 @@ import {
   ArrowLeft,
   MessageCircle,
   Printer,
-  User
+  User,
+  AlertCircle
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { INDIAN_STATES } from '../data/perfumes';
 import { ShippingAddress, ConfirmedOrder, PaymentMethodType } from '../types/perfume';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
+
+declare global {
+  interface Window {
+    Razorpay?: new (options: Record<string, any>) => {
+      open: () => void;
+      on: (event: string, handler: (response: any) => void) => void;
+    };
+  }
+}
+
+async function loadRazorpayScript(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  if (window.Razorpay) return true;
+
+  return new Promise((resolve) => {
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src*="checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)), { once: true });
+      existing.addEventListener('error', () => resolve(false), { once: true });
+      setTimeout(() => resolve(Boolean(window.Razorpay)), 2500);
+      return;
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+    script.async = true;
+    script.onload = () => resolve(Boolean(window.Razorpay));
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+  });
+}
 
 export const CheckoutPage: React.FC = () => {
   const {
@@ -32,8 +66,13 @@ export const CheckoutPage: React.FC = () => {
     lastOrder,
     formatINR,
     buildWhatsAppOrderConfirmUrl,
-    currentCustomer
+    currentCustomer,
+    storeSettings,
+    paymentSettings
   } = useStore();
+
+  const isRazorpayEnabled = paymentSettings?.enable_razorpay !== false;
+  const isCodEnabled = paymentSettings?.enable_cod !== false;
 
   const [address, setAddress] = useState<ShippingAddress>({
     fullName: currentCustomer?.fullName || '',
@@ -46,12 +85,30 @@ export const CheckoutPage: React.FC = () => {
     state: 'Maharashtra'
   });
 
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>('COD');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>(() =>
+    isRazorpayEnabled ? 'Razorpay' : 'COD'
+  );
   const [couponInput, setCouponInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmedOrderState, setConfirmedOrderState] = useState<ConfirmedOrder | null>(lastOrder);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+
+  // Preload Razorpay SDK cleanly on Checkout mount
+  useEffect(() => {
+    if (isRazorpayEnabled) {
+      loadRazorpayScript();
+    }
+  }, [isRazorpayEnabled]);
+
+  // Keep selected paymentMethod synchronized with Admin payment gateway toggles
+  useEffect(() => {
+    if (!isRazorpayEnabled && isCodEnabled) {
+      setPaymentMethod('COD');
+    } else if (isRazorpayEnabled && !isCodEnabled) {
+      setPaymentMethod('Razorpay');
+    }
+  }, [isRazorpayEnabled, isCodEnabled]);
 
   // Auto-fill Name, Email, and Phone whenever currentCustomer logs in
   useEffect(() => {
@@ -84,6 +141,11 @@ export const CheckoutPage: React.FC = () => {
     e.preventDefault();
     setFormError(null);
 
+    if (!isRazorpayEnabled && !isCodEnabled) {
+      setFormError('No payment method is currently active. Please contact concierge support.');
+      return;
+    }
+
     if (!address.fullName.trim() || address.fullName.trim().length < 2) {
       setFormError('Please enter your full name for delivery verification.');
       return;
@@ -107,26 +169,107 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
+    const normalizedAddress: ShippingAddress = {
+      ...address,
+      fullName: address.fullName.trim(),
+      email: address.email.trim(),
+      phone: cleanedPhone.slice(-10),
+      pinCode: cleanedPin
+    };
+
+    if (paymentMethod === 'COD') {
+      if (!isCodEnabled) {
+        setFormError('Cash on Delivery is currently disabled. Please select Online Payment.');
+        return;
+      }
+      setIsSubmitting(true);
+      try {
+        const order = await placeOrder(normalizedAddress, 'COD');
+        setConfirmedOrderState(order);
+        window.scrollTo(0, 0);
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
+    // Razorpay Online Payment Flow
+    if (!isRazorpayEnabled) {
+      setFormError('Online payment is currently disabled. Please select Cash on Delivery.');
+      return;
+    }
+
     setIsSubmitting(true);
-    try {
-      const order = await placeOrder(
-        {
-          ...address,
-          phone: cleanedPhone.slice(-10),
-          pinCode: cleanedPin
-        },
-        paymentMethod
-      );
-      setConfirmedOrderState(order);
-      window.scrollTo(0, 0);
-    } finally {
+    const sdkReady = await loadRazorpayScript();
+    if (!sdkReady || !window.Razorpay) {
       setIsSubmitting(false);
+      setFormError(
+        'Unable to load the Razorpay secure payment modal. Please check your connection or choose Cash on Delivery.'
+      );
+      return;
+    }
+
+    const activeKeyId =
+      (paymentSettings?.razorpay_key_id || '').trim() || 'rzp_live_U5haQIpKC8ydBP';
+    const amountInPaise = Math.max(100, Math.round(totalAmount * 100));
+
+    try {
+      const rzp = new window.Razorpay({
+        key: activeKeyId,
+        amount: amountInPaise,
+        currency: 'INR',
+        name: storeSettings.store_name || 'AL AZHAR PERFUMES',
+        description: 'Luxury Extrait de Parfum & Pure Royal Attars',
+        prefill: {
+          name: normalizedAddress.fullName,
+          email: normalizedAddress.email,
+          contact: normalizedAddress.phone
+        },
+        notes: {
+          city: normalizedAddress.city,
+          pincode: normalizedAddress.pinCode
+        },
+        theme: {
+          color: '#C5A059'
+        },
+        handler: async (response: { razorpay_payment_id?: string }) => {
+          const paymentId = String(response?.razorpay_payment_id || '').trim();
+          try {
+            const order = await placeOrder(normalizedAddress, 'Razorpay Online (Paid)', {
+              razorpayPaymentId: paymentId,
+              paymentStatus: 'Paid',
+              orderStatus: 'Confirmed'
+            });
+            setConfirmedOrderState(order);
+            window.scrollTo(0, 0);
+          } finally {
+            setIsSubmitting(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setIsSubmitting(false);
+            setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
+          }
+        }
+      });
+
+      rzp.on('payment.failed', () => {
+        setIsSubmitting(false);
+        setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
+      });
+
+      rzp.open();
+    } catch {
+      setIsSubmitting(false);
+      setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
     }
   };
 
   // Order Success Confirmation View
   if (confirmedOrderState && cart.length === 0) {
     const waConfirmUrl = buildWhatsAppOrderConfirmUrl(confirmedOrderState);
+    const isCodOrder = confirmedOrderState.paymentMethod === 'COD';
 
     return (
       <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-14 px-4 sm:px-8">
@@ -160,11 +303,14 @@ export const CheckoutPage: React.FC = () => {
             </div>
             <div>
               <span className="text-[#524E48] block">Payment Mode</span>
-              <span className="font-semibold text-[#1A1513]">
-                {confirmedOrderState.paymentMethod === 'COD'
-                  ? 'Cash on Delivery (COD)'
-                  : 'Razorpay Online'}
+              <span className="font-semibold text-[#1A1513] block">
+                {isCodOrder ? 'Cash on Delivery (COD)' : 'Razorpay Online (Paid)'}
               </span>
+              {confirmedOrderState.paymentId && (
+                <span className="font-mono-tabular text-[11px] text-emerald-700 font-semibold block mt-0.5 break-all">
+                  Payment ID: {confirmedOrderState.paymentId}
+                </span>
+              )}
             </div>
             <div>
               <span className="text-[#524E48] block">Total Amount</span>
@@ -453,60 +599,96 @@ export const CheckoutPage: React.FC = () => {
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('COD')}
-                  className={`p-4 rounded border text-left transition-all cursor-pointer ${
-                    paymentMethod === 'COD'
-                      ? 'bg-[#F8F5EE] border-[#C5A059] ring-1 ring-[#C5A059]/40'
-                      : 'bg-[#FAF9F6] border-[#E6DCB8] hover:border-[#C5A059]'
-                  }`}
+              {!isRazorpayEnabled && !isCodEnabled ? (
+                <div className="p-4 rounded bg-amber-50 border border-amber-300 text-xs text-amber-900 flex items-center gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-amber-700" />
+                  <span>
+                    Checkout payment methods are temporarily unavailable. Please reach out via WhatsApp concierge to place your order.
+                  </span>
+                </div>
+              ) : (
+                <div
+                  className={`grid grid-cols-1 ${
+                    isRazorpayEnabled && isCodEnabled ? 'sm:grid-cols-2' : ''
+                  } gap-4`}
                 >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-sm font-semibold text-[#1A1513] flex items-center gap-2">
-                      <Banknote className="w-4 h-4 text-[#9A752C]" />
-                      Cash on Delivery (COD)
-                    </span>
-                    <span className="text-[11px] font-semibold text-emerald-700">No Extra Fee</span>
-                  </div>
-                  <p className="text-xs text-[#524E48]">
-                    Pay in cash or via UPI at your doorstep upon receiving your sealed coffret.
-                  </p>
-                </button>
+                  {isRazorpayEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethod('Razorpay');
+                        setFormError(null);
+                      }}
+                      className={`p-4 rounded border text-left transition-all cursor-pointer ${
+                        paymentMethod === 'Razorpay' || paymentMethod === 'Razorpay Online (Paid)'
+                          ? 'bg-[#F8F5EE] border-[#C5A059] ring-1 ring-[#C5A059]/40'
+                          : 'bg-[#FAF9F6] border-[#E6DCB8] hover:border-[#C5A059]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-sm font-semibold text-[#1A1513] flex items-center gap-2">
+                          <CreditCard className="w-4 h-4 text-[#9A752C] shrink-0" />
+                          <span>Pay Online (Razorpay)</span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-[#9A752C] shrink-0">
+                          Priority Dispatch
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#524E48]">
+                        UPI, Cards, Netbanking &amp; Wallets — Powered by Razorpay.
+                      </p>
+                    </button>
+                  )}
 
-                <button
-                  type="button"
-                  onClick={() => setPaymentMethod('Razorpay')}
-                  className={`p-4 rounded border text-left transition-all cursor-pointer ${
-                    paymentMethod === 'Razorpay'
-                      ? 'bg-[#F8F5EE] border-[#C5A059] ring-1 ring-[#C5A059]/40'
-                      : 'bg-[#FAF9F6] border-[#E6DCB8] hover:border-[#C5A059]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-1.5">
-                    <span className="text-sm font-semibold text-[#1A1513] flex items-center gap-2">
-                      <CreditCard className="w-4 h-4 text-[#9A752C]" />
-                      Razorpay Online
-                    </span>
-                    <span className="text-[11px] font-semibold text-[#9A752C]">Priority Dispatch</span>
-                  </div>
-                  <p className="text-xs text-[#524E48]">
-                    UPI (GPay, PhonePe), Visa/Mastercard/Amex, & NetBanking.
-                  </p>
-                </button>
-              </div>
+                  {isCodEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPaymentMethod('COD');
+                        setFormError(null);
+                      }}
+                      className={`p-4 rounded border text-left transition-all cursor-pointer ${
+                        paymentMethod === 'COD'
+                          ? 'bg-[#F8F5EE] border-[#C5A059] ring-1 ring-[#C5A059]/40'
+                          : 'bg-[#FAF9F6] border-[#E6DCB8] hover:border-[#C5A059]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <span className="text-sm font-semibold text-[#1A1513] flex items-center gap-2">
+                          <Banknote className="w-4 h-4 text-[#9A752C] shrink-0" />
+                          <span>Cash on Delivery (COD)</span>
+                        </span>
+                        <span className="text-[11px] font-semibold text-emerald-700 shrink-0">
+                          No Extra Fee
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#524E48]">
+                        Pay in cash or via UPI at your doorstep upon receiving your sealed coffret.
+                      </p>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {formError && (
+                <div className="p-3.5 rounded bg-red-50 border border-red-300 text-xs text-red-800 font-medium flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-red-700" />
+                  <span>{formError}</span>
+                </div>
+              )}
 
               <button
                 type="submit"
-                disabled={isSubmitting}
-                className="w-full py-4 px-6 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded transition-colors cursor-pointer luxury-shadow"
+                disabled={isSubmitting || (!isRazorpayEnabled && !isCodEnabled)}
+                className="w-full py-4 px-6 bg-[#C5A059] hover:bg-[#B38E46] disabled:opacity-60 text-white font-semibold text-xs uppercase tracking-wider rounded transition-colors cursor-pointer luxury-shadow"
               >
                 {isSubmitting
-                  ? 'Recording Order in Vault...'
+                  ? paymentMethod === 'COD'
+                    ? 'Recording Order in Vault...'
+                    : 'Opening Secure Razorpay Checkout...'
                   : paymentMethod === 'COD'
-                  ? `Confirm Cash on Delivery Order · ${formatINR(totalAmount)}`
-                  : `Complete Secure Razorpay Order · ${formatINR(totalAmount)}`}
+                  ? `Place Cash on Delivery Order · ${formatINR(totalAmount)}`
+                  : `Place Order & Pay Online · ${formatINR(totalAmount)}`}
               </button>
             </div>
           </form>
