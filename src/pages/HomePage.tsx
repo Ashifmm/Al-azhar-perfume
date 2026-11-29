@@ -56,6 +56,9 @@ export const HomePage: React.FC = () => {
     homepageCategories,
     heroSpotlight,
     storeSettings,
+    isLoadingData,
+    cloudSyncError,
+    refreshStoreData,
     getFormattedWhatsAppNumber,
     formatINR
   } = useStore();
@@ -498,6 +501,29 @@ export const HomePage: React.FC = () => {
                   ))}
               </div>
             </RevealOnScroll>
+          </div>
+        </section>
+      )}
+
+      {/* Cloud Sync Error Retry Notice (shown only if initial product sync failed) */}
+      {!isLoadingData && cloudSyncError && perfumes.length === 0 && (
+        <section className="py-8 border-b border-[#E6DCB8] bg-[#FAF9F6]">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+            <div className="bg-white border border-[#C5A059]/70 rounded-lg p-6 text-center luxury-shadow space-y-3">
+              <p className="text-xs font-semibold uppercase tracking-widest text-[#9A752C]">
+                Collection Sync Interrupted
+              </p>
+              <p className="text-sm text-[#524E48] max-w-xl mx-auto">
+                {cloudSyncError}
+              </p>
+              <button
+                type="button"
+                onClick={() => refreshStoreData()}
+                className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer transition-colors"
+              >
+                Retry Loading Collection
+              </button>
+            </div>
           </div>
         </section>
       )}

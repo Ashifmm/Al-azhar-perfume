@@ -323,33 +323,6 @@ export default {
       const url = new URL(request.url);
       const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
-      if (pathname.startsWith('/assets/')) {
-        if (!env?.ASSETS) {
-          return new Response('Static assets binding not configured.', { status: 500 });
-        }
-        const assetResponse = await env.ASSETS.fetch(request);
-        const contentType = (assetResponse.headers.get('content-type') || '').toLowerCase();
-        // Prevent single-page-application fallback from returning index.html for missing JS/CSS chunks
-        if (assetResponse.status === 200 && contentType.includes('text/html')) {
-          return new Response('Asset not found', {
-            status: 404,
-            headers: {
-              'Content-Type': 'text/plain; charset=utf-8',
-              'Cache-Control': 'no-store'
-            }
-          });
-        }
-        const headers = new Headers(assetResponse.headers);
-        if (assetResponse.ok && !headers.has('Cache-Control')) {
-          headers.set('Cache-Control', 'public, max-age=31536000, immutable');
-        }
-        return new Response(assetResponse.body, {
-          status: assetResponse.status,
-          statusText: assetResponse.statusText,
-          headers
-        });
-      }
-
       if (!pathname.startsWith('/api/')) {
         if (env?.ASSETS) {
           return await env.ASSETS.fetch(request);

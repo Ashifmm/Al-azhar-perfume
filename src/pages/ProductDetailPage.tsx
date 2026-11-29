@@ -38,7 +38,10 @@ export const ProductDetailPage: React.FC = () => {
     buildWhatsAppProductUrl,
     currentCustomer,
     getReviewsForProduct,
-    addProductReview
+    addProductReview,
+    isLoadingData,
+    cloudSyncError,
+    refreshStoreData
   } = useStore();
 
   const perfume = perfumes.find((p) => p.slug === slug) || perfumes[0];
@@ -115,7 +118,53 @@ export const ProductDetailPage: React.FC = () => {
     }
   }, [perfume, selectedSize]);
 
-  if (!perfume) return null;
+  if (!perfume) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center bg-[#FAF9F6] px-4 py-16">
+        <div className="max-w-md w-full bg-white border border-[#E6DCB8] rounded-lg p-8 text-center luxury-shadow space-y-4">
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#9A752C]">
+            AL AZHAR PERFUMES
+          </p>
+          {isLoadingData ? (
+            <>
+              <h1 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                Loading Fragrance Details...
+              </h1>
+              <p className="text-sm text-[#524E48]">
+                Retrieving this creation from our royal vault.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                {cloudSyncError ? 'Unable to Load Fragrance' : 'Fragrance Not Found'}
+              </h1>
+              <p className="text-sm text-[#524E48]">
+                {cloudSyncError || 'This fragrance could not be located in the active vault.'}
+              </p>
+              <div className="flex items-center justify-center gap-3 pt-2">
+                {cloudSyncError && (
+                  <button
+                    type="button"
+                    onClick={() => refreshStoreData()}
+                    className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                )}
+                <Link
+                  to="/shop"
+                  className="px-5 py-2.5 bg-[#F8F5EE] border border-[#E6DCB8] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded"
+                >
+                  Browse Collection
+                </Link>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   const productReviews = getReviewsForProduct(perfume.id, perfume.slug);
   const totalReviewCount = productReviews.length;

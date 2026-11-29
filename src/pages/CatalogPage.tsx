@@ -44,7 +44,13 @@ type SortOption = 'CATALOG_ORDER' | 'BESTSELLING' | 'NAME_ASC' | 'RATING_DESC';
 const ITEMS_PER_BATCH = 18;
 
 export const CatalogPage: React.FC = () => {
-  const { perfumes, storeSettings } = useStore();
+  const {
+    perfumes,
+    storeSettings,
+    isLoadingData,
+    cloudSyncError,
+    refreshStoreData
+  } = useStore();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [selectedMainCategory, setSelectedMainCategory] = useState<'ALL' | MainCategory>('ALL');
@@ -708,7 +714,38 @@ export const CatalogPage: React.FC = () => {
               <span>Click any bottle/tola size on a card to preview bottle &amp; price</span>
             </div>
 
-            {filteredAndSortedPerfumes.length === 0 ? (
+            {isLoadingData && perfumes.length === 0 ? (
+              <div className="bg-white border border-[#E6DCB8] rounded-lg p-12 text-center luxury-shadow">
+                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#9A752C] mb-2">
+                  AL AZHAR PERFUMES
+                </p>
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] mb-2">
+                  Synchronizing Fragrance Vault...
+                </h2>
+                <p className="text-sm text-[#524E48] max-w-md mx-auto">
+                  Loading perfumes and pure royal attars from our cloud vault.
+                </p>
+              </div>
+            ) : cloudSyncError && perfumes.length === 0 ? (
+              <div className="bg-white border border-[#E6DCB8] rounded-lg p-12 text-center luxury-shadow">
+                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#9A752C] mb-2">
+                  AL AZHAR PERFUMES
+                </p>
+                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] mb-2">
+                  Unable to Load Fragrance Vault
+                </h2>
+                <p className="text-sm text-[#524E48] max-w-md mx-auto mb-6">
+                  {cloudSyncError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => refreshStoreData()}
+                  className="px-6 py-2.5 bg-[#C5A059] text-white font-semibold text-xs uppercase tracking-wider rounded hover:bg-[#B38E46] transition-colors cursor-pointer"
+                >
+                  Retry Loading Catalog
+                </button>
+              </div>
+            ) : filteredAndSortedPerfumes.length === 0 ? (
               <div className="bg-white border border-[#E6DCB8] rounded-lg p-12 text-center luxury-shadow">
                 <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] mb-2">
                   No Creations Match Your Current Filter Combination

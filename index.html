@@ -70,10 +70,88 @@
   </head>
   <body class="bg-[#FAF9F6] text-[#1A1513] antialiased selection:bg-[#D4AF37]/25 selection:text-[#1A1513] overflow-x-hidden">
     <div id="root">
-      <div class="min-h-screen flex items-center justify-center bg-[#FAF9F6] text-[#9A752C] text-xs font-semibold uppercase tracking-[0.25em] px-6 text-center">
-        AL AZHAR PERFUMES · Preparing Royal Vault...
+      <div id="boot-loader" class="min-h-screen flex flex-col items-center justify-center bg-[#FAF9F6] text-[#9A752C] text-xs font-semibold uppercase tracking-[0.25em] px-6 text-center gap-4">
+        <span id="boot-status">AL AZHAR PERFUMES · Preparing Royal Vault...</span>
+        <span id="boot-detail" class="hidden max-w-md text-[11px] font-normal normal-case tracking-normal text-[#524E48]"></span>
+        <button
+          id="boot-retry"
+          type="button"
+          class="hidden px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+        >
+          Reload Storefront
+        </button>
       </div>
     </div>
+    <script>
+      (function () {
+        var bootFailed = false;
+        function showBootError(title, detail) {
+          if (window.__AL_AZHAR_MOUNTED__ || bootFailed) return;
+          bootFailed = true;
+          var statusEl = document.getElementById('boot-status');
+          var detailEl = document.getElementById('boot-detail');
+          var retryBtn = document.getElementById('boot-retry');
+          if (statusEl) statusEl.textContent = title;
+          if (detailEl && detail) {
+            detailEl.textContent = detail;
+            detailEl.classList.remove('hidden');
+          }
+          if (retryBtn) {
+            retryBtn.classList.remove('hidden');
+            retryBtn.addEventListener('click', function () {
+              var nextUrl = window.location.pathname + '?v=' + Date.now();
+              window.location.replace(nextUrl);
+            });
+          }
+        }
+
+        window.__AL_AZHAR_CLEAR_BOOT_TIMER__ = function () {
+          if (window.__AL_AZHAR_BOOT_TIMER__) {
+            clearTimeout(window.__AL_AZHAR_BOOT_TIMER__);
+            window.__AL_AZHAR_BOOT_TIMER__ = null;
+          }
+        };
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (window.__AL_AZHAR_MOUNTED__) return;
+            var target = event && event.target;
+            if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+              var src = target.src || target.href || 'application bundle';
+              console.error('Asset failed to load during startup:', src);
+              showBootError(
+                'AL AZHAR PERFUMES · Unable to Load Storefront Assets',
+                'A required application script failed to load (' + src + '). Please reload to fetch the latest deployment.'
+              );
+              return;
+            }
+            var msg = (event && event.message) || 'Unexpected startup script error.';
+            console.error('Startup error before mount:', event && (event.error || msg));
+            showBootError('AL AZHAR PERFUMES · Startup Error', msg);
+          },
+          true
+        );
+
+        window.addEventListener('unhandledrejection', function (event) {
+          if (window.__AL_AZHAR_MOUNTED__) return;
+          var reason = event && event.reason;
+          var msg = (reason && reason.message) || String(reason || 'Unhandled startup promise rejection.');
+          console.error('Unhandled startup rejection before mount:', reason);
+          showBootError('AL AZHAR PERFUMES · Startup Error', msg);
+        });
+
+        window.__AL_AZHAR_BOOT_TIMER__ = setTimeout(function () {
+          if (!window.__AL_AZHAR_MOUNTED__) {
+            console.error('Startup timeout: React application did not mount within 8 seconds.');
+            showBootError(
+              'AL AZHAR PERFUMES · Storefront Taking Too Long to Load',
+              'The storefront bundle timed out while starting. Please reload the page to retry.'
+            );
+          }
+        }, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

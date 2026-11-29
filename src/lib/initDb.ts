@@ -39,6 +39,29 @@ export interface InitDatabaseResult {
 }
 
 const INIT_STATE_STORAGE_KEY = 'al_azhar_db_init_state_v2';
+const SUPABASE_STEP_TIMEOUT_MS = 7000;
+
+async function withTimeout<T>(
+  promise: PromiseLike<T>,
+  ms: number,
+  label: string
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      Promise.resolve(promise),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`));
+        }, ms);
+      })
+    ]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
 
 /**
  * Attempts to execute DDL SQL via common Supabase RPC helper functions or REST endpoints
@@ -49,11 +72,15 @@ async function attemptAutoCreateTablesViaRpcOrRest(): Promise<boolean> {
 
   for (const fnName of rpcCandidates) {
     try {
-      const { error } = await supabase.rpc(fnName, {
-        sql: SUPABASE_SQL_SCHEMA,
-        query: SUPABASE_SQL_SCHEMA,
-        sql_query: SUPABASE_SQL_SCHEMA
-      });
+      const { error } = await withTimeout(
+        supabase.rpc(fnName, {
+          sql: SUPABASE_SQL_SCHEMA,
+          query: SUPABASE_SQL_SCHEMA,
+          sql_query: SUPABASE_SQL_SCHEMA
+        }),
+        4000,
+        `RPC ${fnName}`
+      );
       if (!error) {
         return true;
       }
@@ -63,6 +90,8 @@ async function attemptAutoCreateTablesViaRpcOrRest(): Promise<boolean> {
   }
 
   try {
+    const controller = new AbortController();
+    const abortTimer = setTimeout(() => controller.abort(), 4000);
     const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/exec_sql`, {
       method: 'POST',
       headers: {
@@ -70,8 +99,10 @@ async function attemptAutoCreateTablesViaRpcOrRest(): Promise<boolean> {
         apikey: SUPABASE_ANON_KEY,
         Authorization: `Bearer ${SUPABASE_ANON_KEY}`
       },
-      body: JSON.stringify({ sql: SUPABASE_SQL_SCHEMA })
+      body: JSON.stringify({ sql: SUPABASE_SQL_SCHEMA }),
+      signal: controller.signal
     });
+    clearTimeout(abortTimer);
     if (res.ok) {
       return true;
     }
@@ -87,11 +118,14 @@ async function attemptAutoCreateTablesViaRpcOrRest(): Promise<boolean> {
  */
 export async function checkSingleTableStatus(table: TableName): Promise<TableHealthStatus> {
   try {
-    const { count, error } = await supabase
-      .from(table)
-      .select('*', { count: 'exact', head: true });
+    const { count, error } = await withTimeout(
+      supabase.from(table).select('*', { count: 'exact', head: true }),
+      SUPABASE_STEP_TIMEOUT_MS,
+      `Table check (${table})`
+    );
 
     if (error) {
+      console.error(`[AL AZHAR] Table check error (${table}):`, error.message);
       return {
         table,
         existsInCloud: false,
@@ -111,6 +145,7 @@ export async function checkSingleTableStatus(table: TableName): Promise<TableHea
     };
   } catch (err: any) {
     const msg = err?.message || 'Unable to reach Supabase';
+    console.error(`[AL AZHAR] Table check exception (${table}):`, msg);
     return {
       table,
       existsInCloud: false,
@@ -134,8 +169,13 @@ export async function checkCatalogSeededInSupabase(): Promise<{
   error?: string;
 }> {
   try {
-    const { data, error } = await supabase.from('store_settings').select('*');
+    const { data, error } = await withTimeout(
+      supabase.from('store_settings').select('*'),
+      SUPABASE_STEP_TIMEOUT_MS,
+      'Read store_settings'
+    );
     if (error) {
+      console.error('[AL AZHAR] store_settings check error:', error.message);
       return { catalogSeeded: false, settingsRows: [], error: error.message };
     }
     const rows = Array.isArray(data) ? data : [];
@@ -149,10 +189,12 @@ export async function checkCatalogSeededInSupabase(): Promise<{
     );
     return { catalogSeeded: seeded, settingsRows: rows };
   } catch (err: any) {
+    const msg = err?.message || 'Unable to read store_settings';
+    console.error('[AL AZHAR] store_settings check exception:', msg);
     return {
       catalogSeeded: false,
       settingsRows: [],
-      error: err?.message || 'Unable to read store_settings'
+      error: msg
     };
   }
 }
@@ -242,11 +284,15 @@ export async function initializeAndSeedDatabase(
     // ignore
   }
 
-  // 1. Check all required tables in parallel
+  // 1. Check all required tables in parallel (with timeout)
   let statuses = await Promise.all(REQUIRED_TABLES.map((t) => checkSingleTableStatus(t)));
-  const anyMissing = statuses.some((s) => !s.existsInCloud);
+  const missingBySchema = statuses.some(
+    (s) =>
+      !s.existsInCloud &&
+      /does not exist|PGRST205|42P01|404|could not find the table/i.test(s.errorMessage || '')
+  );
 
-  if (anyMissing) {
+  if (missingBySchema) {
     const createdViaRpc = await attemptAutoCreateTablesViaRpcOrRest();
     if (createdViaRpc) {
       statuses = await Promise.all(REQUIRED_TABLES.map((t) => checkSingleTableStatus(t)));

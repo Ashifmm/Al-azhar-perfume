@@ -647,95 +647,143 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return Boolean(health.tables.find((t) => t.table === table)?.existsInCloud);
   };
 
+  const withTimeout = async <T,>(
+    promise: PromiseLike<T>,
+    ms: number,
+    label: string
+  ): Promise<T> => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        Promise.resolve(promise),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => {
+            reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`));
+          }, ms);
+        })
+      ]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  };
+
   const refreshStoreData = useCallback(async () => {
     setIsLoadingData(true);
     try {
       // Run one-time cloud migration check (only seeds if `catalog_seeded` is false AND `products` is empty)
-      const health = await initializeAndSeedDatabase(false);
-      setDbHealth(health);
+      let health: InitDatabaseResult | null = null;
+      try {
+        health = await withTimeout(
+          initializeAndSeedDatabase(false),
+          12000,
+          'Cloud health initialization'
+        );
+        setDbHealth(health);
+      } catch (initErr: any) {
+        const msg = initErr?.message || 'Unable to verify Supabase schema status';
+        console.error('[AL AZHAR] Startup database check failed:', msg);
+        setCloudSyncError(msg);
+      }
 
       // 1. Fetch store_settings (supports both key/value JSONB layout & legacy id=1 column layout)
-      if (isTableLiveInCloud(health, 'store_settings')) {
-        const { data: settingsRows, error: settingsErr } = await supabase
-          .from('store_settings')
-          .select('*');
+      if (!health || isTableLiveInCloud(health, 'store_settings')) {
+        try {
+          const { data: settingsRows, error: settingsErr } = await withTimeout(
+            supabase.from('store_settings').select('*'),
+            8000,
+            'Fetch store_settings'
+          );
 
-        if (!settingsErr && Array.isArray(settingsRows) && settingsRows.length > 0) {
-          const globalRow = settingsRows.find((r: any) => r?.key === 'global_settings');
-          const heroRow = settingsRows.find((r: any) => r?.key === 'hero_spotlight');
-          const paymentRow = settingsRows.find((r: any) => r?.key === 'payment_settings');
-          const legacyRow = settingsRows.find((r: any) => r?.id === 1);
+          if (settingsErr) {
+            console.error('[AL AZHAR] store_settings fetch error:', settingsErr.message);
+          } else if (Array.isArray(settingsRows) && settingsRows.length > 0) {
+            const globalRow = settingsRows.find((r: any) => r?.key === 'global_settings');
+            const heroRow = settingsRows.find((r: any) => r?.key === 'hero_spotlight');
+            const paymentRow = settingsRows.find((r: any) => r?.key === 'payment_settings');
+            const legacyRow = settingsRows.find((r: any) => r?.id === 1);
 
-          const gsVal =
-            globalRow?.value && typeof globalRow.value === 'object'
-              ? globalRow.value
-              : legacyRow || null;
+            const gsVal =
+              globalRow?.value && typeof globalRow.value === 'object'
+                ? globalRow.value
+                : legacyRow || null;
 
-          if (gsVal) {
-            setStoreSettings({
-              id: Number(gsVal.id || 1),
-              store_name: gsVal.store_name || DEFAULT_STORE_SETTINGS.store_name,
-              whatsapp_number: gsVal.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
-              contact_email: gsVal.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
-              instagram_url: gsVal.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
-              free_shipping_threshold: Number(
-                gsVal.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold
-              ),
-              shipping_charge: Number(
-                gsVal.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
-              )
-            });
+            if (gsVal) {
+              setStoreSettings({
+                id: Number(gsVal.id || 1),
+                store_name: gsVal.store_name || DEFAULT_STORE_SETTINGS.store_name,
+                whatsapp_number: gsVal.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
+                contact_email: gsVal.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
+                instagram_url: gsVal.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
+                free_shipping_threshold: Number(
+                  gsVal.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold
+                ),
+                shipping_charge: Number(
+                  gsVal.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
+                )
+              });
+            }
+
+            const psVal =
+              paymentRow?.value && typeof paymentRow.value === 'object'
+                ? paymentRow.value
+                : gsVal?.payment_settings && typeof gsVal.payment_settings === 'object'
+                ? gsVal.payment_settings
+                : null;
+
+            if (psVal) {
+              const cleanKey =
+                String(psVal.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
+                DEFAULT_PAYMENT_SETTINGS.razorpay_key_id;
+              setPaymentSettings({
+                razorpay_key_id: cleanKey,
+                enable_razorpay: psVal.enable_razorpay !== false,
+                enable_cod: psVal.enable_cod !== false
+              });
+            }
+
+            const hsVal =
+              heroRow?.value && typeof heroRow.value === 'object'
+                ? heroRow.value
+                : legacyRow?.hero_spotlight && typeof legacyRow.hero_spotlight === 'object'
+                ? legacyRow.hero_spotlight
+                : null;
+
+            if (hsVal && hsVal.headlineTitle) {
+              setHeroSpotlight({
+                ...DEFAULT_HERO_SPOTLIGHT,
+                ...hsVal
+              });
+            }
           }
-
-          const psVal =
-            paymentRow?.value && typeof paymentRow.value === 'object'
-              ? paymentRow.value
-              : gsVal?.payment_settings && typeof gsVal.payment_settings === 'object'
-              ? gsVal.payment_settings
-              : null;
-
-          if (psVal) {
-            const cleanKey =
-              String(psVal.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
-              DEFAULT_PAYMENT_SETTINGS.razorpay_key_id;
-            setPaymentSettings({
-              razorpay_key_id: cleanKey,
-              enable_razorpay: psVal.enable_razorpay !== false,
-              enable_cod: psVal.enable_cod !== false
-            });
-          }
-
-          const hsVal =
-            heroRow?.value && typeof heroRow.value === 'object'
-              ? heroRow.value
-              : legacyRow?.hero_spotlight && typeof legacyRow.hero_spotlight === 'object'
-              ? legacyRow.hero_spotlight
-              : null;
-
-          if (hsVal && hsVal.headlineTitle) {
-            setHeroSpotlight({
-              ...DEFAULT_HERO_SPOTLIGHT,
-              ...hsVal
-            });
-          }
+        } catch (err: any) {
+          console.error('[AL AZHAR] store_settings fetch exception:', err?.message || err);
         }
       }
 
       // 2. Fetch products STRICTLY from Supabase (NO hardcoded fallback, NO localStorage merge)
       try {
-        const { data: prodsData, error: prodsErr } = await supabase
-          .from('products')
-          .select('*')
-          .order('created_at', { ascending: false });
+        const { data: prodsData, error: prodsErr } = await withTimeout(
+          supabase
+            .from('products')
+            .select('*')
+            .order('created_at', { ascending: false }),
+          8000,
+          'Fetch products'
+        );
 
         if (prodsErr) {
+          console.error('[AL AZHAR] products fetch error:', prodsErr.message);
           setSupabaseConnected(false);
           setCloudSyncError(prodsErr.message);
           setAllPerfumesAdmin([]);
         } else {
-          setSupabaseConnected(health.allCloudTablesReady);
+          setSupabaseConnected(health ? health.allCloudTablesReady : true);
           setCloudSyncError(
-            !health.allCloudTablesReady && health.errorMessage ? health.errorMessage : null
+            health && !health.allCloudTablesReady && health.errorMessage
+              ? health.errorMessage
+              : null
           );
 
           const rows = Array.isArray(prodsData) ? prodsData : [];
@@ -750,174 +798,228 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }
         }
       } catch (err: any) {
+        const msg = err?.message || 'Unable to connect to Supabase products table';
+        console.error('[AL AZHAR] products fetch exception:', msg);
         setSupabaseConnected(false);
-        setCloudSyncError(err?.message || 'Unable to connect to Supabase products table');
+        setCloudSyncError(msg);
         setAllPerfumesAdmin([]);
       }
 
       // 3. Fetch Homepage Categories directly from Supabase `categories` table
-      if (isTableLiveInCloud(health, 'categories')) {
-        const { data: catData, error: catErr } = await supabase
-          .from('categories')
-          .select('*')
-          .order('display_order', { ascending: true });
+      if (!health || isTableLiveInCloud(health, 'categories')) {
+        try {
+          const { data: catData, error: catErr } = await withTimeout(
+            supabase
+              .from('categories')
+              .select('*')
+              .order('display_order', { ascending: true }),
+            8000,
+            'Fetch categories'
+          );
 
-        if (!catErr && Array.isArray(catData)) {
-          const mappedCats: HomepageCategoryItem[] = catData.map((c: any) => ({
-            id: String(c.id),
-            name: String(c.name || 'Category'),
-            imageUrl: String(c.image_url || ''),
-            targetUrl: String(c.target_url || c.filter_value || '/shop'),
-            displayOrder: Number(c.display_order ?? 1),
-            perfumeNameFallback: String(c.perfume_name_fallback || c.name || ''),
-            sizeMlFallback: Number(c.size_ml_fallback ?? 50),
-            mainCategoryFallback: c.main_category_fallback === 'Attar' ? 'Attar' : 'Perfume'
-          }));
-          setHomepageCategories(mappedCats);
+          if (catErr) {
+            console.error('[AL AZHAR] categories fetch error:', catErr.message);
+          } else if (Array.isArray(catData)) {
+            const mappedCats: HomepageCategoryItem[] = catData.map((c: any) => ({
+              id: String(c.id),
+              name: String(c.name || 'Category'),
+              imageUrl: String(c.image_url || ''),
+              targetUrl: String(c.target_url || c.filter_value || '/shop'),
+              displayOrder: Number(c.display_order ?? 1),
+              perfumeNameFallback: String(c.perfume_name_fallback || c.name || ''),
+              sizeMlFallback: Number(c.size_ml_fallback ?? 50),
+              mainCategoryFallback: c.main_category_fallback === 'Attar' ? 'Attar' : 'Perfume'
+            }));
+            setHomepageCategories(mappedCats);
+          }
+        } catch (err: any) {
+          console.error('[AL AZHAR] categories fetch exception:', err?.message || err);
         }
       }
 
       // 4. Fetch coupons directly from Supabase `coupons` table
-      if (isTableLiveInCloud(health, 'coupons')) {
-        const { data: couponsData, error: couponsErr } = await supabase
-          .from('coupons')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (!couponsErr && Array.isArray(couponsData)) {
-          setCoupons(
-            couponsData.map((c: any) => ({
-              id: String(c.id),
-              code: String(c.code).toUpperCase(),
-              discount_type: c.discount_type === 'fixed' ? 'fixed' : 'percentage',
-              discount_value: Number(c.discount_value || 0),
-              min_order_value: Number(c.min_order_value || 0),
-              max_discount: Number(c.max_discount || 5000),
-              is_active: Boolean(c.is_active),
-              created_at: c.created_at
-            }))
+      if (!health || isTableLiveInCloud(health, 'coupons')) {
+        try {
+          const { data: couponsData, error: couponsErr } = await withTimeout(
+            supabase
+              .from('coupons')
+              .select('*')
+              .order('created_at', { ascending: false }),
+            8000,
+            'Fetch coupons'
           );
+
+          if (couponsErr) {
+            console.error('[AL AZHAR] coupons fetch error:', couponsErr.message);
+          } else if (Array.isArray(couponsData)) {
+            setCoupons(
+              couponsData.map((c: any) => ({
+                id: String(c.id),
+                code: String(c.code).toUpperCase(),
+                discount_type: c.discount_type === 'fixed' ? 'fixed' : 'percentage',
+                discount_value: Number(c.discount_value || 0),
+                min_order_value: Number(c.min_order_value || 0),
+                max_discount: Number(c.max_discount || 5000),
+                is_active: Boolean(c.is_active),
+                created_at: c.created_at
+              }))
+            );
+          }
+        } catch (err: any) {
+          console.error('[AL AZHAR] coupons fetch exception:', err?.message || err);
         }
       }
 
       // 5. Fetch orders directly from Supabase `orders` table (never override with stale localStorage)
-      if (isTableLiveInCloud(health, 'orders')) {
-        const { data: ordersData, error: ordersErr } = await supabase
-          .from('orders')
-          .select('*')
-          .order('created_at', { ascending: false });
+      if (!health || isTableLiveInCloud(health, 'orders')) {
+        try {
+          const { data: ordersData, error: ordersErr } = await withTimeout(
+            supabase
+              .from('orders')
+              .select('*')
+              .order('created_at', { ascending: false }),
+            8000,
+            'Fetch orders'
+          );
 
-        if (!ordersErr && Array.isArray(ordersData)) {
-          const mappedCloudOrders: ConfirmedOrder[] = ordersData.map((o: any): ConfirmedOrder => {
-            const rawItems = Array.isArray(o.items) ? o.items : [];
-            const mappedItems = rawItems.map((item: any) => ({
-              id: item.id,
-              productId: item.productId || item.product_id || '',
-              variantId: item.variantId || item.variant_id || '',
-              productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
-              sizeMl: Number(item.sizeMl || item.size_ml || 50),
-              price: Number(item.price || 0),
-              quantity: Number(item.quantity || 1),
-              sku: item.sku || ''
-            }));
+          if (ordersErr) {
+            console.error('[AL AZHAR] orders fetch error:', ordersErr.message);
+          } else if (Array.isArray(ordersData)) {
+            const mappedCloudOrders: ConfirmedOrder[] = ordersData.map((o: any): ConfirmedOrder => {
+              const rawItems = Array.isArray(o.items) ? o.items : [];
+              const mappedItems = rawItems.map((item: any) => ({
+                id: item.id,
+                productId: item.productId || item.product_id || '',
+                variantId: item.variantId || item.variant_id || '',
+                productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
+                sizeMl: Number(item.sizeMl || item.size_ml || 50),
+                price: Number(item.price || 0),
+                quantity: Number(item.quantity || 1),
+                sku: item.sku || ''
+              }));
 
-            return {
-              id: String(o.id),
-              orderNumber:
-                o.order_number || `AZ-${String(o.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
-              createdAt: new Date(o.created_at || Date.now()).toLocaleDateString('en-IN', {
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit'
-              }),
-              customerName: String(o.customer_name || 'Patron'),
-              email: String(o.customer_email || o.email || ''),
-              phone: String(o.customer_phone || o.phone || ''),
-              shippingAddress: String(o.shipping_address || ''),
-              city: String(o.city || ''),
-              state: String(o.state || ''),
-              pincode: String(o.pincode || ''),
-              items: [],
-              orderItems: mappedItems,
-              subtotal: Number(o.subtotal ?? Number(o.total_amount || 0) + Number(o.discount_amount || 0)),
-              discountAmount: Number(o.discount_amount || 0),
-              couponCode: o.coupon_code || null,
-              shippingFee: Number(o.shipping_fee || 0),
-              totalAmount: Number(o.total_amount || 0),
-              paymentMethod:
-                o.payment_method === 'Razorpay' ||
-                String(o.payment_method || '').toLowerCase().includes('razorpay')
-                  ? 'Razorpay'
-                  : 'COD',
-              paymentStatus: o.payment_status === 'Paid' ? 'Paid' : 'Pending',
-              paymentId: o.payment_id ? String(o.payment_id).trim() || undefined : undefined,
-              orderStatus: (o.status || o.order_status || 'Confirmed') as OrderStatus
-            };
-          });
+              return {
+                id: String(o.id),
+                orderNumber:
+                  o.order_number || `AZ-${String(o.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+                createdAt: new Date(o.created_at || Date.now()).toLocaleDateString('en-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                }),
+                customerName: String(o.customer_name || 'Patron'),
+                email: String(o.customer_email || o.email || ''),
+                phone: String(o.customer_phone || o.phone || ''),
+                shippingAddress: String(o.shipping_address || ''),
+                city: String(o.city || ''),
+                state: String(o.state || ''),
+                pincode: String(o.pincode || ''),
+                items: [],
+                orderItems: mappedItems,
+                subtotal: Number(o.subtotal ?? Number(o.total_amount || 0) + Number(o.discount_amount || 0)),
+                discountAmount: Number(o.discount_amount || 0),
+                couponCode: o.coupon_code || null,
+                shippingFee: Number(o.shipping_fee || 0),
+                totalAmount: Number(o.total_amount || 0),
+                paymentMethod:
+                  o.payment_method === 'Razorpay' ||
+                  String(o.payment_method || '').toLowerCase().includes('razorpay')
+                    ? 'Razorpay'
+                    : 'COD',
+                paymentStatus: o.payment_status === 'Paid' ? 'Paid' : 'Pending',
+                paymentId: o.payment_id ? String(o.payment_id).trim() || undefined : undefined,
+                orderStatus: (o.status || o.order_status || 'Confirmed') as OrderStatus
+              };
+            });
 
-          setOrders(mappedCloudOrders);
+            setOrders(mappedCloudOrders);
+          }
+        } catch (err: any) {
+          console.error('[AL AZHAR] orders fetch exception:', err?.message || err);
         }
       }
 
       // 6. Fetch customer profiles directly from Supabase `profiles` table
-      if (isTableLiveInCloud(health, 'profiles')) {
-        const { data: profilesData, error: profilesErr } = await supabase
-          .from('profiles')
-          .select('*')
-          .order('created_at', { ascending: false });
+      if (!health || isTableLiveInCloud(health, 'profiles')) {
+        try {
+          const { data: profilesData, error: profilesErr } = await withTimeout(
+            supabase
+              .from('profiles')
+              .select('*')
+              .order('created_at', { ascending: false }),
+            8000,
+            'Fetch profiles'
+          );
 
-        if (!profilesErr && Array.isArray(profilesData)) {
-          const cloudProfiles: CustomerProfile[] = profilesData.map((row: any) => ({
-            id: String(row.id),
-            fullName: row.full_name || 'Royal Patron',
-            email: String(row.email || '').toLowerCase(),
-            phone: String(row.phone || ''),
-            createdAt: new Date(row.created_at || Date.now()).toLocaleDateString('en-IN', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric'
-            })
-          }));
-          setCustomers(cloudProfiles);
-        }
-      }
-
-      // 7. Fetch product reviews directly from Supabase `reviews` table
-      if (isTableLiveInCloud(health, 'reviews')) {
-        const { data: reviewsData, error: reviewsErr } = await supabase
-          .from('reviews')
-          .select('*')
-          .order('created_at', { ascending: false });
-
-        if (!reviewsErr && Array.isArray(reviewsData)) {
-          const cloudReviews: ProductReview[] = reviewsData
-            .filter((row: any) => row && row.id)
-            .map((row: any): ProductReview => ({
+          if (profilesErr) {
+            console.error('[AL AZHAR] profiles fetch error:', profilesErr.message);
+          } else if (Array.isArray(profilesData)) {
+            const cloudProfiles: CustomerProfile[] = profilesData.map((row: any) => ({
               id: String(row.id),
-              productId: String(row.product_id || ''),
-              productSlug: String(row.product_slug || ''),
-              productName: String(row.product_name || 'Royal Fragrance'),
-              reviewerName: String(row.reviewer_name || 'Verified Patron'),
-              rating: Math.min(5, Math.max(1, Number(row.rating || 5))),
-              title: String(row.title || 'Exceptional Fragrance'),
-              comment: String(row.comment || ''),
-              sizePurchased: row.size_purchased ? String(row.size_purchased) : '50ml',
-              verifiedBuyer: row.verified_buyer !== false,
+              fullName: row.full_name || 'Royal Patron',
+              email: String(row.email || '').toLowerCase(),
+              phone: String(row.phone || ''),
               createdAt: new Date(row.created_at || Date.now()).toLocaleDateString('en-IN', {
                 day: 'numeric',
                 month: 'short',
                 year: 'numeric'
               })
             }));
+            setCustomers(cloudProfiles);
+          }
+        } catch (err: any) {
+          console.error('[AL AZHAR] profiles fetch exception:', err?.message || err);
+        }
+      }
 
-          setReviews(cloudReviews);
+      // 7. Fetch product reviews directly from Supabase `reviews` table
+      if (!health || isTableLiveInCloud(health, 'reviews')) {
+        try {
+          const { data: reviewsData, error: reviewsErr } = await withTimeout(
+            supabase
+              .from('reviews')
+              .select('*')
+              .order('created_at', { ascending: false }),
+            8000,
+            'Fetch reviews'
+          );
+
+          if (reviewsErr) {
+            console.error('[AL AZHAR] reviews fetch error:', reviewsErr.message);
+          } else if (Array.isArray(reviewsData)) {
+            const cloudReviews: ProductReview[] = reviewsData
+              .filter((row: any) => row && row.id)
+              .map((row: any): ProductReview => ({
+                id: String(row.id),
+                productId: String(row.product_id || ''),
+                productSlug: String(row.product_slug || ''),
+                productName: String(row.product_name || 'Royal Fragrance'),
+                reviewerName: String(row.reviewer_name || 'Verified Patron'),
+                rating: Math.min(5, Math.max(1, Number(row.rating || 5))),
+                title: String(row.title || 'Exceptional Fragrance'),
+                comment: String(row.comment || ''),
+                sizePurchased: row.size_purchased ? String(row.size_purchased) : '50ml',
+                verifiedBuyer: row.verified_buyer !== false,
+                createdAt: new Date(row.created_at || Date.now()).toLocaleDateString('en-IN', {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric'
+                })
+              }));
+
+            setReviews(cloudReviews);
+          }
+        } catch (err: any) {
+          console.error('[AL AZHAR] reviews fetch exception:', err?.message || err);
         }
       }
     } catch (err: any) {
+      const msg = err?.message || 'Unable to sync with Supabase cloud database';
+      console.error('[AL AZHAR] Store sync error:', msg);
       setSupabaseConnected(false);
-      setCloudSyncError(err?.message || 'Unable to sync with Supabase cloud database');
+      setCloudSyncError(msg);
     } finally {
       setIsLoadingData(false);
     }

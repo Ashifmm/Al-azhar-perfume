@@ -8,8 +8,39 @@ export const SUPABASE_ANON_KEY =
   String(import.meta.env?.VITE_SUPABASE_ANON_KEY ?? '').trim() ||
   'sb_publishable_uUJv_Cn-SkGWoVw98DGU8g_MuNx7BsV';
 
+const safeBrowserStorage = {
+  getItem: (key: string): string | null => {
+    try {
+      return typeof window !== 'undefined' && window.localStorage
+        ? window.localStorage.getItem(key)
+        : null;
+    } catch {
+      return null;
+    }
+  },
+  setItem: (key: string, value: string): void => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(key, value);
+      }
+    } catch {
+      // Ignore storage quota or SecurityError in restricted environments
+    }
+  },
+  removeItem: (key: string): void => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.removeItem(key);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+};
+
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {
+    storage: safeBrowserStorage,
     persistSession: true,
     autoRefreshToken: true
   }
