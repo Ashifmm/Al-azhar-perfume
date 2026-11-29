@@ -1,62 +1,12 @@
 import 'dotenv/config';
 import path from 'node:path';
-import express, { type Request as ExpressRequest, type Response as ExpressResponse, type NextFunction } from 'express';
+import express, {
+  type Request as ExpressRequest,
+  type Response as ExpressResponse,
+  type NextFunction
+} from 'express';
 import { createServer as createViteServer } from 'vite';
-import {
-  onRequestPost as createRazorpayOrderPost,
-  onRequestOptions as createRazorpayOrderOptions
-} from './functions/api/create-razorpay-order.ts';
-import {
-  onRequestPost as createPaymentLinkPost,
-  onRequestOptions as createPaymentLinkOptions,
-  type PagesFunctionContext
-} from './functions/api/create-payment-link.ts';
-
-function bridgeCloudflareFunction(
-  onPost: (context: PagesFunctionContext) => Promise<Response>,
-  onOptions: () => Promise<Response>
-) {
-  return async (req: ExpressRequest, res: ExpressResponse) => {
-    try {
-      if (req.method === 'OPTIONS') {
-        const cfResponse = await onOptions();
-        cfResponse.headers.forEach((value, key) => res.setHeader(key, value));
-        res.status(cfResponse.status).end();
-        return;
-      }
-
-      if (req.method !== 'POST') {
-        res.setHeader('Allow', 'POST, OPTIONS');
-        res.status(405).json({ error: 'Method Not Allowed. Use POST.' });
-        return;
-      }
-
-      const protocol = req.protocol || 'http';
-      const host = req.get('host') || '127.0.0.1:3000';
-      const requestUrl = `${protocol}://${host}${req.originalUrl}`;
-
-      const webRequest = new Request(requestUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(req.body ?? {})
-      });
-
-      const cfResponse = await onPost({
-        request: webRequest,
-        env: process.env as Record<string, string | undefined>
-      });
-
-      cfResponse.headers.forEach((value, key) => res.setHeader(key, value));
-      const bodyText = await cfResponse.text();
-      res.status(cfResponse.status).send(bodyText);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Internal server error.';
-      res.status(500).json({ error: message });
-    }
-  };
-}
+import worker from './src/worker.ts';
 
 async function startServer() {
   const app = express();
@@ -71,15 +21,37 @@ async function startServer() {
     next(err);
   });
 
-  app.all(
-    '/api/create-razorpay-order',
-    bridgeCloudflareFunction(createRazorpayOrderPost, createRazorpayOrderOptions)
-  );
+  app.all('/api/*', async (req: ExpressRequest, res: ExpressResponse) => {
+    try {
+      const protocol = req.protocol || 'http';
+      const host = req.get('host') || '127.0.0.1:3000';
+      const requestUrl = `${protocol}://${host}${req.originalUrl}`;
 
-  app.all(
-    '/api/create-payment-link',
-    bridgeCloudflareFunction(createPaymentLinkPost, createPaymentLinkOptions)
-  );
+      const init: RequestInit = {
+        method: req.method,
+        headers: {
+          'Content-Type': 'application/json'
+        }
+      };
+
+      if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+        init.body = JSON.stringify(req.body ?? {});
+      }
+
+      const webRequest = new Request(requestUrl, init);
+      const workerResponse = await worker.fetch(
+        webRequest,
+        process.env as Record<string, unknown>
+      );
+
+      workerResponse.headers.forEach((value, key) => res.setHeader(key, value));
+      const bodyText = await workerResponse.text();
+      res.status(workerResponse.status).send(bodyText);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Internal server error.';
+      res.status(500).json({ error: message });
+    }
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({

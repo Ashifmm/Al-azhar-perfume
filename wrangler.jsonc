@@ -1,0 +1,13 @@
+{
+  "name": "al-azhar-perfume",
+  "compatibility_date": "2026-01-01",
+  "main": "src/worker.ts",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  }
+}
