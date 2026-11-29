@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ShoppingBag, Check } from 'lucide-react';
 import { motion } from 'motion/react';
 import { Perfume, BottleSize } from '../types/perfume';
-import { getCustomUploadedImages } from '../data/perfumes';
+import { getCustomUploadedImages } from '../data/storeDefaults';
 import { useStore } from '../context/StoreContext';
 import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
@@ -108,6 +108,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
               <img
                 src={customImages[0]}
                 alt={perfume.name}
+                width={400}
+                height={300}
                 loading="lazy"
                 decoding="async"
                 onError={() => setCustomImgFailed(true)}

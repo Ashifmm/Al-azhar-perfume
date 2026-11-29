@@ -15,7 +15,7 @@ import {
   TESTIMONIALS,
   getCustomUploadedImages,
   isDefaultPlaceholderImageUrl
-} from '../data/perfumes';
+} from '../data/storeDefaults';
 import {
   CollectionTier,
   AttarSubCategory,
@@ -347,6 +347,8 @@ export const HomePage: React.FC = () => {
                     <img
                       src={heroResolvedImage}
                       alt={heroSpotlight.headlineTitle}
+                      width={340}
+                      height={255}
                       fetchPriority="high"
                       decoding="async"
                       onError={() => setHeroImgFailed(true)}
@@ -469,6 +471,8 @@ export const HomePage: React.FC = () => {
                             <img
                               src={cat.imageUrl}
                               alt={cat.name}
+                              width={130}
+                              height={130}
                               loading="lazy"
                               decoding="async"
                               onError={() =>
@@ -523,6 +527,40 @@ export const HomePage: React.FC = () => {
               >
                 Retry Loading Collection
               </button>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* Lightweight Skeleton Grid while first uncached storefront sync completes */}
+      {isLoadingData && perfumes.length === 0 && (
+        <section className="py-14 lg:py-22 border-b border-[#E6DCB8] bg-[#FAF9F6]">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-9">
+              <div className="space-y-2">
+                <div className="h-3 w-44 rounded bg-[#E6DCB8] animate-pulse" />
+                <div className="h-8 w-72 sm:w-96 rounded bg-[#EFE8D5] animate-pulse" />
+              </div>
+              <div className="h-10 w-64 rounded-lg bg-[#EFE8D5] animate-pulse" />
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white border border-[#E6DCB8] rounded-xl overflow-hidden p-4 space-y-4 luxury-shadow"
+                >
+                  <div className="aspect-[4/3] w-full rounded-lg bg-[#F5EFE2] animate-pulse" />
+                  <div className="space-y-2">
+                    <div className="h-3 w-28 rounded bg-[#E6DCB8]/80 animate-pulse" />
+                    <div className="h-6 w-3/4 rounded bg-[#EFE8D5] animate-pulse" />
+                    <div className="h-4 w-full rounded bg-[#F5EFE2] animate-pulse" />
+                  </div>
+                  <div className="flex items-center justify-between pt-2 border-t border-[#E6DCB8]">
+                    <div className="h-6 w-20 rounded bg-[#EFE8D5] animate-pulse" />
+                    <div className="h-9 w-28 rounded-lg bg-[#E6DCB8]/75 animate-pulse" />
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </section>

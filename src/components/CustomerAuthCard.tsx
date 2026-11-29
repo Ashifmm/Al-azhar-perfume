@@ -45,7 +45,7 @@ export const CustomerAuthCard: React.FC<CustomerAuthCardProps> = ({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const [resetIdentifier, setResetIdentifier] = useState('');
+  const [resetEmail, setResetEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -92,7 +92,7 @@ export const CustomerAuthCard: React.FC<CustomerAuthCardProps> = ({
     resetMessages();
     setLoading(true);
     try {
-      const res = await requestPasswordReset(resetIdentifier);
+      const res = await requestPasswordReset(resetEmail);
       if (!res.ok) {
         setErrorMsg(res.message);
       } else {
@@ -223,7 +223,7 @@ export const CustomerAuthCard: React.FC<CustomerAuthCardProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  setResetIdentifier(identifier);
+                  setResetEmail(identifier.includes('@') ? identifier.trim() : '');
                   setMode('forgot');
                   resetMessages();
                 }}
@@ -391,27 +391,27 @@ export const CustomerAuthCard: React.FC<CustomerAuthCardProps> = ({
           <div className="p-3.5 rounded bg-[#F8F5EE] border border-[#E6DCB8] text-xs text-[#524E48] flex items-start gap-2.5">
             <KeyRound className="w-4 h-4 text-[#9A752C] shrink-0 mt-0.5" />
             <span>
-              Enter your registered <strong>Email Address</strong> or{' '}
-              <strong>10-digit Mobile Number</strong>. We will send a secure password reset link to your registered email.
+              Enter your registered <strong>Email address</strong>. We will send a secure password reset link directly to your inbox (check Spam if needed).
             </span>
           </div>
 
           <div>
             <label
-              htmlFor="patron-reset-identifier"
+              htmlFor="patron-reset-email"
               className="block text-xs font-medium text-[#524E48] mb-1.5"
             >
-              Registered Email or Mobile Number *
+              Enter your registered Email address *
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
-                id="patron-reset-identifier"
-                type="text"
+                id="patron-reset-email"
+                type="email"
                 required
-                value={resetIdentifier}
-                onChange={(e) => setResetIdentifier(e.target.value)}
-                placeholder="Email address or 10-digit mobile number"
+                autoComplete="email"
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                placeholder="Enter your registered Email address"
                 className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
               />
             </div>

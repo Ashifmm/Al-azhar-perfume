@@ -22,7 +22,7 @@ import {
   X
 } from 'lucide-react';
 import { BottleSize } from '../types/perfume';
-import { getCustomUploadedImages } from '../data/perfumes';
+import { getCustomUploadedImages } from '../data/storeDefaults';
 import { useStore } from '../context/StoreContext';
 import { PerfumeBottleDisplay, normalizeBottleSizeMl } from '../components/PerfumeBottleDisplay';
 import { ProductCard } from '../components/ProductCard';
@@ -119,48 +119,67 @@ export const ProductDetailPage: React.FC = () => {
   }, [perfume, selectedSize]);
 
   if (!perfume) {
+    if (isLoadingData) {
+      return (
+        <div className="bg-[#FAF9F6] min-h-screen py-8 lg:py-14 px-4 sm:px-8">
+          <div className="max-w-[1280px] mx-auto space-y-8">
+            <div className="h-4 w-64 rounded bg-[#EFE8D5] animate-pulse" />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+              <div className="lg:col-span-6 space-y-4">
+                <div className="aspect-[4/3.6] w-full rounded-xl bg-[#F5EFE2] border border-[#E6DCB8] animate-pulse" />
+                <div className="grid grid-cols-3 gap-3">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div key={idx} className="aspect-[4/3] rounded-lg bg-[#EFE8D5] animate-pulse" />
+                  ))}
+                </div>
+              </div>
+              <div className="lg:col-span-6 bg-white border border-[#E6DCB8] rounded-xl p-6 sm:p-8 space-y-6">
+                <div className="h-4 w-40 rounded bg-[#E6DCB8] animate-pulse" />
+                <div className="h-10 w-3/4 rounded bg-[#EFE8D5] animate-pulse" />
+                <div className="h-16 w-full rounded bg-[#F5EFE2] animate-pulse" />
+                <div className="h-24 w-full rounded-lg bg-[#FAF7F2] border border-[#E6DCB8] animate-pulse" />
+                <div className="grid grid-cols-3 gap-2.5">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div key={idx} className="h-20 rounded-lg bg-[#F5EFE2] animate-pulse" />
+                  ))}
+                </div>
+                <div className="h-12 w-full rounded-lg bg-[#EFE8D5] animate-pulse" />
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-[60vh] flex items-center justify-center bg-[#FAF9F6] px-4 py-16">
         <div className="max-w-md w-full bg-white border border-[#E6DCB8] rounded-lg p-8 text-center luxury-shadow space-y-4">
           <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#9A752C]">
             AL AZHAR PERFUMES
           </p>
-          {isLoadingData ? (
-            <>
-              <h1 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                Loading Fragrance Details...
-              </h1>
-              <p className="text-sm text-[#524E48]">
-                Retrieving this creation from our royal vault.
-              </p>
-            </>
-          ) : (
-            <>
-              <h1 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                {cloudSyncError ? 'Unable to Load Fragrance' : 'Fragrance Not Found'}
-              </h1>
-              <p className="text-sm text-[#524E48]">
-                {cloudSyncError || 'This fragrance could not be located in the active vault.'}
-              </p>
-              <div className="flex items-center justify-center gap-3 pt-2">
-                {cloudSyncError && (
-                  <button
-                    type="button"
-                    onClick={() => refreshStoreData()}
-                    className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
-                  >
-                    Retry
-                  </button>
-                )}
-                <Link
-                  to="/shop"
-                  className="px-5 py-2.5 bg-[#F8F5EE] border border-[#E6DCB8] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded"
-                >
-                  Browse Collection
-                </Link>
-              </div>
-            </>
-          )}
+          <h1 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+            {cloudSyncError ? 'Unable to Load Fragrance' : 'Fragrance Not Found'}
+          </h1>
+          <p className="text-sm text-[#524E48]">
+            {cloudSyncError || 'This fragrance could not be located in the active vault.'}
+          </p>
+          <div className="flex items-center justify-center gap-3 pt-2">
+            {cloudSyncError && (
+              <button
+                type="button"
+                onClick={() => refreshStoreData()}
+                className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+              >
+                Retry
+              </button>
+            )}
+            <Link
+              to="/shop"
+              className="px-5 py-2.5 bg-[#F8F5EE] border border-[#E6DCB8] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded"
+            >
+              Browse Collection
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -351,6 +370,9 @@ export const ProductDetailPage: React.FC = () => {
                   <img
                     src={customImages[activeImageIndex] || customImages[0]}
                     alt={`${perfume.name} — Photo ${activeImageIndex + 1}`}
+                    loading="eager"
+                    fetchPriority="high"
+                    decoding="async"
                     onError={() => setCustomImgError(true)}
                     className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                   />
@@ -397,6 +419,10 @@ export const ProductDetailPage: React.FC = () => {
                         <img
                           src={imgUrl}
                           alt={`${perfume.name} thumbnail ${idx + 1}`}
+                          width={80}
+                          height={80}
+                          loading="lazy"
+                          decoding="async"
                           onError={() => setCustomImgError(true)}
                           className="w-full h-full object-cover"
                         />

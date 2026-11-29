@@ -101,14 +101,36 @@ export const BrandCrest: React.FC<BrandCrestProps> = React.memo(
     const [processedSrc, setProcessedSrc] = useState<string | null>(cachedTransparentLogoUrl);
 
     useEffect(() => {
+      if (cachedTransparentLogoUrl) return;
       let mounted = true;
-      if (!cachedTransparentLogoUrl) {
+      let idleId: number | null = null;
+      let timerId: ReturnType<typeof setTimeout> | null = null;
+
+      const run = () => {
         processLogoTransparency(brandLogo).then((url) => {
           if (mounted) setProcessedSrc(url);
         });
+      };
+
+      const w = window as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+        cancelIdleCallback?: (id: number) => void;
+      };
+
+      if (typeof w.requestIdleCallback === 'function') {
+        idleId = w.requestIdleCallback(run, { timeout: 300 });
+      } else {
+        timerId = setTimeout(run, 40);
       }
+
       return () => {
         mounted = false;
+        if (idleId !== null && typeof w.cancelIdleCallback === 'function') {
+          w.cancelIdleCallback(idleId);
+        }
+        if (timerId !== null) {
+          clearTimeout(timerId);
+        }
       };
     }, []);
 

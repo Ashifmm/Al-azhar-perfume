@@ -3,21 +3,62 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect } from 'react';
+import React, { useEffect, Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
 import { StoreProvider } from './context/StoreContext';
 import { Navbar } from './components/Navbar';
 import { CartDrawer } from './components/CartDrawer';
 import { Footer } from './components/Footer';
 import { HomePage } from './pages/HomePage';
-import { CatalogPage } from './pages/CatalogPage';
-import { ProductDetailPage } from './pages/ProductDetailPage';
-import { CheckoutPage } from './pages/CheckoutPage';
-import { AboutPage, FaqPage, ContactPage, PolicyPage } from './pages/StaticPages';
-import { CustomerAuthPage, CustomerAccountPage } from './pages/CustomerAccountPage';
-import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { AdminLoginPage } from './pages/AdminLoginPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
+
+const CatalogPage = lazy(() =>
+  import('./pages/CatalogPage').then((m) => ({ default: m.CatalogPage }))
+);
+const ProductDetailPage = lazy(() =>
+  import('./pages/ProductDetailPage').then((m) => ({ default: m.ProductDetailPage }))
+);
+const CheckoutPage = lazy(() =>
+  import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage }))
+);
+const AboutPage = lazy(() =>
+  import('./pages/StaticPages').then((m) => ({ default: m.AboutPage }))
+);
+const FaqPage = lazy(() =>
+  import('./pages/StaticPages').then((m) => ({ default: m.FaqPage }))
+);
+const ContactPage = lazy(() =>
+  import('./pages/StaticPages').then((m) => ({ default: m.ContactPage }))
+);
+const PolicyPage = lazy(() =>
+  import('./pages/StaticPages').then((m) => ({ default: m.PolicyPage }))
+);
+const CustomerAuthPage = lazy(() =>
+  import('./pages/CustomerAccountPage').then((m) => ({ default: m.CustomerAuthPage }))
+);
+const CustomerAccountPage = lazy(() =>
+  import('./pages/CustomerAccountPage').then((m) => ({ default: m.CustomerAccountPage }))
+);
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage }))
+);
+const AdminLoginPage = lazy(() =>
+  import('./pages/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({ default: m.AdminDashboardPage }))
+);
+
+const RouteLoadingFallback: React.FC = () => (
+  <div className="min-h-[60vh] bg-[#FAF9F6] flex items-center justify-center px-6 py-16">
+    <div className="w-full max-w-md space-y-4 text-center">
+      <div className="mx-auto w-10 h-10 rounded-full border-2 border-[#E6DCB8] border-t-[#C5A059] animate-spin" />
+      <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-[#9A752C]">
+        AL AZHAR PERFUMES
+      </p>
+      <div className="h-2.5 w-48 mx-auto rounded-full bg-[#EFE8D5] animate-pulse" />
+    </div>
+  </div>
+);
 
 const ScrollAndSeoManager: React.FC = () => {
   const { pathname } = useLocation();
@@ -140,37 +181,39 @@ export default function App() {
             <Navbar />
             <CartDrawer />
             <main className="flex-1 overflow-x-hidden">
-              <Routes>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/shop" element={<CatalogPage />} />
-                <Route path="/collections" element={<CatalogPage />} />
-                <Route path="/product/:slug" element={<ProductDetailPage />} />
-                <Route path="/checkout" element={<CheckoutPage />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/faq" element={<FaqPage />} />
-                <Route path="/contact" element={<ContactPage />} />
+              <Suspense fallback={<RouteLoadingFallback />}>
+                <Routes>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/shop" element={<CatalogPage />} />
+                  <Route path="/collections" element={<CatalogPage />} />
+                  <Route path="/product/:slug" element={<ProductDetailPage />} />
+                  <Route path="/checkout" element={<CheckoutPage />} />
+                  <Route path="/about" element={<AboutPage />} />
+                  <Route path="/faq" element={<FaqPage />} />
+                  <Route path="/contact" element={<ContactPage />} />
 
-                {/* Customer Authentication, Password Reset & Order History Routes */}
-                <Route path="/login" element={<CustomerAuthPage />} />
-                <Route path="/reset-password" element={<ResetPasswordPage />} />
-                <Route path="/orders" element={<CustomerAccountPage />} />
-                <Route path="/account" element={<CustomerAccountPage />} />
-                <Route path="/account/login" element={<CustomerAuthPage />} />
-                <Route path="/track-order" element={<CustomerAccountPage />} />
+                  {/* Customer Authentication, Password Reset & Order History Routes */}
+                  <Route path="/login" element={<CustomerAuthPage />} />
+                  <Route path="/reset-password" element={<ResetPasswordPage />} />
+                  <Route path="/orders" element={<CustomerAccountPage />} />
+                  <Route path="/account" element={<CustomerAccountPage />} />
+                  <Route path="/account/login" element={<CustomerAuthPage />} />
+                  <Route path="/track-order" element={<CustomerAccountPage />} />
 
-                {/* 4 Legal & Razorpay Compliance Policy Routes */}
-                <Route path="/privacy-policy" element={<PolicyPage forcedPolicy="privacy" />} />
-                <Route path="/terms-and-conditions" element={<PolicyPage forcedPolicy="terms" />} />
-                <Route path="/shipping-policy" element={<PolicyPage forcedPolicy="shipping" />} />
-                <Route path="/refund-policy" element={<PolicyPage forcedPolicy="refund" />} />
-                <Route path="/policies/:policyType" element={<PolicyPage />} />
+                  {/* 4 Legal & Razorpay Compliance Policy Routes */}
+                  <Route path="/privacy-policy" element={<PolicyPage forcedPolicy="privacy" />} />
+                  <Route path="/terms-and-conditions" element={<PolicyPage forcedPolicy="terms" />} />
+                  <Route path="/shipping-policy" element={<PolicyPage forcedPolicy="shipping" />} />
+                  <Route path="/refund-policy" element={<PolicyPage forcedPolicy="refund" />} />
+                  <Route path="/policies/:policyType" element={<PolicyPage />} />
 
-                {/* Admin Portal Routes */}
-                <Route path="/admin/login" element={<AdminLoginPage />} />
-                <Route path="/admin" element={<AdminDashboardPage />} />
-                <Route path="/admin/*" element={<AdminDashboardPage />} />
-                <Route path="*" element={<HomePage />} />
-              </Routes>
+                  {/* Admin Portal Routes */}
+                  <Route path="/admin/login" element={<AdminLoginPage />} />
+                  <Route path="/admin" element={<AdminDashboardPage />} />
+                  <Route path="/admin/*" element={<AdminDashboardPage />} />
+                  <Route path="*" element={<HomePage />} />
+                </Routes>
+              </Suspense>
             </main>
             <Footer />
           </div>

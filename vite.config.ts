@@ -9,6 +9,39 @@ export default defineConfig(() => {
     plugins: [react(), tailwindcss()],
     build: {
       outDir: 'dist',
+      cssCodeSplit: true,
+      minify: 'oxc' as const,
+      sourcemap: false,
+      assetsInlineLimit: 4096,
+      chunkSizeWarningLimit: 600,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              {
+                name: 'react-vendor',
+                test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/,
+                priority: 30,
+              },
+              {
+                name: 'supabase-vendor',
+                test: /node_modules[\\/]@supabase[\\/]/,
+                priority: 25,
+              },
+              {
+                name: 'motion-vendor',
+                test: /node_modules[\\/]motion[\\/]/,
+                priority: 20,
+              },
+              {
+                name: 'icons-vendor',
+                test: /node_modules[\\/]lucide-react[\\/]/,
+                priority: 15,
+              },
+            ],
+          },
+        },
+      },
     },
     resolve: {
       alias: {

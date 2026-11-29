@@ -174,6 +174,7 @@ export const PerfumeBottleDisplay: React.FC<PerfumeBottleDisplayProps> = ({
         src={imgSrc}
         alt={`AL AZHAR PERFUMES - ${cleanName} ${displaySizeText}`}
         loading={priority ? 'eager' : 'lazy'}
+        fetchPriority={priority ? 'high' : 'auto'}
         decoding="async"
         onError={() => {
           if (imgSrc !== backupPublicSrc) {

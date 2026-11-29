@@ -715,16 +715,24 @@ export const CatalogPage: React.FC = () => {
             </div>
 
             {isLoadingData && perfumes.length === 0 ? (
-              <div className="bg-white border border-[#E6DCB8] rounded-lg p-12 text-center luxury-shadow">
-                <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[#9A752C] mb-2">
-                  AL AZHAR PERFUMES
-                </p>
-                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513] mb-2">
-                  Synchronizing Fragrance Vault...
-                </h2>
-                <p className="text-sm text-[#524E48] max-w-md mx-auto">
-                  Loading perfumes and pure royal attars from our cloud vault.
-                </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-white border border-[#E6DCB8] rounded-xl overflow-hidden p-4 space-y-4 luxury-shadow"
+                  >
+                    <div className="aspect-[4/3] w-full rounded-lg bg-[#F5EFE2] animate-pulse" />
+                    <div className="space-y-2">
+                      <div className="h-3 w-24 rounded bg-[#E6DCB8]/80 animate-pulse" />
+                      <div className="h-6 w-3/4 rounded bg-[#EFE8D5] animate-pulse" />
+                      <div className="h-4 w-full rounded bg-[#F5EFE2] animate-pulse" />
+                    </div>
+                    <div className="flex items-center justify-between pt-2 border-t border-[#E6DCB8]">
+                      <div className="h-6 w-20 rounded bg-[#EFE8D5] animate-pulse" />
+                      <div className="h-9 w-28 rounded-lg bg-[#E6DCB8]/75 animate-pulse" />
+                    </div>
+                  </div>
+                ))}
               </div>
             ) : cloudSyncError && perfumes.length === 0 ? (
               <div className="bg-white border border-[#E6DCB8] rounded-lg p-12 text-center luxury-shadow">

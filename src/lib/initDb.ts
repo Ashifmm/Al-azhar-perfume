@@ -2,17 +2,17 @@ import {
   supabase,
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
-  SUPABASE_SQL_SCHEMA,
   isSupabaseConfigured,
   SUPABASE_CONFIG_ERROR
 } from './supabase';
+import { SUPABASE_SQL_SCHEMA } from './schemaSql';
+import { PERFUMES as SEED_PERFUMES } from '../data/perfumes';
 import {
-  PERFUMES as SEED_PERFUMES,
   DEFAULT_COUPONS,
   DEFAULT_STORE_SETTINGS,
   DEFAULT_HOMEPAGE_CATEGORIES,
   DEFAULT_HERO_SPOTLIGHT
-} from '../data/perfumes';
+} from '../data/storeDefaults';
 
 export const REQUIRED_TABLES = [
   'products',
@@ -132,7 +132,6 @@ export async function checkSingleTableStatus(table: TableName): Promise<TableHea
     );
 
     if (error) {
-      console.error(`[AL AZHAR] Table check error (${table}):`, error.message);
       return {
         table,
         existsInCloud: false,
@@ -152,7 +151,6 @@ export async function checkSingleTableStatus(table: TableName): Promise<TableHea
     };
   } catch (err: any) {
     const msg = err?.message || 'Unable to reach Supabase';
-    console.error(`[AL AZHAR] Table check exception (${table}):`, msg);
     return {
       table,
       existsInCloud: false,
@@ -182,7 +180,6 @@ export async function checkCatalogSeededInSupabase(): Promise<{
       'Read store_settings'
     );
     if (error) {
-      console.error('[AL AZHAR] store_settings check error:', error.message);
       return { catalogSeeded: false, settingsRows: [], error: error.message };
     }
     const rows = Array.isArray(data) ? data : [];
@@ -197,7 +194,6 @@ export async function checkCatalogSeededInSupabase(): Promise<{
     return { catalogSeeded: seeded, settingsRows: rows };
   } catch (err: any) {
     const msg = err?.message || 'Unable to read store_settings';
-    console.error('[AL AZHAR] store_settings check exception:', msg);
     return {
       catalogSeeded: false,
       settingsRows: [],

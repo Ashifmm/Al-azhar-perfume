@@ -14,7 +14,7 @@ import {
   Lock
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { INDIAN_STATES } from '../data/perfumes';
+import { INDIAN_STATES } from '../data/storeDefaults';
 import { ShippingAddress, ConfirmedOrder, PaymentMethodType } from '../types/perfume';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';

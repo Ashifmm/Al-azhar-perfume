@@ -14,7 +14,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { INDIAN_STATES } from '../data/perfumes';
+import { INDIAN_STATES } from '../data/storeDefaults';
 import { ConfirmedOrder } from '../types/perfume';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
 import { CustomerAuthCard } from '../components/CustomerAuthCard';

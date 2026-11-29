@@ -10,7 +10,7 @@ import {
   ArrowRight,
   Instagram
 } from 'lucide-react';
-import { FAQ_ITEMS, HERITAGE_IMAGE } from '../data/perfumes';
+import { FAQ_ITEMS, HERITAGE_IMAGE } from '../data/storeDefaults';
 import { useStore } from '../context/StoreContext';
 import { LuxuryImage } from '../components/LuxuryImage';
 

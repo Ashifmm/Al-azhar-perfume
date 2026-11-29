@@ -3,7 +3,7 @@ import {
   resolvePerfumeImageUrl,
   getUnsplashFallbackByUrl,
   UNSPLASH_PERFUME_FLACONS
-} from '../data/perfumes';
+} from '../data/storeDefaults';
 import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
 interface LuxuryImageProps {
@@ -24,6 +24,7 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
     className = 'w-full h-full object-cover',
     fallbackLabel,
     priority = false,
+    sizes,
     showBrandPlaque = false,
     plaquePosition = 'bottom-right'
   }) => {
@@ -66,6 +67,7 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
             alt={alt}
             loading={priority ? 'eager' : 'lazy'}
             decoding="async"
+            sizes={sizes}
             fetchPriority={priority ? 'high' : 'auto'}
             referrerPolicy="no-referrer"
             onLoad={() => setIsLoaded(true)}

@@ -49,8 +49,9 @@ import {
   getCustomUploadedImages,
   isDefaultPlaceholderImageUrl,
   DEFAULT_HERO_SPOTLIGHT
-} from '../data/perfumes';
-import { supabase, SUPABASE_SQL_SCHEMA } from '../lib/supabase';
+} from '../data/storeDefaults';
+import { supabase } from '../lib/supabase';
+import { SUPABASE_SQL_SCHEMA } from '../lib/schemaSql';
 import { ADMIN_SESSION_STORAGE_KEY, isAuthorizedAdminUser } from './AdminLoginPage';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { X, Plus, Minus, Trash2, ShoppingBag, ArrowRight, MessageCircle, Check } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { getCustomUploadedImages } from '../data/perfumes';
+import { getCustomUploadedImages } from '../data/storeDefaults';
 import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
 export const CartDrawer: React.FC = () => {
@@ -145,6 +145,10 @@ export const CartDrawer: React.FC = () => {
                       <img
                         src={customImgs[0]}
                         alt={item.perfume.name}
+                        width={80}
+                        height={96}
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     ) : (
