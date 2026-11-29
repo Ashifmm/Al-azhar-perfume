@@ -319,56 +319,88 @@ export default {
     env: WorkerEnv,
     _ctx?: WorkerExecutionContext
   ): Promise<Response> {
-    const url = new URL(request.url);
-    const pathname = url.pathname.replace(/\/+$/, '') || '/';
+    try {
+      const url = new URL(request.url);
+      const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
-    if (!pathname.startsWith('/api/')) {
-      if (env?.ASSETS) {
-        return env.ASSETS.fetch(request);
+      if (pathname.startsWith('/assets/')) {
+        if (!env?.ASSETS) {
+          return new Response('Static assets binding not configured.', { status: 500 });
+        }
+        const assetResponse = await env.ASSETS.fetch(request);
+        const contentType = (assetResponse.headers.get('content-type') || '').toLowerCase();
+        // Prevent single-page-application fallback from returning index.html for missing JS/CSS chunks
+        if (assetResponse.status === 200 && contentType.includes('text/html')) {
+          return new Response('Asset not found', {
+            status: 404,
+            headers: {
+              'Content-Type': 'text/plain; charset=utf-8',
+              'Cache-Control': 'no-store'
+            }
+          });
+        }
+        const headers = new Headers(assetResponse.headers);
+        if (assetResponse.ok && !headers.has('Cache-Control')) {
+          headers.set('Cache-Control', 'public, max-age=31536000, immutable');
+        }
+        return new Response(assetResponse.body, {
+          status: assetResponse.status,
+          statusText: assetResponse.statusText,
+          headers
+        });
       }
-      return new Response('Not Found', { status: 404 });
+
+      if (!pathname.startsWith('/api/')) {
+        if (env?.ASSETS) {
+          return await env.ASSETS.fetch(request);
+        }
+        return new Response('Not Found', { status: 404 });
+      }
+
+      if (
+        pathname === '/api/create-payment-link' ||
+        pathname === '/api/create-razorpay-link'
+      ) {
+        if (request.method === 'OPTIONS') {
+          return new Response(null, { status: 204, headers: CORS_HEADERS });
+        }
+        if (request.method !== 'POST') {
+          return jsonResponse(
+            {
+              error: `Method ${request.method} is not supported on ${pathname}. Send a POST request with JSON body.`
+            },
+            405,
+            { Allow: 'POST, OPTIONS' }
+          );
+        }
+        return await handleCreatePaymentLink(request, env || {});
+      }
+
+      if (pathname === '/api/create-razorpay-order') {
+        if (request.method === 'OPTIONS') {
+          return new Response(null, { status: 204, headers: CORS_HEADERS });
+        }
+        if (request.method !== 'POST') {
+          return jsonResponse(
+            {
+              error: `Method ${request.method} is not supported on ${pathname}. Send a POST request with JSON body.`
+            },
+            405,
+            { Allow: 'POST, OPTIONS' }
+          );
+        }
+        return await handleCreateRazorpayOrder(request, env || {});
+      }
+
+      return jsonResponse(
+        {
+          error: `Unknown API route "${pathname}". Supported POST routes: /api/create-payment-link, /api/create-razorpay-order.`
+        },
+        404
+      );
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unexpected Worker error.';
+      return jsonResponse({ error: message }, 500);
     }
-
-    if (
-      pathname === '/api/create-payment-link' ||
-      pathname === '/api/create-razorpay-link'
-    ) {
-      if (request.method === 'OPTIONS') {
-        return new Response(null, { status: 204, headers: CORS_HEADERS });
-      }
-      if (request.method !== 'POST') {
-        return jsonResponse(
-          {
-            error: `Method ${request.method} is not supported on ${pathname}. Send a POST request with JSON body.`
-          },
-          405,
-          { Allow: 'POST, OPTIONS' }
-        );
-      }
-      return handleCreatePaymentLink(request, env || {});
-    }
-
-    if (pathname === '/api/create-razorpay-order') {
-      if (request.method === 'OPTIONS') {
-        return new Response(null, { status: 204, headers: CORS_HEADERS });
-      }
-      if (request.method !== 'POST') {
-        return jsonResponse(
-          {
-            error: `Method ${request.method} is not supported on ${pathname}. Send a POST request with JSON body.`
-          },
-          405,
-          { Allow: 'POST, OPTIONS' }
-        );
-      }
-      return handleCreateRazorpayOrder(request, env || {});
-    }
-
-    return jsonResponse(
-      {
-        error: `Unknown API route "${pathname}". Supported POST routes: /api/create-payment-link, /api/create-razorpay-order.`
-      },
-      404
-    );
   }
 };
