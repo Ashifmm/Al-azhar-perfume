@@ -3,6 +3,7 @@ import path from 'node:path';
 import express from 'express';
 import { createServer as createViteServer } from 'vite';
 import createRazorpayOrderHandler from './api/create-razorpay-order.ts';
+import createPaymentLinkHandler from './api/create-payment-link.ts';
 
 async function startServer() {
   const app = express();
@@ -12,6 +13,10 @@ async function startServer() {
 
   app.all('/api/create-razorpay-order', async (req, res) => {
     await createRazorpayOrderHandler(req, res);
+  });
+
+  app.all('/api/create-payment-link', async (req, res) => {
+    await createPaymentLinkHandler(req, res);
   });
 
   if (process.env.NODE_ENV !== 'production') {

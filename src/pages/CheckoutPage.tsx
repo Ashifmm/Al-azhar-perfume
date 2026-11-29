@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect, useRef } from 'react';
+import { Link, useSearchParams, useNavigate } from 'react-router-dom';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -18,40 +18,11 @@ import { ShippingAddress, ConfirmedOrder, PaymentMethodType } from '../types/per
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
 
-declare global {
-  interface Window {
-    Razorpay?: new (options: Record<string, any>) => {
-      open: () => void;
-      on: (event: string, handler: (response: any) => void) => void;
-    };
-  }
-}
-
-async function loadRazorpayScript(): Promise<boolean> {
-  if (typeof window === 'undefined') return false;
-  if (window.Razorpay) return true;
-
-  return new Promise((resolve) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src*="checkout.razorpay.com/v1/checkout.js"]'
-    );
-    if (existing) {
-      existing.addEventListener('load', () => resolve(Boolean(window.Razorpay)), { once: true });
-      existing.addEventListener('error', () => resolve(false), { once: true });
-      setTimeout(() => resolve(Boolean(window.Razorpay)), 2500);
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => resolve(false);
-    document.head.appendChild(script);
-  });
-}
-
 export const CheckoutPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const processedReturnRef = useRef<string | null>(null);
+
   const {
     cart,
     subtotal,
@@ -63,6 +34,7 @@ export const CheckoutPage: React.FC = () => {
     shippingFee,
     totalAmount,
     placeOrder,
+    confirmRazorpayOrderPayment,
     lastOrder,
     formatINR,
     buildWhatsAppOrderConfirmUrl,
@@ -90,15 +62,64 @@ export const CheckoutPage: React.FC = () => {
   const [couponInput, setCouponInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirmingReturn, setIsConfirmingReturn] = useState(false);
   const [confirmedOrderState, setConfirmedOrderState] = useState<ConfirmedOrder | null>(lastOrder);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
 
-  // Preload Razorpay SDK cleanly on Checkout mount
+  // Confirm Razorpay Payment Link callback return (?payment_success=true&order_id=...&razorpay_payment_id=...)
   useEffect(() => {
-    if (isRazorpayEnabled) {
-      loadRazorpayScript();
+    const paymentSuccess = searchParams.get('payment_success');
+    const returnedOrderId = searchParams.get('order_id');
+    const razorpayPaymentId = searchParams.get('razorpay_payment_id') || '';
+    const linkStatus = (searchParams.get('razorpay_payment_link_status') || '').toLowerCase();
+
+    if (paymentSuccess !== 'true' || !returnedOrderId) {
+      return;
     }
-  }, [isRazorpayEnabled]);
+
+    const returnKey = `${returnedOrderId}:${razorpayPaymentId}:${linkStatus}`;
+    if (processedReturnRef.current === returnKey) {
+      return;
+    }
+    processedReturnRef.current = returnKey;
+
+    if (linkStatus && linkStatus !== 'paid' && !razorpayPaymentId) {
+      setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
+      navigate('/checkout', { replace: true });
+      return;
+    }
+
+    let cancelled = false;
+    setIsConfirmingReturn(true);
+
+    confirmRazorpayOrderPayment(returnedOrderId, razorpayPaymentId)
+      .then((confirmed) => {
+        if (cancelled) return;
+        setIsConfirmingReturn(false);
+        if (confirmed) {
+          setConfirmedOrderState(confirmed);
+          setFormError(null);
+          window.scrollTo(0, 0);
+        } else {
+          setFormError(
+            'Your payment was received, but we could not load the receipt automatically. Please check My Account or contact concierge.'
+          );
+        }
+        navigate('/checkout', { replace: true });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setIsConfirmingReturn(false);
+          setFormError(
+            'Unable to verify your Razorpay return status. Please contact WhatsApp concierge with your payment ID.'
+          );
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, confirmRazorpayOrderPayment, navigate]);
 
   // Keep selected paymentMethod synchronized with Admin payment gateway toggles
   useEffect(() => {
@@ -192,21 +213,13 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
-    // Razorpay Online Payment Flow
+    // Razorpay Hosted Payment Link Flow
     if (!isRazorpayEnabled) {
       setFormError('Online payment is currently disabled. Please select Cash on Delivery.');
       return;
     }
 
     setIsSubmitting(true);
-    const sdkReady = await loadRazorpayScript();
-    if (!sdkReady || !window.Razorpay) {
-      setIsSubmitting(false);
-      setFormError(
-        'Unable to load the Razorpay secure payment modal. Please check your connection or choose Cash on Delivery.'
-      );
-      return;
-    }
 
     const cleanPhone = String(normalizedAddress.phone || '')
       .replace(/\D/g, '')
@@ -218,64 +231,82 @@ export const CheckoutPage: React.FC = () => {
     const cleanName = String(normalizedAddress.fullName || 'Customer').trim() || 'Customer';
 
     try {
-      const options: any = {
-        key: 'rzp_live_U5haQIpKC8ydBP',
-        amount: Math.max(100, Math.round(Number(totalAmount) * 100)),
-        currency: 'INR',
-        name: 'AL AZHAR PERFUMES',
-        description: 'Perfume Order',
-        prefill: {
-          name: cleanName,
-          email: cleanEmail,
-          ...(cleanPhone.length === 10 ? { contact: cleanPhone } : {})
+      // 1. Record order in Supabase with payment_status: 'Pending' (preserving cart until paid)
+      const pendingOrder = await placeOrder(normalizedAddress, 'Razorpay', {
+        paymentStatus: 'Pending',
+        orderStatus: 'Pending',
+        skipClearCart: true
+      });
+
+      const callbackUrl = `${window.location.origin}/checkout?payment_success=true&order_id=${encodeURIComponent(
+        pendingOrder.id
+      )}`;
+
+      // 2. Create official Razorpay Hosted Payment Link via serverless endpoint
+      const linkResponse = await fetch('/api/create-payment-link', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
         },
-        theme: { color: '#C5A059' },
-        handler: async function (response: any) {
-          const paymentId = String(response?.razorpay_payment_id || '').trim();
-          try {
-            const order = await placeOrder(normalizedAddress, 'Razorpay', {
-              razorpayPaymentId: paymentId,
-              paymentStatus: 'Paid',
-              orderStatus: 'Confirmed'
-            });
-            setConfirmedOrderState(order);
-            window.scrollTo(0, 0);
-          } finally {
-            setIsSubmitting(false);
-          }
-        },
-        modal: {
-          ondismiss: () => {
-            setIsSubmitting(false);
-            setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
-          }
-        }
+        body: JSON.stringify({
+          amount: totalAmount,
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          customerPhone: cleanPhone,
+          orderNumber: pendingOrder.orderNumber,
+          callbackUrl
+        })
+      });
+
+      const linkData = (await linkResponse.json().catch(() => ({}))) as {
+        paymentUrl?: string;
+        paymentLinkId?: string;
+        error?: string;
       };
 
-      const rzp = new (window as any).Razorpay(options);
+      if (!linkResponse.ok || !linkData?.paymentUrl) {
+        setIsSubmitting(false);
+        setFormError(
+          linkData?.error ||
+            `Unable to create Razorpay payment link (HTTP ${linkResponse.status}). Please try again or choose Cash on Delivery.`
+        );
+        return;
+      }
 
-      rzp.on(
-        'payment.failed',
-        (response: { error?: { description?: string; reason?: string } }) => {
-          setIsSubmitting(false);
-          const failureDesc =
-            response?.error?.description ||
-            response?.error?.reason ||
-            'Payment was declined or could not be processed. Please try another method or Cash on Delivery.';
-          setFormError(`Payment Failed: ${failureDesc}`);
-        }
-      );
+      const parsedPaymentUrl = new URL(linkData.paymentUrl);
+      if (parsedPaymentUrl.protocol !== 'https:') {
+        setIsSubmitting(false);
+        setFormError('Invalid payment URL returned by Razorpay. Please try again.');
+        return;
+      }
 
-      rzp.open();
+      // 3. Redirect directly to Razorpay Hosted Payment page
+      window.location.href = parsedPaymentUrl.toString();
     } catch (err: any) {
       setIsSubmitting(false);
       setFormError(
         err?.message
-          ? `Unable to launch Razorpay Checkout: ${err.message}`
-          : 'Unable to open Razorpay Checkout. Please try again or choose Cash on Delivery.'
+          ? `Unable to start Razorpay payment: ${err.message}`
+          : 'Unable to start Razorpay payment. Please try again or choose Cash on Delivery.'
       );
     }
   };
+
+  // Loading state while verifying return redirect from Razorpay Hosted Payment page
+  if (isConfirmingReturn) {
+    return (
+      <div className="bg-[#FAF9F6] min-h-[70vh] text-[#1A1513] flex flex-col items-center justify-center p-8 text-center space-y-4">
+        <div className="w-10 h-10 rounded-full border-2 border-[#C5A059] border-t-transparent animate-spin" />
+        <h1 className="font-serif-luxury text-3xl font-bold text-[#1A1513]">
+          Confirming Your Royal Payment
+        </h1>
+        <p className="text-sm text-[#524E48] max-w-md">
+          Verifying your Razorpay transaction and preparing your official order receipt...
+        </p>
+      </div>
+    );
+  }
 
   // Order Success Confirmation View
   if (confirmedOrderState && cart.length === 0) {
@@ -696,7 +727,7 @@ export const CheckoutPage: React.FC = () => {
                 {isSubmitting
                   ? paymentMethod === 'COD'
                     ? 'Recording Order in Vault...'
-                    : 'Opening Secure Razorpay Checkout...'
+                    : 'Redirecting to Razorpay Payment...'
                   : paymentMethod === 'COD'
                   ? `Place Cash on Delivery Order · ${formatINR(totalAmount)}`
                   : `Place Order & Pay Online · ${formatINR(totalAmount)}`}

@@ -74,8 +74,13 @@ interface StoreContextType {
       razorpayPaymentId?: string;
       paymentStatus?: PaymentStatus;
       orderStatus?: OrderStatus;
+      skipClearCart?: boolean;
     }
   ) => Promise<ConfirmedOrder>;
+  confirmRazorpayOrderPayment: (
+    orderId: string,
+    razorpayPaymentId: string
+  ) => Promise<ConfirmedOrder | null>;
   formatINR: (amount: number) => string;
   getFormattedWhatsAppNumber: () => string;
   buildWhatsAppProductUrl: (perfume: Perfume, size: BottleSize, quantity?: number) => string;
@@ -1130,6 +1135,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       razorpayPaymentId?: string;
       paymentStatus?: PaymentStatus;
       orderStatus?: OrderStatus;
+      skipClearCart?: boolean;
     }
   ): Promise<ConfirmedOrder> => {
     const fullAddressString = [
@@ -1291,8 +1297,140 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       // ignore
     }
 
-    clearCart();
+    if (!paymentMeta?.skipClearCart) {
+      clearCart();
+    }
     return confirmed;
+  };
+
+  const confirmRazorpayOrderPayment = async (
+    orderId: string,
+    razorpayPaymentId: string
+  ): Promise<ConfirmedOrder | null> => {
+    const cleanOrderId = String(orderId || '').trim();
+    const cleanPaymentId = String(razorpayPaymentId || '').trim();
+    if (!cleanOrderId) return null;
+
+    try {
+      const updatePayload: Record<string, unknown> = {
+        payment_status: 'Paid',
+        status: 'Confirmed'
+      };
+      if (cleanPaymentId) {
+        updatePayload.payment_id = cleanPaymentId;
+      }
+
+      let { error: updateErr } = await supabase
+        .from('orders')
+        .update(updatePayload)
+        .eq('id', cleanOrderId);
+
+      if (
+        updateErr &&
+        /column|schema cache|42703|PGRST204/i.test(`${updateErr.code || ''} ${updateErr.message || ''}`)
+      ) {
+        const fallbackRes = await supabase
+          .from('orders')
+          .update({
+            payment_status: 'Paid',
+            status: 'Confirmed'
+          })
+          .eq('id', cleanOrderId);
+        updateErr = fallbackRes.error;
+      }
+
+      if (updateErr) {
+        setCloudSyncError(`Order Payment Update Error: ${updateErr.message}`);
+      } else {
+        setCloudSyncError(null);
+      }
+
+      const { data: orderRow, error: fetchErr } = await supabase
+        .from('orders')
+        .select('*')
+        .eq('id', cleanOrderId)
+        .maybeSingle();
+
+      if (!fetchErr && orderRow) {
+        const rawItems = Array.isArray(orderRow.items) ? orderRow.items : [];
+        const mappedItems = rawItems.map((item: any) => ({
+          id: item.id,
+          productId: item.productId || item.product_id || '',
+          variantId: item.variantId || item.variant_id || '',
+          productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
+          sizeMl: Number(item.sizeMl || item.size_ml || 50),
+          price: Number(item.price || 0),
+          quantity: Number(item.quantity || 1),
+          sku: item.sku || ''
+        }));
+
+        const confirmed: ConfirmedOrder = {
+          id: String(orderRow.id),
+          orderNumber:
+            orderRow.order_number ||
+            `AZ-${String(orderRow.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+          createdAt: new Date(orderRow.created_at || Date.now()).toLocaleDateString('en-IN', {
+            day: 'numeric',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          }),
+          customerName: String(orderRow.customer_name || 'Patron'),
+          email: String(orderRow.customer_email || orderRow.email || ''),
+          phone: String(orderRow.customer_phone || orderRow.phone || ''),
+          shippingAddress: String(orderRow.shipping_address || ''),
+          city: String(orderRow.city || ''),
+          state: String(orderRow.state || ''),
+          pincode: String(orderRow.pincode || ''),
+          items: [],
+          orderItems: mappedItems,
+          subtotal: Number(
+            orderRow.subtotal ??
+              Number(orderRow.total_amount || 0) + Number(orderRow.discount_amount || 0)
+          ),
+          discountAmount: Number(orderRow.discount_amount || 0),
+          couponCode: orderRow.coupon_code || null,
+          shippingFee: Number(orderRow.shipping_fee || 0),
+          totalAmount: Number(orderRow.total_amount || 0),
+          paymentMethod: 'Razorpay',
+          paymentStatus: 'Paid',
+          paymentId:
+            cleanPaymentId ||
+            (orderRow.payment_id ? String(orderRow.payment_id).trim() || undefined : undefined),
+          orderStatus: 'Confirmed'
+        };
+
+        setOrders((prev) => {
+          const exists = prev.some((o) => o.id === confirmed.id);
+          return exists
+            ? prev.map((o) => (o.id === confirmed.id ? confirmed : o))
+            : [confirmed, ...prev];
+        });
+        setLastOrder(confirmed);
+        clearCart();
+        return confirmed;
+      }
+    } catch (err: any) {
+      setCloudSyncError(err?.message || 'Unable to confirm Razorpay payment in Supabase');
+    }
+
+    const existingLocal = orders.find((o) => o.id === cleanOrderId);
+    if (existingLocal) {
+      const updatedLocal: ConfirmedOrder = {
+        ...existingLocal,
+        paymentMethod: 'Razorpay',
+        paymentStatus: 'Paid',
+        orderStatus: 'Confirmed',
+        paymentId: cleanPaymentId || existingLocal.paymentId
+      };
+      setOrders((prev) => prev.map((o) => (o.id === cleanOrderId ? updatedLocal : o)));
+      setLastOrder(updatedLocal);
+      clearCart();
+      return updatedLocal;
+    }
+
+    return null;
   };
 
   const buildWhatsAppProductUrl = (
@@ -2766,6 +2904,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         totalItems,
         lastOrder,
         placeOrder,
+        confirmRazorpayOrderPayment,
         formatINR,
         getFormattedWhatsAppNumber,
         buildWhatsAppProductUrl,
