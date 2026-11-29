@@ -112,6 +112,7 @@ alter table public.categories add column if not exists created_at timestamptz de
 -- 3. ORDERS TABLE
 create table if not exists public.orders (
   id text primary key,
+  user_id uuid references auth.users(id) on delete set null,
   order_number text default '',
   customer_name text default '',
   customer_email text default '',
@@ -133,6 +134,7 @@ create table if not exists public.orders (
   created_at timestamptz default now()
 );
 
+alter table public.orders add column if not exists user_id uuid references auth.users(id) on delete set null;
 alter table public.orders add column if not exists order_number text default '';
 alter table public.orders add column if not exists customer_email text default '';
 alter table public.orders add column if not exists customer_phone text default '';
@@ -147,6 +149,7 @@ alter table public.orders add column if not exists shipping_fee numeric default 
 alter table public.orders add column if not exists payment_status text default 'Pending';
 alter table public.orders add column if not exists payment_id text default '';
 alter table public.orders add column if not exists status text default 'Confirmed';
+create index if not exists idx_orders_user_id on public.orders (user_id);
 
 -- 4. PROFILES TABLE (Customers)
 create table if not exists public.profiles (
@@ -154,8 +157,52 @@ create table if not exists public.profiles (
   full_name text default '',
   email text unique not null,
   phone text default '',
-  created_at timestamptz default now()
+  address text default '',
+  landmark text default '',
+  city text default '',
+  state text default '',
+  pincode text default '',
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
 );
+
+alter table public.profiles add column if not exists address text default '';
+alter table public.profiles add column if not exists landmark text default '';
+alter table public.profiles add column if not exists city text default '';
+alter table public.profiles add column if not exists state text default '';
+alter table public.profiles add column if not exists pincode text default '';
+alter table public.profiles add column if not exists updated_at timestamptz default now();
+create index if not exists idx_profiles_phone on public.profiles (phone);
+
+create or replace function public.get_email_by_phone(phone_input text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  normalized_phone text;
+  matched_email text;
+begin
+  normalized_phone := right(regexp_replace(coalesce(phone_input, ''), '\D', '', 'g'), 10);
+  if char_length(normalized_phone) <> 10 then
+    return null;
+  end if;
+
+  select p.email
+    into matched_email
+    from public.profiles p
+   where right(regexp_replace(coalesce(p.phone, ''), '\D', '', 'g'), 10) = normalized_phone
+   order by p.created_at desc nulls last
+   limit 1;
+
+  return matched_email;
+end;
+$$;
+
+revoke all on function public.get_email_by_phone(text) from public;
+grant execute on function public.get_email_by_phone(text) to anon, authenticated;
 
 -- 5. REVIEWS TABLE
 create table if not exists public.reviews (
@@ -246,11 +293,12 @@ create policy "Admin manage categories" on public.categories for all using (publ
 
 drop policy if exists "Public full access orders" on public.orders;
 drop policy if exists "Checkout create pending orders" on public.orders;
-create policy "Checkout create pending orders" on public.orders for insert
-with check (public.is_admin() or (coalesce(payment_status, 'Pending') = 'Pending' and coalesce(payment_id, '') = ''));
+drop policy if exists "Authenticated create pending orders" on public.orders;
+create policy "Authenticated create pending orders" on public.orders for insert
+with check (public.is_admin() or (auth.uid() is not null and user_id = auth.uid() and coalesce(payment_status, 'Pending') = 'Pending' and coalesce(payment_id, '') = ''));
 drop policy if exists "Owner or admin read orders" on public.orders;
 create policy "Owner or admin read orders" on public.orders for select
-using (public.is_admin() or (auth.uid() is not null and lower(coalesce(customer_email, '')) = lower(coalesce(auth.jwt() ->> 'email', ''))));
+using (public.is_admin() or (auth.uid() is not null and (user_id = auth.uid() or lower(coalesce(customer_email, '')) = lower(coalesce(auth.jwt() ->> 'email', '')))));
 drop policy if exists "Admin update orders" on public.orders;
 create policy "Admin update orders" on public.orders for update using (public.is_admin()) with check (public.is_admin());
 drop policy if exists "Admin delete orders" on public.orders;
@@ -258,8 +306,9 @@ create policy "Admin delete orders" on public.orders for delete using (public.is
 
 drop policy if exists "Public full access profiles" on public.profiles;
 drop policy if exists "Public create profile" on public.profiles;
-create policy "Public create profile" on public.profiles for insert
-with check (public.is_admin() or auth.uid() is null or id = auth.uid()::text or lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+drop policy if exists "Owner or admin insert profiles" on public.profiles;
+create policy "Owner or admin insert profiles" on public.profiles for insert
+with check (public.is_admin() or (auth.uid() is not null and (id = auth.uid()::text or lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')))));
 drop policy if exists "Owner or admin read profiles" on public.profiles;
 create policy "Owner or admin read profiles" on public.profiles for select
 using (public.is_admin() or (auth.uid() is not null and (id = auth.uid()::text or lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')))));

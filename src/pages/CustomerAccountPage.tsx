@@ -1,232 +1,45 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  User,
-  Mail,
-  Phone,
-  Lock,
   Package,
   Printer,
   MessageCircle,
   LogOut,
   ShoppingBag,
   ArrowRight,
-  Clock
+  Clock,
+  MapPin,
+  Edit3,
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { INDIAN_STATES } from '../data/perfumes';
 import { ConfirmedOrder } from '../types/perfume';
-import { BrandCrest } from '../components/BrandCrest';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
+import { CustomerAuthCard } from '../components/CustomerAuthCard';
 
 export const CustomerAuthPage: React.FC = () => {
   const navigate = useNavigate();
-  const { currentCustomer, loginCustomer, registerCustomer, storeSettings } = useStore();
+  const [searchParams] = useSearchParams();
+  const { currentCustomer } = useStore();
 
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [phone, setPhone] = useState('');
-  const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const rawRedirect = searchParams.get('redirect') || '/orders';
+  const safeRedirect =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/orders';
 
   useEffect(() => {
     if (currentCustomer) {
-      navigate('/account', { replace: true });
+      navigate(safeRedirect, { replace: true });
     }
-  }, [currentCustomer, navigate]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setLoading(true);
-
-    try {
-      if (mode === 'signin') {
-        const res = await loginCustomer(email, password);
-        if (!res.ok) {
-          setErrorMsg(res.message);
-        } else {
-          navigate('/account');
-        }
-      } else {
-        const cleanDigits = phone.replace(/\D/g, '');
-        if (cleanDigits.length < 10) {
-          setErrorMsg('Please enter a valid 10-digit mobile number.');
-          setLoading(false);
-          return;
-        }
-        const res = await registerCustomer(
-          fullName.trim(),
-          email.trim(),
-          cleanDigits.slice(-10),
-          password
-        );
-        if (!res.ok) {
-          setErrorMsg(res.message);
-        } else {
-          navigate('/account');
-        }
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [currentCustomer, navigate, safeRedirect]);
 
   return (
     <div className="bg-[#FAF9F6] min-h-[82vh] flex items-center justify-center py-12 px-4 sm:px-8">
-      <div className="w-full max-w-md bg-white border border-[#C5A059] rounded-lg p-6 sm:p-8 space-y-6 luxury-shadow-lg">
-        {/* Brand Crest & Heading */}
-        <div className="text-center space-y-2">
-          <div className="flex justify-center">
-            <BrandCrest alt={storeSettings.store_name} className="w-16 h-16" />
-          </div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#9A752C]">
-            Private Collector Vault
-          </p>
-          <h1 className="font-serif-luxury text-3xl font-bold text-[#1A1513]">
-            {mode === 'signin' ? 'Patron Sign In' : 'Create Patron Account'}
-          </h1>
-          <p className="text-xs text-[#524E48]">
-            Access your saved fragrance orders, instant checkout details, and royal order receipts.
-          </p>
-        </div>
-
-        {/* Mode Switch Tabs */}
-        <div className="grid grid-cols-2 gap-1 p-1 bg-[#F8F5EE] border border-[#E6DCB8] rounded-lg">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('signin');
-              setErrorMsg(null);
-            }}
-            className={`py-2.5 text-xs font-semibold uppercase tracking-wider rounded transition-colors cursor-pointer ${
-              mode === 'signin'
-                ? 'bg-[#C5A059] text-white shadow-xs'
-                : 'text-[#524E48] hover:text-[#1A1513]'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('signup');
-              setErrorMsg(null);
-            }}
-            className={`py-2.5 text-xs font-semibold uppercase tracking-wider rounded transition-colors cursor-pointer ${
-              mode === 'signup'
-                ? 'bg-[#C5A059] text-white shadow-xs'
-                : 'text-[#524E48] hover:text-[#1A1513]'
-            }`}
-          >
-            Create Account
-          </button>
-        </div>
-
-        {errorMsg && (
-          <div className="p-3.5 rounded bg-red-50 border border-red-200 text-xs text-red-800 font-medium">
-            {errorMsg}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'signup' && (
-            <div>
-              <label className="block text-xs font-medium text-[#524E48] mb-1.5">
-                Full Name *
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Enter your full name"
-                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-medium text-[#524E48] mb-1.5">
-              Email Address *
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email address"
-                className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
-              />
-            </div>
-          </div>
-
-          {mode === 'signup' && (
-            <div>
-              <label className="block text-xs font-medium text-[#524E48] mb-1.5">
-                10-Digit Mobile Number *
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  required
-                  maxLength={10}
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  placeholder="9876543210"
-                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
-                />
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-medium text-[#524E48] mb-1.5">
-              Password *
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[#9A752C] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-10 pr-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3.5 px-6 gold-foil-btn text-white font-semibold text-xs uppercase tracking-wider rounded transition-all cursor-pointer min-h-[44px]"
-          >
-            {loading
-              ? 'Authenticating...'
-              : mode === 'signin'
-              ? 'Sign In to My Account'
-              : 'Create My Royal Account'}
-          </button>
-        </form>
-
-        <div className="pt-4 border-t border-[#E6DCB8] text-center">
-          <Link
-            to="/shop"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#9A752C] hover:underline"
-          >
-            <span>Continue Exploring 83 Luxury Perfumes</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+      <div className="w-full max-w-md">
+        <CustomerAuthCard
+          onSuccess={() => navigate(safeRedirect, { replace: true })}
+        />
       </div>
     </div>
   );
@@ -237,17 +50,42 @@ export const CustomerAccountPage: React.FC = () => {
   const {
     currentCustomer,
     logoutCustomer,
+    saveCustomerAddress,
     orders,
     formatINR,
-    storeSettings,
     buildWhatsAppOrderConfirmUrl
   } = useStore();
 
   const [selectedReceiptOrder, setSelectedReceiptOrder] = useState<ConfirmedOrder | null>(null);
+  const [isEditingAddress, setIsEditingAddress] = useState(false);
+  const [addressForm, setAddressForm] = useState({
+    fullName: '',
+    phone: '',
+    addressLine1: '',
+    landmark: '',
+    city: '',
+    state: 'Maharashtra',
+    pinCode: ''
+  });
+  const [savingAddress, setSavingAddress] = useState(false);
+  const [addressFeedback, setAddressFeedback] = useState<{
+    ok: boolean;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!currentCustomer) {
-      navigate('/account/login', { replace: true });
+      navigate('/login?redirect=/orders', { replace: true });
+    } else {
+      setAddressForm({
+        fullName: currentCustomer.fullName || '',
+        phone: currentCustomer.phone || '',
+        addressLine1: currentCustomer.address || '',
+        landmark: currentCustomer.landmark || '',
+        city: currentCustomer.city || '',
+        state: currentCustomer.state || 'Maharashtra',
+        pinCode: currentCustomer.pincode || ''
+      });
     }
   }, [currentCustomer, navigate]);
 
@@ -260,6 +98,7 @@ export const CustomerAccountPage: React.FC = () => {
     const orderEmail = (order.email || '').trim().toLowerCase();
     const orderPhone = (order.phone || '').replace(/\D/g, '').slice(-10);
     return (
+      (order.userId && order.userId === currentCustomer.id) ||
       (cleanCustomerEmail && orderEmail === cleanCustomerEmail) ||
       (cleanCustomerPhone && orderPhone === cleanCustomerPhone)
     );
@@ -267,12 +106,31 @@ export const CustomerAccountPage: React.FC = () => {
 
   const handleSignOut = async () => {
     await logoutCustomer();
-    navigate('/account/login');
+    navigate('/login');
   };
+
+  const handleSaveAddress = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAddressFeedback(null);
+    setSavingAddress(true);
+    try {
+      const res = await saveCustomerAddress(addressForm);
+      setAddressFeedback(res);
+      if (res.ok) {
+        setIsEditingAddress(false);
+      }
+    } finally {
+      setSavingAddress(false);
+    }
+  };
+
+  const hasSavedAddress = Boolean(
+    currentCustomer.address && currentCustomer.city && currentCustomer.pincode
+  );
 
   return (
     <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-10 lg:py-16">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-8 space-y-10">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-8 space-y-8">
         {/* Top Patron Welcome Banner */}
         <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 luxury-shadow">
           <div className="flex items-start sm:items-center gap-4">
@@ -281,7 +139,7 @@ export const CustomerAccountPage: React.FC = () => {
             </div>
             <div>
               <p className="text-xs font-semibold uppercase tracking-widest text-[#9A752C]">
-                Private Patron Account
+                My Account &amp; Orders
               </p>
               <h1 className="font-serif-luxury text-3xl sm:text-4xl font-bold text-[#1A1513] mt-0.5">
                 Welcome, {currentCustomer.fullName}
@@ -312,9 +170,184 @@ export const CustomerAccountPage: React.FC = () => {
               className="px-4 py-2.5 bg-white hover:bg-red-50 border border-[#E6DCB8] text-red-700 text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 transition-colors cursor-pointer min-h-[44px]"
             >
               <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
+              <span>Logout</span>
             </button>
           </div>
+        </div>
+
+        {/* Saved Shipping Address Card */}
+        <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-7 space-y-4 luxury-shadow">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E6DCB8]">
+            <div className="flex items-center gap-2.5">
+              <MapPin className="w-5 h-5 text-[#9A752C]" />
+              <div>
+                <h2 className="font-serif-luxury text-xl font-bold text-[#1A1513]">
+                  Saved Delivery Address
+                </h2>
+                <p className="text-xs text-[#524E48]">
+                  Automatically pre-filled at checkout for faster ordering.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditingAddress((v) => !v);
+                setAddressFeedback(null);
+              }}
+              className="px-3.5 py-2 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#C5A059] text-xs font-semibold text-[#1A1513] rounded flex items-center gap-1.5 cursor-pointer"
+            >
+              <Edit3 className="w-3.5 h-3.5 text-[#9A752C]" />
+              <span>{isEditingAddress ? 'Cancel' : hasSavedAddress ? 'Edit Address' : 'Add Address'}</span>
+            </button>
+          </div>
+
+          {addressFeedback && (
+            <div
+              className={`p-3 rounded text-xs font-medium flex items-center gap-2 ${
+                addressFeedback.ok
+                  ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+                  : 'bg-red-50 border border-red-200 text-red-800'
+              }`}
+            >
+              {addressFeedback.ok ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{addressFeedback.message}</span>
+            </div>
+          )}
+
+          {isEditingAddress ? (
+            <form onSubmit={handleSaveAddress} className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={addressForm.fullName}
+                  onChange={(e) => setAddressForm((p) => ({ ...p, fullName: e.target.value }))}
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  10-Digit Mobile *
+                </label>
+                <input
+                  type="tel"
+                  required
+                  maxLength={10}
+                  value={addressForm.phone}
+                  onChange={(e) =>
+                    setAddressForm((p) => ({
+                      ...p,
+                      phone: e.target.value.replace(/\D/g, '').slice(0, 10)
+                    }))
+                  }
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  House / Flat No., Building &amp; Street Address *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={addressForm.addressLine1}
+                  onChange={(e) => setAddressForm((p) => ({ ...p, addressLine1: e.target.value }))}
+                  placeholder="Enter complete delivery address"
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  Landmark (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={addressForm.landmark}
+                  onChange={(e) => setAddressForm((p) => ({ ...p, landmark: e.target.value }))}
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  6-Digit PIN Code *
+                </label>
+                <input
+                  type="text"
+                  required
+                  maxLength={6}
+                  value={addressForm.pinCode}
+                  onChange={(e) =>
+                    setAddressForm((p) => ({
+                      ...p,
+                      pinCode: e.target.value.replace(/\D/g, '').slice(0, 6)
+                    }))
+                  }
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">
+                  City / District *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={addressForm.city}
+                  onChange={(e) => setAddressForm((p) => ({ ...p, city: e.target.value }))}
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-[#524E48] mb-1">State *</label>
+                <select
+                  value={addressForm.state}
+                  onChange={(e) => setAddressForm((p) => ({ ...p, state: e.target.value }))}
+                  className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                >
+                  {INDIAN_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="sm:col-span-2 flex justify-end pt-2">
+                <button
+                  type="submit"
+                  disabled={savingAddress}
+                  className="px-6 py-2.5 gold-foil-btn text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer disabled:opacity-60"
+                >
+                  {savingAddress ? 'Saving...' : 'Save Shipping Address'}
+                </button>
+              </div>
+            </form>
+          ) : hasSavedAddress ? (
+            <div className="text-sm text-[#524E48] space-y-1">
+              <p className="font-semibold text-[#1A1513]">
+                {currentCustomer.fullName} · +91 {currentCustomer.phone}
+              </p>
+              <p>
+                {currentCustomer.address}
+                {currentCustomer.landmark ? `, Near ${currentCustomer.landmark}` : ''}
+              </p>
+              <p>
+                {currentCustomer.city}, {currentCustomer.state} —{' '}
+                <span className="font-mono-tabular font-semibold text-[#1A1513]">
+                  {currentCustomer.pincode}
+                </span>
+              </p>
+            </div>
+          ) : (
+            <p className="text-xs text-[#524E48]">
+              No saved delivery address yet. Add your address here or it will be saved automatically on your next order.
+            </p>
+          )}
         </div>
 
         {/* My Orders History */}
@@ -337,15 +370,14 @@ export const CustomerAccountPage: React.FC = () => {
                 No Orders Recorded Yet
               </h3>
               <p className="text-sm text-[#524E48] max-w-md mx-auto">
-                Orders placed using <strong className="text-[#1A1513]">{currentCustomer.email}</strong> or{' '}
-                <strong className="text-[#1A1513]">+91 {currentCustomer.phone}</strong> will automatically appear here with instant receipt downloads.
+                Orders placed while signed into your account (<strong className="text-[#1A1513]">{currentCustomer.email}</strong>) will automatically appear here with instant receipt downloads.
               </p>
               <div className="pt-2">
                 <Link
                   to="/shop"
                   className="inline-flex items-center gap-2 px-6 py-3 gold-foil-btn text-white text-xs font-semibold uppercase tracking-wider rounded"
                 >
-                  <span>Discover Our 83 Fragrances</span>
+                  <span>Discover Our Luxury Fragrances</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
@@ -389,7 +421,9 @@ export const CustomerAccountPage: React.FC = () => {
                           <strong className="text-[#1A1513]">
                             {order.paymentMethod === 'COD'
                               ? 'Cash on Delivery (COD)'
-                              : 'Razorpay Online (Paid)'}
+                              : order.paymentStatus === 'Paid'
+                              ? 'Razorpay Online (Paid)'
+                              : 'Razorpay Online (Pending)'}
                           </strong>{' '}
                           ({order.paymentStatus})
                           {order.paymentId && (

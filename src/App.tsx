@@ -15,6 +15,7 @@ import { ProductDetailPage } from './pages/ProductDetailPage';
 import { CheckoutPage } from './pages/CheckoutPage';
 import { AboutPage, FaqPage, ContactPage, PolicyPage } from './pages/StaticPages';
 import { CustomerAuthPage, CustomerAccountPage } from './pages/CustomerAccountPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
@@ -37,10 +38,12 @@ const ScrollAndSeoManager: React.FC = () => {
       document.title = `${slugTitle} — Extrait de Parfum | AL AZHAR PERFUMES`;
     } else if (pathname === '/checkout') {
       document.title = 'Royal Concierge Checkout | AL AZHAR PERFUMES';
-    } else if (pathname === '/account') {
-      document.title = 'My Patron Account & Order Receipts | AL AZHAR PERFUMES';
-    } else if (pathname === '/account/login') {
-      document.title = 'Patron Sign In & Registration | AL AZHAR PERFUMES';
+    } else if (pathname === '/orders' || pathname === '/account' || pathname === '/track-order') {
+      document.title = 'My Account & Order History | AL AZHAR PERFUMES';
+    } else if (pathname === '/login' || pathname === '/account/login') {
+      document.title = 'Customer Sign In & Registration | AL AZHAR PERFUMES';
+    } else if (pathname === '/reset-password') {
+      document.title = 'Reset Password | AL AZHAR PERFUMES';
     } else if (pathname === '/privacy-policy') {
       document.title = 'Privacy Policy | AL AZHAR PERFUMES';
     } else if (pathname === '/terms-and-conditions') {
@@ -147,7 +150,10 @@ export default function App() {
                 <Route path="/faq" element={<FaqPage />} />
                 <Route path="/contact" element={<ContactPage />} />
 
-                {/* Customer Account & Order History Routes */}
+                {/* Customer Authentication, Password Reset & Order History Routes */}
+                <Route path="/login" element={<CustomerAuthPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/orders" element={<CustomerAccountPage />} />
                 <Route path="/account" element={<CustomerAccountPage />} />
                 <Route path="/account/login" element={<CustomerAuthPage />} />
                 <Route path="/track-order" element={<CustomerAccountPage />} />

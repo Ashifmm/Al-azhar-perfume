@@ -45,11 +45,11 @@ export const Footer: React.FC = () => {
                 <span>@alazharperfumes.official</span>
               </a>
               <Link
-                to={currentCustomer ? '/account' : '/account/login'}
+                to={currentCustomer ? '/orders' : '/login'}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1A1513] hover:text-[#9A752C]"
               >
                 <User className="w-3.5 h-3.5 text-[#9A752C]" />
-                <span>{currentCustomer ? 'My Patron Account' : 'Customer Sign In'}</span>
+                <span>{currentCustomer ? 'My Account & Orders' : 'Customer Sign In'}</span>
               </Link>
             </div>
           </div>

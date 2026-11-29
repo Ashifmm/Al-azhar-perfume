@@ -9,7 +9,8 @@ import {
   User,
   ChevronDown,
   Sparkles,
-  Droplets
+  Droplets,
+  LogOut
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import {
@@ -28,7 +29,8 @@ export const Navbar: React.FC = React.memo(() => {
     isSearchOpen,
     setIsSearchOpen,
     formatINR,
-    currentCustomer
+    currentCustomer,
+    logoutCustomer
   } = useStore();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobilePerfumesExpanded, setMobilePerfumesExpanded] = useState(true);
@@ -98,7 +100,13 @@ export const Navbar: React.FC = React.memo(() => {
     }
   };
 
-  const customerTargetRoute = currentCustomer ? '/account' : '/account/login';
+  const customerTargetRoute = currentCustomer ? '/orders' : '/login';
+
+  const handleNavLogout = async () => {
+    setMobileMenuOpen(false);
+    await logoutCustomer();
+    navigate('/');
+  };
 
   return (
     <>
@@ -315,15 +323,28 @@ export const Navbar: React.FC = React.memo(() => {
 
             <Link
               to={customerTargetRoute}
-              aria-label={currentCustomer ? 'My Account' : 'Sign In'}
-              title={currentCustomer ? `Account (${currentCustomer.fullName})` : 'Customer Sign In'}
+              aria-label={currentCustomer ? 'My Orders' : 'Sign In'}
+              title={currentCustomer ? `My Account / Orders (${currentCustomer.fullName})` : 'Customer Sign In'}
               className="min-w-[42px] min-h-[42px] px-2 flex items-center justify-center gap-1.5 text-[#1A1513] hover:text-[#C5A059] transition-colors rounded"
             >
               <User className="w-5 h-5 text-[#9A752C]" />
-              <span className="hidden xl:inline text-xs font-semibold text-[#1A1513]">
-                {currentCustomer ? currentCustomer.fullName.split(' ')[0] : 'Sign In'}
+              <span className="hidden lg:inline text-xs font-semibold text-[#1A1513] whitespace-nowrap">
+                {currentCustomer ? 'My Orders' : 'Sign In'}
               </span>
             </Link>
+
+            {currentCustomer && (
+              <button
+                type="button"
+                onClick={handleNavLogout}
+                aria-label="Logout"
+                title="Sign Out"
+                className="hidden sm:flex min-h-[42px] px-2.5 items-center justify-center gap-1 text-xs font-semibold text-[#524E48] hover:text-red-700 transition-colors rounded cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+                <span className="hidden xl:inline">Logout</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -386,7 +407,7 @@ export const Navbar: React.FC = React.memo(() => {
               </div>
 
               {/* Customer Account / Sign In Card inside Mobile Drawer */}
-              <div className="mt-4">
+              <div className="mt-4 space-y-2">
                 <Link
                   to={customerTargetRoute}
                   onClick={() => setMobileMenuOpen(false)}
@@ -399,18 +420,28 @@ export const Navbar: React.FC = React.memo(() => {
                     <div>
                       <span className="text-xs font-bold uppercase tracking-wider text-[#1A1513] block">
                         {currentCustomer
-                          ? `My Account (${currentCustomer.fullName.split(' ')[0]})`
-                          : 'Patron Sign In / Register'}
+                          ? `My Orders (${currentCustomer.fullName.split(' ')[0]})`
+                          : 'Sign In / Create Account'}
                       </span>
                       <span className="text-[11px] text-[#524E48] block">
                         {currentCustomer
-                          ? 'View Order History & Receipts'
-                          : 'Track Orders & Download Receipts'}
+                          ? 'View Order History & Saved Address'
+                          : 'Track Orders & Save Shipping Details'}
                       </span>
                     </div>
                   </div>
                   <ArrowRight className="w-4 h-4 text-[#9A752C] shrink-0" />
                 </Link>
+                {currentCustomer && (
+                  <button
+                    type="button"
+                    onClick={handleNavLogout}
+                    className="w-full py-2.5 px-3 rounded border border-[#E6DCB8] bg-white hover:bg-red-50 text-red-700 text-xs font-semibold uppercase tracking-wider flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>Logout</span>
+                  </button>
+                )}
               </div>
 
               {/* Primary Navigation Links with Expandable Perfumes & Attars Sub-Categories */}

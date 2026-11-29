@@ -454,7 +454,7 @@ export const PolicyPage: React.FC<{ forcedPolicy?: 'privacy' | 'terms' | 'shippi
         },
         {
           heading: '4. Live Order Tracking',
-          body: `Patrons can view real-time order status inside the "My Account" portal (/account) or request instant courier tracking updates on WhatsApp at +91 ${storeSettings.whatsapp_number}.`
+          body: `Patrons can view real-time order status inside the "My Orders" portal (/orders) or request instant courier tracking updates on WhatsApp at +91 ${storeSettings.whatsapp_number}.`
         }
       ]
     },

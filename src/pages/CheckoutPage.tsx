@@ -10,13 +10,15 @@ import {
   MessageCircle,
   Printer,
   User,
-  AlertCircle
+  AlertCircle,
+  Lock
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { INDIAN_STATES } from '../data/perfumes';
 import { ShippingAddress, ConfirmedOrder, PaymentMethodType } from '../types/perfume';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
+import { CustomerAuthCard } from '../components/CustomerAuthCard';
 
 export const CheckoutPage: React.FC = () => {
   const [searchParams] = useSearchParams();
@@ -50,11 +52,11 @@ export const CheckoutPage: React.FC = () => {
     fullName: currentCustomer?.fullName || '',
     phone: currentCustomer?.phone || '',
     email: currentCustomer?.email || '',
-    addressLine1: '',
-    landmark: '',
-    pinCode: '',
-    city: '',
-    state: 'Maharashtra'
+    addressLine1: currentCustomer?.address || '',
+    landmark: currentCustomer?.landmark || '',
+    pinCode: currentCustomer?.pincode || '',
+    city: currentCustomer?.city || '',
+    state: currentCustomer?.state || 'Maharashtra'
   });
 
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>(() =>
@@ -187,14 +189,22 @@ export const CheckoutPage: React.FC = () => {
     }
   }, [isRazorpayEnabled, isCodEnabled]);
 
-  // Auto-fill Name, Email, and Phone whenever currentCustomer logs in
+  // Auto-fill contact & saved shipping address whenever currentCustomer signs in or loads
   useEffect(() => {
     if (currentCustomer) {
       setAddress((prev) => ({
         ...prev,
-        fullName: prev.fullName || currentCustomer.fullName,
-        email: prev.email || currentCustomer.email,
-        phone: prev.phone || currentCustomer.phone
+        fullName: prev.fullName || currentCustomer.fullName || '',
+        email: prev.email || currentCustomer.email || '',
+        phone: prev.phone || currentCustomer.phone || '',
+        addressLine1: prev.addressLine1 || currentCustomer.address || '',
+        landmark: prev.landmark || currentCustomer.landmark || '',
+        city: prev.city || currentCustomer.city || '',
+        state:
+          prev.state && prev.state !== 'Maharashtra'
+            ? prev.state
+            : currentCustomer.state || prev.state || 'Maharashtra',
+        pinCode: prev.pinCode || currentCustomer.pincode || ''
       }));
     }
   }, [currentCustomer]);
@@ -257,6 +267,11 @@ export const CheckoutPage: React.FC = () => {
       pinCode: cleanedPin
     };
 
+    if (!currentCustomer) {
+      setFormError('Please sign in or create an account before placing your order.');
+      return;
+    }
+
     if (paymentMethod === 'COD') {
       if (!isCodEnabled) {
         setFormError('Cash on Delivery is currently disabled. Please select Online Payment.');
@@ -268,6 +283,8 @@ export const CheckoutPage: React.FC = () => {
         const order = await placeOrder(normalizedAddress, 'COD');
         setConfirmedOrderState(order);
         window.scrollTo(0, 0);
+      } catch (err: any) {
+        setFormError(err?.message || 'Unable to place your order. Please try again.');
       } finally {
         submitLockRef.current = false;
         setIsSubmitting(false);
@@ -379,8 +396,11 @@ export const CheckoutPage: React.FC = () => {
     }
   };
 
+  const isReturningFromPayment =
+    searchParams.get('payment_success') === 'true' && Boolean(searchParams.get('order_id'));
+
   // Loading state while verifying return redirect from Razorpay Hosted Payment page
-  if (isConfirmingReturn) {
+  if (isConfirmingReturn || isReturningFromPayment) {
     return (
       <div className="bg-[#FAF9F6] min-h-[70vh] text-[#1A1513] flex flex-col items-center justify-center p-8 text-center space-y-4">
         <div className="w-10 h-10 rounded-full border-2 border-[#C5A059] border-t-transparent animate-spin" />
@@ -514,11 +534,11 @@ export const CheckoutPage: React.FC = () => {
             </a>
 
             <Link
-              to="/account"
+              to="/orders"
               className="px-5 py-3.5 bg-white hover:bg-[#FAF9F6] border border-[#E6DCB8] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-1.5 transition-colors"
             >
               <User className="w-4 h-4 text-[#9A752C]" />
-              <span>View in My Account</span>
+              <span>View in My Orders</span>
             </Link>
           </div>
         </div>
@@ -568,25 +588,61 @@ export const CheckoutPage: React.FC = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-          {/* Left Column: Indian Address & Payment Form */}
-          <form onSubmit={handleSubmitOrder} className="lg:col-span-7 space-y-8">
-            {formError && (
-              <div className="p-4 rounded bg-red-50 border border-red-300 text-xs text-red-800 font-medium">
-                {formError}
+          {/* Left Column: Require Login Gate OR Indian Address & Payment Form */}
+          {!currentCustomer ? (
+            <div className="lg:col-span-7 space-y-6">
+              <div className="p-4 sm:p-5 rounded-lg bg-[#F8F5EE] border border-[#C5A059] flex items-start gap-3">
+                <Lock className="w-5 h-5 text-[#9A752C] shrink-0 mt-0.5" />
+                <div className="text-xs text-[#524E48] space-y-1">
+                  <p className="font-semibold text-sm text-[#1A1513]">
+                    Sign In Required to Place Your Order
+                  </p>
+                  <p>
+                    Your shopping bag ({cart.reduce((a, b) => a + b.quantity, 0)} item
+                    {cart.reduce((a, b) => a + b.quantity, 0) === 1 ? '' : 's'}) is safely preserved. Sign in with your email or 10-digit mobile number, or create a free account in seconds so your shipping details and order receipts are saved permanently.
+                  </p>
+                </div>
               </div>
-            )}
 
-            {/* Step 1: Patron Contact & Indian Shipping Address */}
-            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-5 luxury-shadow">
-              <div className="flex items-center justify-between pb-3 border-b border-[#E6DCB8]">
-                <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
-                  01. Delivery Destination (India)
-                </h2>
-                <span className="text-xs font-semibold text-[#9A752C] flex items-center gap-1.5">
-                  <Truck className="w-4 h-4" />
-                  Insured White-Glove Courier
+              <CustomerAuthCard
+                eyebrow="Step 1 · Account Verification"
+                title="Sign In or Create a Free Account"
+                subtitle="Sign in with your Email or 10-digit Mobile Number to unlock instant checkout and permanent order tracking."
+                showCrest={false}
+                showFooterShopLink={false}
+              />
+            </div>
+          ) : (
+            <form onSubmit={handleSubmitOrder} className="lg:col-span-7 space-y-8">
+              <div className="p-4 rounded-lg bg-[#F8F5EE] border border-[#E6DCB8] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 text-[#1A1513]">
+                  <User className="w-4 h-4 text-[#9A752C]" />
+                  <span>
+                    Signed in as <strong>{currentCustomer.fullName}</strong> ({currentCustomer.email})
+                  </span>
+                </div>
+                <span className="text-[#9A752C] font-medium">
+                  Shipping address &amp; order saved to your account
                 </span>
               </div>
+
+              {formError && (
+                <div className="p-4 rounded bg-red-50 border border-red-300 text-xs text-red-800 font-medium">
+                  {formError}
+                </div>
+              )}
+
+              {/* Step 1: Patron Contact & Indian Shipping Address */}
+              <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-5 luxury-shadow">
+                <div className="flex items-center justify-between pb-3 border-b border-[#E6DCB8]">
+                  <h2 className="font-serif-luxury text-2xl font-bold text-[#1A1513]">
+                    01. Delivery Destination (India)
+                  </h2>
+                  <span className="text-xs font-semibold text-[#9A752C] flex items-center gap-1.5">
+                    <Truck className="w-4 h-4" />
+                    Insured White-Glove Courier
+                  </span>
+                </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="sm:col-span-2">
@@ -820,6 +876,7 @@ export const CheckoutPage: React.FC = () => {
               </button>
             </div>
           </form>
+          )}
 
           {/* Right Column: Order Summary & Privilege Code */}
           <aside className="lg:col-span-5 bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-8 space-y-6 lg:sticky lg:top-28 luxury-shadow">

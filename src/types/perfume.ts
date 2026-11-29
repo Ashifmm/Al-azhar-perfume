@@ -180,6 +180,7 @@ export interface ConfirmedOrderItem {
 
 export interface ConfirmedOrder {
   id: string;
+  userId?: string;
   orderNumber: string;
   createdAt: string;
   customerName: string;
@@ -235,6 +236,11 @@ export interface CustomerProfile {
   fullName: string;
   email: string;
   phone: string;
+  address?: string;
+  landmark?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
   createdAt: string;
 }
 
