@@ -21,7 +21,8 @@ import studioFlacon100mlAsset from '../assets/images/studio_flacon_100ml_1794852
 import studioFlaconAttarAsset from '../assets/images/studio_flacon_attar_1794852134060.jpg';
 
 export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
-  razorpay_key_id: 'rzp_live_U5haQIpKC8ydBP',
+  razorpay_key_id:
+    String(import.meta.env?.VITE_RAZORPAY_KEY_ID ?? '').trim() || 'rzp_live_U5haQIpKC8ydBP',
   enable_razorpay: true,
   enable_cod: true
 };
