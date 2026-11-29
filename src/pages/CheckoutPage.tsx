@@ -209,9 +209,12 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
-    const activeKeyId =
-      (paymentSettings?.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
-      'rzp_live_U5haQIpKC8ydBP';
+    const rawConfiguredKey = (paymentSettings?.razorpay_key_id || '')
+      .replace(/\s+/g, '')
+      .trim();
+    const activeKeyId = rawConfiguredKey.startsWith('rzp_')
+      ? rawConfiguredKey
+      : 'rzp_live_U5haQIpKC8ydBP';
     const amountInPaise = Math.max(100, Math.round(Number(totalAmount) * 100));
     const cleanContact = normalizedAddress.phone.replace(/\D/g, '').slice(-10);
     const rawEmail = normalizedAddress.email.trim();
@@ -230,38 +233,49 @@ export const CheckoutPage: React.FC = () => {
         .trim() || 'AL AZHAR PERFUMES';
 
     try {
-      const orderResponse = await fetch('/api/create-razorpay-order', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          amount: totalAmount,
-          receipt: `azhar_${Date.now()}`
-        })
-      });
+      let validOrderId: string | null = null;
+      let resolvedAmount = amountInPaise;
 
-      const orderData = (await orderResponse.json().catch(() => ({}))) as {
-        orderId?: string;
-        amount?: number;
-        currency?: string;
-        error?: string;
-      };
+      try {
+        const orderResponse = await fetch('/api/create-razorpay-order', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({
+            amount: totalAmount,
+            receipt: `azhar_${Date.now()}`
+          })
+        });
 
-      if (!orderResponse.ok || !orderData?.orderId) {
-        setIsSubmitting(false);
-        setFormError(
-          orderData?.error ||
-            `Unable to create Razorpay order (HTTP ${orderResponse.status}). Please try again or choose Cash on Delivery.`
-        );
-        return;
+        const contentType = (orderResponse.headers.get('content-type') || '').toLowerCase();
+        if (orderResponse.ok && contentType.includes('application/json')) {
+          const orderData = (await orderResponse.json().catch(() => null)) as {
+            orderId?: unknown;
+            amount?: unknown;
+          } | null;
+
+          if (
+            orderData &&
+            typeof orderData.orderId === 'string' &&
+            orderData.orderId.trim().startsWith('order_')
+          ) {
+            validOrderId = orderData.orderId.trim();
+            const parsedApiAmount = Math.round(Number(orderData.amount));
+            if (Number.isFinite(parsedApiAmount) && parsedApiAmount >= 100) {
+              resolvedAmount = parsedApiAmount;
+            }
+          }
+        }
+      } catch {
+        // Omit order_id and fall back to Standard Checkout cleanly
       }
 
       const razorpayOptions: Record<string, any> = {
         key: activeKeyId,
-        amount: Number(orderData.amount) || amountInPaise,
-        currency: orderData.currency || 'INR',
-        order_id: orderData.orderId,
+        amount: Math.max(100, Math.round(Number(resolvedAmount))),
+        currency: 'INR',
         name: cleanStoreName,
         description: 'Luxury Extrait de Parfum and Pure Royal Attars',
         prefill: {
@@ -296,6 +310,10 @@ export const CheckoutPage: React.FC = () => {
           }
         }
       };
+
+      if (validOrderId) {
+        razorpayOptions.order_id = validOrderId;
+      }
 
       const rzp = new window.Razorpay(razorpayOptions);
 
