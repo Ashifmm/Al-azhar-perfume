@@ -326,6 +326,13 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
+    if (!pathname.startsWith('/api/')) {
+      if (env?.ASSETS) {
+        return env.ASSETS.fetch(request);
+      }
+      return new Response('Not Found', { status: 404 });
+    }
+
     if (
       pathname === '/api/create-payment-link' ||
       pathname === '/api/create-razorpay-link'
@@ -353,14 +360,6 @@ export default {
       return handleCreateRazorpayOrder(request, env || {});
     }
 
-    if (pathname.startsWith('/api/')) {
-      return jsonResponse({ error: 'API route not found.' }, 404);
-    }
-
-    if (env?.ASSETS) {
-      return env.ASSETS.fetch(request);
-    }
-
-    return new Response('Not Found', { status: 404 });
+    return jsonResponse({ error: 'API route not found.' }, 404);
   }
 };

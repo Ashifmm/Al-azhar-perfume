@@ -65,47 +65,111 @@ const ScrollAndSeoManager: React.FC = () => {
   return null;
 };
 
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  ErrorBoundaryState
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false, errorMessage: '' };
+  }
+
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    const message =
+      error instanceof Error ? error.message : 'An unexpected rendering error occurred.';
+    return { hasError: true, errorMessage: message };
+  }
+
+  override componentDidCatch(error: unknown) {
+    console.error('Storefront error boundary caught:', error);
+  }
+
+  override render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-[#FAF9F6] text-[#1A1513] px-6 py-12">
+          <div className="max-w-md w-full bg-white border border-[#C5A059] rounded-lg p-8 text-center space-y-4">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#9A752C]">
+              AL AZHAR PERFUMES
+            </p>
+            <h1 className="font-serif text-2xl font-bold text-[#1A1513]">
+              We encountered a temporary issue
+            </h1>
+            <p className="text-sm text-[#524E48]">
+              {this.state.errorMessage || 'Please refresh the page to continue browsing.'}
+            </p>
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-5 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded cursor-pointer"
+              >
+                Reload Page
+              </button>
+              <a
+                href="/"
+                className="px-5 py-2.5 bg-[#F8F5EE] border border-[#E6DCB8] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded"
+              >
+                Return Home
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <StoreProvider>
-      <Router>
-        <ScrollAndSeoManager />
-        <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1A1513] overflow-x-hidden">
-          <Navbar />
-          <CartDrawer />
-          <main className="flex-1 overflow-x-hidden">
-            <Routes>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/shop" element={<CatalogPage />} />
-              <Route path="/collections" element={<CatalogPage />} />
-              <Route path="/product/:slug" element={<ProductDetailPage />} />
-              <Route path="/checkout" element={<CheckoutPage />} />
-              <Route path="/about" element={<AboutPage />} />
-              <Route path="/faq" element={<FaqPage />} />
-              <Route path="/contact" element={<ContactPage />} />
+    <AppErrorBoundary>
+      <StoreProvider>
+        <Router>
+          <ScrollAndSeoManager />
+          <div className="min-h-screen flex flex-col bg-[#FAF9F6] text-[#1A1513] overflow-x-hidden">
+            <Navbar />
+            <CartDrawer />
+            <main className="flex-1 overflow-x-hidden">
+              <Routes>
+                <Route path="/" element={<HomePage />} />
+                <Route path="/shop" element={<CatalogPage />} />
+                <Route path="/collections" element={<CatalogPage />} />
+                <Route path="/product/:slug" element={<ProductDetailPage />} />
+                <Route path="/checkout" element={<CheckoutPage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/faq" element={<FaqPage />} />
+                <Route path="/contact" element={<ContactPage />} />
 
-              {/* Customer Account & Order History Routes */}
-              <Route path="/account" element={<CustomerAccountPage />} />
-              <Route path="/account/login" element={<CustomerAuthPage />} />
-              <Route path="/track-order" element={<CustomerAccountPage />} />
+                {/* Customer Account & Order History Routes */}
+                <Route path="/account" element={<CustomerAccountPage />} />
+                <Route path="/account/login" element={<CustomerAuthPage />} />
+                <Route path="/track-order" element={<CustomerAccountPage />} />
 
-              {/* 4 Legal & Razorpay Compliance Policy Routes */}
-              <Route path="/privacy-policy" element={<PolicyPage forcedPolicy="privacy" />} />
-              <Route path="/terms-and-conditions" element={<PolicyPage forcedPolicy="terms" />} />
-              <Route path="/shipping-policy" element={<PolicyPage forcedPolicy="shipping" />} />
-              <Route path="/refund-policy" element={<PolicyPage forcedPolicy="refund" />} />
-              <Route path="/policies/:policyType" element={<PolicyPage />} />
+                {/* 4 Legal & Razorpay Compliance Policy Routes */}
+                <Route path="/privacy-policy" element={<PolicyPage forcedPolicy="privacy" />} />
+                <Route path="/terms-and-conditions" element={<PolicyPage forcedPolicy="terms" />} />
+                <Route path="/shipping-policy" element={<PolicyPage forcedPolicy="shipping" />} />
+                <Route path="/refund-policy" element={<PolicyPage forcedPolicy="refund" />} />
+                <Route path="/policies/:policyType" element={<PolicyPage />} />
 
-              {/* Admin Portal Routes */}
-              <Route path="/admin/login" element={<AdminLoginPage />} />
-              <Route path="/admin" element={<AdminDashboardPage />} />
-              <Route path="/admin/*" element={<AdminDashboardPage />} />
-              <Route path="*" element={<HomePage />} />
-            </Routes>
-          </main>
-          <Footer />
-        </div>
-      </Router>
-    </StoreProvider>
+                {/* Admin Portal Routes */}
+                <Route path="/admin/login" element={<AdminLoginPage />} />
+                <Route path="/admin" element={<AdminDashboardPage />} />
+                <Route path="/admin/*" element={<AdminDashboardPage />} />
+                <Route path="*" element={<HomePage />} />
+              </Routes>
+            </main>
+            <Footer />
+          </div>
+        </Router>
+      </StoreProvider>
+    </AppErrorBoundary>
   );
 }
