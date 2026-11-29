@@ -31,7 +31,11 @@ import {
   HERO_IMAGE,
   resolvePerfumeImageUrl
 } from '../data/perfumes';
-import { supabase } from '../lib/supabase';
+import {
+  supabase,
+  isSupabaseConfigured,
+  SUPABASE_CONFIG_ERROR
+} from '../lib/supabase';
 import {
   initializeAndSeedDatabase,
   InitDatabaseResult
@@ -672,6 +676,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const refreshStoreData = useCallback(async () => {
     setIsLoadingData(true);
     try {
+      if (!isSupabaseConfigured) {
+        setSupabaseConnected(false);
+        setCloudSyncError(
+          SUPABASE_CONFIG_ERROR ||
+            'Supabase environment variables are missing. Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
+        );
+        setAllPerfumesAdmin([]);
+        return;
+      }
+
+      // Check current Supabase Auth session (orders/profiles are only fetched when authenticated)
+      let hasAuthenticatedSession = false;
+      try {
+        const { data: sessionRes } = await withTimeout(
+          supabase.auth.getSession(),
+          5000,
+          'Auth session check'
+        );
+        hasAuthenticatedSession = Boolean(sessionRes?.session?.user);
+      } catch {
+        hasAuthenticatedSession = false;
+      }
+
       // Run one-time cloud migration check (only seeds if `catalog_seeded` is false AND `products` is empty)
       let health: InitDatabaseResult | null = null;
       try {
@@ -870,8 +897,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
 
-      // 5. Fetch orders directly from Supabase `orders` table (never override with stale localStorage)
-      if (!health || isTableLiveInCloud(health, 'orders')) {
+      // 5. Fetch orders directly from Supabase `orders` table ONLY when authenticated
+      if (hasAuthenticatedSession && (!health || isTableLiveInCloud(health, 'orders'))) {
         try {
           const { data: ordersData, error: ordersErr } = await withTimeout(
             supabase
@@ -941,8 +968,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
 
-      // 6. Fetch customer profiles directly from Supabase `profiles` table
-      if (!health || isTableLiveInCloud(health, 'profiles')) {
+      // 6. Fetch customer profiles directly from Supabase `profiles` table ONLY when authenticated
+      if (hasAuthenticatedSession && (!health || isTableLiveInCloud(health, 'profiles'))) {
         try {
           const { data: profilesData, error: profilesErr } = await withTimeout(
             supabase
@@ -1031,6 +1058,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Live Cross-Device Realtime Sync Listener (Mobile <-> Tablet <-> Laptop)
   useEffect(() => {
+    if (!isSupabaseConfigured) {
+      return;
+    }
+
     let syncTimer: ReturnType<typeof setTimeout> | null = null;
     const scheduleRefresh = () => {
       if (syncTimer) clearTimeout(syncTimer);
@@ -1050,9 +1081,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .on('postgres_changes', { event: '*', schema: 'public', table: 'coupons' }, scheduleRefresh)
       .subscribe();
 
+    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        scheduleRefresh();
+      } else if (event === 'SIGNED_OUT') {
+        setCurrentCustomer(null);
+        setOrders([]);
+        setCustomers([]);
+      }
+    });
+
     return () => {
       if (syncTimer) clearTimeout(syncTimer);
       supabase.removeChannel(channel);
+      authSub.subscription.unsubscribe();
     };
   }, [refreshStoreData]);
 
@@ -1411,16 +1453,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ): Promise<ConfirmedOrder | null> => {
     const cleanOrderId = String(orderId || '').trim();
     const cleanPaymentId = String(razorpayPaymentId || '').trim();
-    if (!cleanOrderId) return null;
+    if (!cleanOrderId || !cleanPaymentId) return null;
+
+    // Prevent duplicate use of the same paymentId on a different order
+    const conflictingOrder = orders.find(
+      (o) => o.paymentId && o.paymentId === cleanPaymentId && o.id !== cleanOrderId
+    );
+    if (conflictingOrder) {
+      return null;
+    }
 
     try {
       const updatePayload: Record<string, unknown> = {
         payment_status: 'Paid',
-        status: 'Confirmed'
+        status: 'Confirmed',
+        payment_id: cleanPaymentId
       };
-      if (cleanPaymentId) {
-        updatePayload.payment_id = cleanPaymentId;
-      }
 
       let { error: updateErr } = await supabase
         .from('orders')
@@ -1441,7 +1489,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         updateErr = fallbackRes.error;
       }
 
-      if (updateErr) {
+      if (updateErr && !/row-level security|permission denied|42501/i.test(updateErr.message || '')) {
         setCloudSyncError(`Order Payment Update Error: ${updateErr.message}`);
       } else {
         setCloudSyncError(null);
@@ -1511,13 +1559,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
         setLastOrder(confirmed);
         clearCart();
+        try {
+          sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
+        } catch {
+          // ignore
+        }
         return confirmed;
       }
     } catch (err: any) {
       setCloudSyncError(err?.message || 'Unable to confirm Razorpay payment in Supabase');
     }
 
-    const existingLocal = orders.find((o) => o.id === cleanOrderId);
+    let existingLocal = orders.find((o) => o.id === cleanOrderId);
+    if (!existingLocal) {
+      try {
+        const cachedRaw = sessionStorage.getItem(`al_azhar_pending_order_${cleanOrderId}`);
+        if (cachedRaw) {
+          existingLocal = JSON.parse(cachedRaw) as ConfirmedOrder;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
     if (existingLocal) {
       const updatedLocal: ConfirmedOrder = {
         ...existingLocal,
@@ -1526,9 +1590,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         orderStatus: 'Confirmed',
         paymentId: cleanPaymentId || existingLocal.paymentId
       };
-      setOrders((prev) => prev.map((o) => (o.id === cleanOrderId ? updatedLocal : o)));
+      setOrders((prev) => {
+        const exists = prev.some((o) => o.id === cleanOrderId);
+        return exists
+          ? prev.map((o) => (o.id === cleanOrderId ? updatedLocal : o))
+          : [updatedLocal, ...prev];
+      });
       setLastOrder(updatedLocal);
       clearCart();
+      try {
+        sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
+      } catch {
+        // ignore
+      }
       return updatedLocal;
     }
 
@@ -1604,7 +1678,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       `Total Amount: ${formatINR(order.totalAmount)}`,
       `Thank you!`
     ].join('\n');
-    return `https://wa.me/917017652090?text=${encodeURIComponent(message)}`;
+    return `https://wa.me/${getFormattedWhatsAppNumber()}?text=${encodeURIComponent(message)}`;
   };
 
   // ============================================================================
@@ -2243,24 +2317,46 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     }
 
+    if (!isSupabaseConfigured) {
+      return {
+        ok: false,
+        message: SUPABASE_CONFIG_ERROR || 'Supabase authentication is not configured.'
+      };
+    }
+
     let userId = `cust-${Date.now()}`;
+    let hasSession = false;
 
     try {
-      const { data: authData } = await supabase.auth.signUp({
+      const { data: authData, error: authErr } = await supabase.auth.signUp({
         email: cleanEmail,
         password,
         options: {
           data: {
             full_name: fullName.trim(),
-            phone: cleanPhone
+            phone: cleanPhone,
+            account_type: 'customer'
           }
         }
       });
+
+      if (authErr) {
+        return {
+          ok: false,
+          dbError: authErr.message,
+          message: authErr.message || 'Unable to create account. Please verify your details.'
+        };
+      }
+
       if (authData?.user?.id) {
         userId = authData.user.id;
       }
-    } catch {
-      // Continue with profile creation
+      hasSession = Boolean(authData?.session?.user);
+    } catch (err: any) {
+      return {
+        ok: false,
+        message: err?.message || 'Unable to reach authentication service.'
+      };
     }
 
     try {
@@ -2278,7 +2374,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         .select('*')
         .maybeSingle();
 
-      if (profErr) {
+      if (profErr && !/row-level security|permission denied|42501/i.test(profErr.message || '')) {
         setCloudSyncError(profErr.message);
         return { ok: false, dbError: profErr.message, message: `Database Sync Error: ${profErr.message}` };
       }
@@ -2289,6 +2385,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } catch (err: any) {
       const msg = err?.message || 'Unable to register customer in Supabase';
       return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
+    }
+
+    if (!hasSession) {
+      return {
+        ok: false,
+        message: 'Account registered! Please confirm your email address from your inbox, then sign in.'
+      };
     }
 
     const newCustomer: CustomerProfile = {
@@ -2321,13 +2424,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       return { ok: false, message: 'Please enter both your email address and password.' };
     }
 
+    if (!isSupabaseConfigured) {
+      return {
+        ok: false,
+        message: SUPABASE_CONFIG_ERROR || 'Supabase authentication is not configured.'
+      };
+    }
+
+    let authUser: any = null;
     try {
-      await supabase.auth.signInWithPassword({
+      const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
         email: cleanEmail,
         password
       });
+
+      if (authErr || !authData?.session?.user) {
+        const msg = authErr?.message || '';
+        if (/email not confirmed/i.test(msg)) {
+          return {
+            ok: false,
+            message: 'Please confirm your email address before signing in.'
+          };
+        }
+        return { ok: false, message: 'Invalid email or password.' };
+      }
+      authUser = authData.session.user;
     } catch {
-      // Allow fallback lookup in profiles
+      return { ok: false, message: 'Invalid email or password.' };
     }
 
     let matchedProfile: CustomerProfile | null =
@@ -2360,29 +2483,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
 
     if (!matchedProfile) {
-      const orderWithEmail = orders.find(
-        (o) => (o.email || '').trim().toLowerCase() === cleanEmail
-      );
-      if (orderWithEmail) {
-        matchedProfile = {
-          id: `cust-${Date.now()}`,
-          fullName: orderWithEmail.customerName,
-          email: cleanEmail,
-          phone: orderWithEmail.phone,
-          createdAt: orderWithEmail.createdAt
-        };
-      }
-    }
-
-    if (!matchedProfile) {
+      const userMeta = authUser?.user_metadata || {};
       matchedProfile = {
-        id: `cust-${Date.now()}`,
-        fullName: cleanEmail
-          .split('@')[0]
-          .replace(/[._-]+/g, ' ')
-          .replace(/\b\w/g, (l) => l.toUpperCase()),
+        id: String(authUser?.id || `cust-${Date.now()}`),
+        fullName:
+          String(userMeta.full_name || '').trim() ||
+          cleanEmail
+            .split('@')[0]
+            .replace(/[._-]+/g, ' ')
+            .replace(/\b\w/g, (l) => l.toUpperCase()),
         email: cleanEmail,
-        phone: '',
+        phone: String(userMeta.phone || ''),
         createdAt: new Date().toLocaleDateString('en-IN', {
           day: 'numeric',
           month: 'short',
@@ -2390,19 +2501,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         })
       };
       setCustomers((prev) => [matchedProfile!, ...prev]);
-      try {
-        await supabase.from('profiles').upsert(
-          {
-            id: matchedProfile.id,
-            full_name: matchedProfile.fullName,
-            email: matchedProfile.email,
-            phone: matchedProfile.phone
-          },
-          { onConflict: 'email' }
-        );
-      } catch {
-        // ignore
-      }
     }
 
     setCurrentCustomer(matchedProfile);
@@ -2411,7 +2509,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const logoutCustomer = async () => {
     setCurrentCustomer(null);
-    localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
+    try {
+      localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
+      await supabase.auth.signOut();
+    } catch {
+      // ignore
+    }
   };
 
   const deleteCustomerAdmin = async (

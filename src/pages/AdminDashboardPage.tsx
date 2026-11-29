@@ -51,7 +51,7 @@ import {
   DEFAULT_HERO_SPOTLIGHT
 } from '../data/perfumes';
 import { supabase, SUPABASE_SQL_SCHEMA } from '../lib/supabase';
-import { ADMIN_SESSION_STORAGE_KEY } from './AdminLoginPage';
+import { ADMIN_SESSION_STORAGE_KEY, isAuthorizedAdminUser } from './AdminLoginPage';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
 
@@ -347,8 +347,7 @@ export const AdminDashboardPage: React.FC = () => {
     setHeroForm(heroSpotlight);
   }, [heroSpotlight]);
 
-  // Resilient Admin Auth Guard: Wait for supabase.auth.getSession() / onAuthStateChange
-  // and check persisted ADMIN_SESSION_STORAGE_KEY before redirecting so page refresh never crashes
+  // Strict Admin Auth Guard: Require live verified Supabase Auth session & admin account check
   useEffect(() => {
     let isMounted = true;
 
@@ -357,8 +356,8 @@ export const AdminDashboardPage: React.FC = () => {
         const { data } = await supabase.auth.getSession();
         if (!isMounted) return;
 
-        if (data.session) {
-          const email = data.session.user?.email || '';
+        if (data.session?.user && isAuthorizedAdminUser(data.session.user)) {
+          const email = data.session.user.email || '';
           setAdminEmail(email);
           localStorage.setItem(
             ADMIN_SESSION_STORAGE_KEY,
@@ -368,28 +367,10 @@ export const AdminDashboardPage: React.FC = () => {
           return;
         }
 
-        // Check persisted local admin session token in case Supabase session is still hydrating on refresh
-        const savedRaw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
-        if (savedRaw) {
-          try {
-            const parsed = JSON.parse(savedRaw);
-            if (parsed && parsed.email) {
-              setAdminEmail(parsed.email);
-              setAuthChecked(true);
-              return;
-            }
-          } catch {
-            // ignore malformed JSON
-          }
-        }
-
+        localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
         navigate('/admin/login', { replace: true });
       } catch {
-        const savedRaw = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
-        if (savedRaw && isMounted) {
-          setAuthChecked(true);
-          return;
-        }
+        localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
         if (isMounted) {
           navigate('/admin/login', { replace: true });
         }
@@ -400,14 +381,14 @@ export const AdminDashboardPage: React.FC = () => {
 
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!isMounted) return;
-      if (session?.user) {
+      if (session?.user && isAuthorizedAdminUser(session.user)) {
         setAdminEmail(session.user.email || '');
         localStorage.setItem(
           ADMIN_SESSION_STORAGE_KEY,
           JSON.stringify({ email: session.user.email || '', mode: 'supabase', ts: Date.now() })
         );
         setAuthChecked(true);
-      } else if (event === 'SIGNED_OUT') {
+      } else if (event === 'SIGNED_OUT' || !session?.user) {
         localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
         navigate('/admin/login', { replace: true });
       }

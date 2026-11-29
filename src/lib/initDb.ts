@@ -1,4 +1,11 @@
-import { supabase, SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SQL_SCHEMA } from './supabase';
+import {
+  supabase,
+  SUPABASE_URL,
+  SUPABASE_ANON_KEY,
+  SUPABASE_SQL_SCHEMA,
+  isSupabaseConfigured,
+  SUPABASE_CONFIG_ERROR
+} from './supabase';
 import {
   PERFUMES as SEED_PERFUMES,
   DEFAULT_COUPONS,
@@ -274,6 +281,25 @@ export async function markCatalogSeededInSupabase(): Promise<void> {
 export async function initializeAndSeedDatabase(
   forceSeed = false
 ): Promise<InitDatabaseResult> {
+  if (!isSupabaseConfigured) {
+    return {
+      allCloudTablesReady: false,
+      seededCount: 0,
+      catalogSeeded: false,
+      tables: REQUIRED_TABLES.map((t) => ({
+        table: t,
+        existsInCloud: false,
+        rowCount: 0,
+        mode: 'error',
+        message: SUPABASE_CONFIG_ERROR || 'Supabase is not configured.',
+        errorMessage: SUPABASE_CONFIG_ERROR || 'Supabase is not configured.'
+      })),
+      errorMessage: SUPABASE_CONFIG_ERROR || 'Supabase environment variables are missing.',
+      summaryMessage: SUPABASE_CONFIG_ERROR || 'Supabase environment variables are missing.',
+      timestamp: new Date().toLocaleTimeString('en-IN')
+    };
+  }
+
   // Remove any legacy local product caches so deleted items never return from localStorage
   try {
     localStorage.removeItem('al_azhar_local_perfumes_v4');
@@ -615,7 +641,19 @@ export async function initializeAndSeedDatabase(
     }
   }
 
-  const missingTables = statuses.filter((s) => !s.existsInCloud);
+  const publicStorefrontTables: ReadonlySet<TableName> = new Set([
+    'products',
+    'categories',
+    'reviews',
+    'store_settings',
+    'coupons'
+  ]);
+  const missingTables = statuses.filter(
+    (s) =>
+      !s.existsInCloud &&
+      (publicStorefrontTables.has(s.table) ||
+        !/permission denied|42501|row-level security/i.test(s.errorMessage || ''))
+  );
   const firstError = missingTables[0]?.errorMessage || seedErrorMessage;
   const allCloudTablesReady = missingTables.length === 0;
   const finalProductsCount = statuses.find((s) => s.table === 'products')?.rowCount ?? 0;

@@ -6,6 +6,22 @@ import { BrandCrest } from '../components/BrandCrest';
 
 export const ADMIN_SESSION_STORAGE_KEY = 'al_azhar_admin_auth_session_v1';
 
+export function isAuthorizedAdminUser(user: any): boolean {
+  if (!user || !user.email) return false;
+  if (user.app_metadata?.role === 'admin') return true;
+
+  const allowlistRaw = String(import.meta.env?.VITE_ADMIN_EMAILS ?? '').trim();
+  if (allowlistRaw) {
+    const allowedEmails = allowlistRaw
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    return allowedEmails.includes(String(user.email).trim().toLowerCase());
+  }
+
+  return user.user_metadata?.account_type !== 'customer';
+}
+
 export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
@@ -20,18 +36,15 @@ export const AdminLoginPage: React.FC = () => {
       try {
         const { data } = await supabase.auth.getSession();
         if (!isMounted) return;
-        if (data.session) {
+        if (data.session?.user && isAuthorizedAdminUser(data.session.user)) {
           localStorage.setItem(
             ADMIN_SESSION_STORAGE_KEY,
-            JSON.stringify({ email: data.session.user?.email, mode: 'supabase', ts: Date.now() })
+            JSON.stringify({ email: data.session.user.email, mode: 'supabase', ts: Date.now() })
           );
           navigate('/admin', { replace: true });
           return;
         }
-        const savedSession = localStorage.getItem(ADMIN_SESSION_STORAGE_KEY);
-        if (savedSession) {
-          navigate('/admin', { replace: true });
-        }
+        localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
       } catch {
         // stay on login page
       }
@@ -53,8 +66,12 @@ export const AdminLoginPage: React.FC = () => {
         password
       });
 
-      if (error || !data.session) {
+      if (error || !data.session?.user) {
         setErrorMsg('Invalid email or password');
+      } else if (!isAuthorizedAdminUser(data.session.user)) {
+        await supabase.auth.signOut();
+        localStorage.removeItem(ADMIN_SESSION_STORAGE_KEY);
+        setErrorMsg('This account does not have administrator privileges.');
       } else {
         localStorage.setItem(
           ADMIN_SESSION_STORAGE_KEY,

@@ -27,11 +27,16 @@ async function startServer() {
       const host = req.get('host') || '127.0.0.1:3000';
       const requestUrl = `${protocol}://${host}${req.originalUrl}`;
 
+      const forwardHeaders: Record<string, string> = {
+        'Content-Type': 'application/json'
+      };
+      if (typeof req.headers.origin === 'string') {
+        forwardHeaders['Origin'] = req.headers.origin;
+      }
+
       const init: RequestInit = {
         method: req.method,
-        headers: {
-          'Content-Type': 'application/json'
-        }
+        headers: forwardHeaders
       };
 
       if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {

@@ -22,6 +22,7 @@ export const CheckoutPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const processedReturnRef = useRef<string | null>(null);
+  const submitLockRef = useRef<boolean>(false);
 
   const {
     cart,
@@ -71,19 +72,22 @@ export const CheckoutPage: React.FC = () => {
     const paymentSuccess = searchParams.get('payment_success');
     const returnedOrderId = searchParams.get('order_id');
     const razorpayPaymentId = searchParams.get('razorpay_payment_id') || '';
+    const paymentLinkId = searchParams.get('razorpay_payment_link_id') || '';
+    const paymentLinkRefId = searchParams.get('razorpay_payment_link_reference_id') || '';
     const linkStatus = (searchParams.get('razorpay_payment_link_status') || '').toLowerCase();
+    const razorpaySignature = searchParams.get('razorpay_signature') || '';
 
     if (paymentSuccess !== 'true' || !returnedOrderId) {
       return;
     }
 
-    const returnKey = `${returnedOrderId}:${razorpayPaymentId}:${linkStatus}`;
+    const returnKey = `${returnedOrderId}:${razorpayPaymentId}:${paymentLinkId}:${linkStatus}`;
     if (processedReturnRef.current === returnKey) {
       return;
     }
     processedReturnRef.current = returnKey;
 
-    if (linkStatus && linkStatus !== 'paid' && !razorpayPaymentId) {
+    if ((linkStatus && linkStatus !== 'paid') || (!razorpayPaymentId && !paymentLinkId)) {
       setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
       navigate('/checkout', { replace: true });
       return;
@@ -92,8 +96,61 @@ export const CheckoutPage: React.FC = () => {
     let cancelled = false;
     setIsConfirmingReturn(true);
 
-    confirmRazorpayOrderPayment(returnedOrderId, razorpayPaymentId)
-      .then((confirmed) => {
+    let expectedAmount: number | undefined;
+    try {
+      const cachedRaw = sessionStorage.getItem(`al_azhar_pending_order_${returnedOrderId}`);
+      if (cachedRaw) {
+        const parsedCached = JSON.parse(cachedRaw) as ConfirmedOrder;
+        if (Number.isFinite(Number(parsedCached?.totalAmount))) {
+          expectedAmount = Number(parsedCached.totalAmount);
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    (async () => {
+      try {
+        const verifyRes = await fetch('/api/verify-payment', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({
+            orderId: returnedOrderId,
+            paymentId: razorpayPaymentId,
+            paymentLinkId,
+            paymentLinkReferenceId: paymentLinkRefId,
+            paymentLinkStatus: linkStatus,
+            signature: razorpaySignature,
+            expectedAmount
+          })
+        });
+
+        const verifyData = (await verifyRes.json().catch(() => ({}))) as {
+          verified?: boolean;
+          paymentId?: string;
+          error?: string;
+        };
+
+        if (!verifyRes.ok || verifyData?.verified !== true || !verifyData?.paymentId) {
+          if (!cancelled) {
+            setIsConfirmingReturn(false);
+            setFormError(
+              verifyData?.error ||
+                'Payment verification failed. Your order was not marked as paid. Please contact concierge if an amount was debited.'
+            );
+            navigate('/checkout', { replace: true });
+          }
+          return;
+        }
+
+        const confirmed = await confirmRazorpayOrderPayment(
+          returnedOrderId,
+          verifyData.paymentId
+        );
+
         if (cancelled) return;
         setIsConfirmingReturn(false);
         if (confirmed) {
@@ -102,19 +159,19 @@ export const CheckoutPage: React.FC = () => {
           window.scrollTo(0, 0);
         } else {
           setFormError(
-            'Your payment was received, but we could not load the receipt automatically. Please check My Account or contact concierge.'
+            'Your payment was verified, but we could not load the receipt automatically. Please check My Account or contact concierge.'
           );
         }
         navigate('/checkout', { replace: true });
-      })
-      .catch(() => {
+      } catch {
         if (!cancelled) {
           setIsConfirmingReturn(false);
           setFormError(
             'Unable to verify your Razorpay return status. Please contact WhatsApp concierge with your payment ID.'
           );
         }
-      });
+      }
+    })();
 
     return () => {
       cancelled = true;
@@ -159,6 +216,9 @@ export const CheckoutPage: React.FC = () => {
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitLockRef.current || isSubmitting) {
+      return;
+    }
     setFormError(null);
 
     if (!isRazorpayEnabled && !isCodEnabled) {
@@ -202,12 +262,14 @@ export const CheckoutPage: React.FC = () => {
         setFormError('Cash on Delivery is currently disabled. Please select Online Payment.');
         return;
       }
+      submitLockRef.current = true;
       setIsSubmitting(true);
       try {
         const order = await placeOrder(normalizedAddress, 'COD');
         setConfirmedOrderState(order);
         window.scrollTo(0, 0);
       } finally {
+        submitLockRef.current = false;
         setIsSubmitting(false);
       }
       return;
@@ -219,6 +281,7 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
+    submitLockRef.current = true;
     setIsSubmitting(true);
 
     const cleanPhone = String(normalizedAddress.phone || '')
@@ -238,6 +301,15 @@ export const CheckoutPage: React.FC = () => {
         skipClearCart: true
       });
 
+      try {
+        sessionStorage.setItem(
+          `al_azhar_pending_order_${pendingOrder.id}`,
+          JSON.stringify(pendingOrder)
+        );
+      } catch {
+        // ignore storage errors
+      }
+
       const callbackUrl = `${window.location.origin}/checkout?payment_success=true&order_id=${encodeURIComponent(
         pendingOrder.id
       )}`;
@@ -255,6 +327,7 @@ export const CheckoutPage: React.FC = () => {
           customerEmail: cleanEmail,
           customerPhone: cleanPhone,
           orderNumber: pendingOrder.orderNumber,
+          orderId: pendingOrder.id,
           callbackUrl
         })
       });
@@ -276,6 +349,7 @@ export const CheckoutPage: React.FC = () => {
         '';
 
       if (!linkResponse.ok || !resolvedPaymentUrl) {
+        submitLockRef.current = false;
         setIsSubmitting(false);
         setFormError(
           linkData?.error ||
@@ -286,6 +360,7 @@ export const CheckoutPage: React.FC = () => {
 
       const parsedPaymentUrl = new URL(resolvedPaymentUrl);
       if (parsedPaymentUrl.protocol !== 'https:') {
+        submitLockRef.current = false;
         setIsSubmitting(false);
         setFormError('Invalid payment URL returned by Razorpay. Please try again.');
         return;
@@ -294,6 +369,7 @@ export const CheckoutPage: React.FC = () => {
       // 3. Redirect directly to Razorpay Hosted Payment page
       window.location.href = parsedPaymentUrl.toString();
     } catch (err: any) {
+      submitLockRef.current = false;
       setIsSubmitting(false);
       setFormError(
         err?.message

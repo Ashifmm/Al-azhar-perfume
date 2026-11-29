@@ -212,8 +212,18 @@ values
 on conflict (code) do nothing;
 
 -- =============================================================================
--- ROW LEVEL SECURITY (RLS) POLICIES — FULL CROSS-DEVICE READ/WRITE ACCESS
+-- ROW LEVEL SECURITY (RLS) POLICIES — SCOPED STOREFRONT, CUSTOMER & ADMIN ACCESS
 -- =============================================================================
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin', false);
+$$;
+
 alter table public.products enable row level security;
 alter table public.categories enable row level security;
 alter table public.orders enable row level security;
@@ -223,28 +233,67 @@ alter table public.store_settings enable row level security;
 alter table public.coupons enable row level security;
 
 drop policy if exists "Public full access products" on public.products;
-create policy "Public full access products" on public.products for all using (true) with check (true);
+drop policy if exists "Public read products" on public.products;
+create policy "Public read products" on public.products for select using (true);
+drop policy if exists "Admin manage products" on public.products;
+create policy "Admin manage products" on public.products for all using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "Public full access categories" on public.categories;
-create policy "Public full access categories" on public.categories for all using (true) with check (true);
+drop policy if exists "Public read categories" on public.categories;
+create policy "Public read categories" on public.categories for select using (true);
+drop policy if exists "Admin manage categories" on public.categories;
+create policy "Admin manage categories" on public.categories for all using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "Public full access orders" on public.orders;
-create policy "Public full access orders" on public.orders for all using (true) with check (true);
+drop policy if exists "Checkout create pending orders" on public.orders;
+create policy "Checkout create pending orders" on public.orders for insert
+with check (public.is_admin() or (coalesce(payment_status, 'Pending') = 'Pending' and coalesce(payment_id, '') = ''));
+drop policy if exists "Owner or admin read orders" on public.orders;
+create policy "Owner or admin read orders" on public.orders for select
+using (public.is_admin() or (auth.uid() is not null and lower(coalesce(customer_email, '')) = lower(coalesce(auth.jwt() ->> 'email', ''))));
+drop policy if exists "Admin update orders" on public.orders;
+create policy "Admin update orders" on public.orders for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Admin delete orders" on public.orders;
+create policy "Admin delete orders" on public.orders for delete using (public.is_admin());
 
 drop policy if exists "Public full access profiles" on public.profiles;
-create policy "Public full access profiles" on public.profiles for all using (true) with check (true);
+drop policy if exists "Public create profile" on public.profiles;
+create policy "Public create profile" on public.profiles for insert
+with check (public.is_admin() or auth.uid() is null or id = auth.uid()::text or lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')));
+drop policy if exists "Owner or admin read profiles" on public.profiles;
+create policy "Owner or admin read profiles" on public.profiles for select
+using (public.is_admin() or (auth.uid() is not null and (id = auth.uid()::text or lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')))));
+drop policy if exists "Owner or admin update profiles" on public.profiles;
+create policy "Owner or admin update profiles" on public.profiles for update
+using (public.is_admin() or (auth.uid() is not null and (id = auth.uid()::text or lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')))))
+with check (public.is_admin() or (auth.uid() is not null and (id = auth.uid()::text or lower(email) = lower(coalesce(auth.jwt() ->> 'email', '')))));
+drop policy if exists "Admin delete profiles" on public.profiles;
+create policy "Admin delete profiles" on public.profiles for delete using (public.is_admin());
 
 drop policy if exists "Public full access reviews" on public.reviews;
-create policy "Public full access reviews" on public.reviews for all using (true) with check (true);
+drop policy if exists "Public read reviews" on public.reviews;
+create policy "Public read reviews" on public.reviews for select using (true);
+drop policy if exists "Public submit reviews" on public.reviews;
+create policy "Public submit reviews" on public.reviews for insert with check (rating between 1 and 5);
+drop policy if exists "Admin update reviews" on public.reviews;
+create policy "Admin update reviews" on public.reviews for update using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "Admin delete reviews" on public.reviews;
+create policy "Admin delete reviews" on public.reviews for delete using (public.is_admin());
 
 drop policy if exists "Public full access store_settings" on public.store_settings;
 drop policy if exists "Public full access settings" on public.store_settings;
-create policy "Public full access store_settings" on public.store_settings for all using (true) with check (true);
+drop policy if exists "Public read store_settings" on public.store_settings;
+create policy "Public read store_settings" on public.store_settings for select using (true);
+drop policy if exists "Admin manage store_settings" on public.store_settings;
+create policy "Admin manage store_settings" on public.store_settings for all using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "Public full access coupons" on public.coupons;
-create policy "Public full access coupons" on public.coupons for all using (true) with check (true);
+drop policy if exists "Public read coupons" on public.coupons;
+create policy "Public read coupons" on public.coupons for select using (is_active = true or public.is_admin());
+drop policy if exists "Admin manage coupons" on public.coupons;
+create policy "Admin manage coupons" on public.coupons for all using (public.is_admin()) with check (public.is_admin());
 
--- Storage Bucket for Product & Category Images (Public Read & Upload)
+-- Storage Bucket for Product & Category Images (Public Read; Admin-Only Upload/Modify)
 insert into storage.buckets (id, name, public)
 values ('product-images', 'product-images', true)
 on conflict (id) do nothing;
@@ -255,16 +304,19 @@ on storage.objects for select
 using (bucket_id = 'product-images');
 
 drop policy if exists "Public upload product-images bucket" on storage.objects;
-create policy "Public upload product-images bucket"
+drop policy if exists "Admin upload product-images bucket" on storage.objects;
+create policy "Admin upload product-images bucket"
 on storage.objects for insert
-with check (bucket_id = 'product-images');
+with check (bucket_id = 'product-images' and public.is_admin());
 
 drop policy if exists "Public update product-images bucket" on storage.objects;
-create policy "Public update product-images bucket"
+drop policy if exists "Admin update product-images bucket" on storage.objects;
+create policy "Admin update product-images bucket"
 on storage.objects for update
-using (bucket_id = 'product-images');
+using (bucket_id = 'product-images' and public.is_admin());
 
 drop policy if exists "Public delete product-images bucket" on storage.objects;
-create policy "Public delete product-images bucket"
+drop policy if exists "Admin delete product-images bucket" on storage.objects;
+create policy "Admin delete product-images bucket"
 on storage.objects for delete
-using (bucket_id = 'product-images');
+using (bucket_id = 'product-images' and public.is_admin());
