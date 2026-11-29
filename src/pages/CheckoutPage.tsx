@@ -67,7 +67,6 @@ export const CheckoutPage: React.FC = () => {
     formatINR,
     buildWhatsAppOrderConfirmUrl,
     currentCustomer,
-    storeSettings,
     paymentSettings
   } = useStore();
 
@@ -209,87 +208,29 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
-    const rawConfiguredKey = (paymentSettings?.razorpay_key_id || '')
-      .replace(/\s+/g, '')
-      .trim();
-    const activeKeyId = rawConfiguredKey.startsWith('rzp_')
-      ? rawConfiguredKey
-      : 'rzp_live_U5haQIpKC8ydBP';
-    const amountInPaise = Math.max(100, Math.round(Number(totalAmount) * 100));
-    const cleanContact = normalizedAddress.phone.replace(/\D/g, '').slice(-10);
-    const rawEmail = normalizedAddress.email.trim();
+    const cleanPhone = String(normalizedAddress.phone || '')
+      .replace(/\D/g, '')
+      .slice(-10);
+    const rawEmail = String(normalizedAddress.email || '').trim();
     const cleanEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)
       ? rawEmail
-      : 'customer@alazharperfume.com';
-    const cleanPrefillName =
-      normalizedAddress.fullName
-        .replace(/[^a-zA-Z0-9\s]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim() || 'AL AZHAR PERFUMES';
-    const cleanStoreName =
-      (storeSettings.store_name || '')
-        .replace(/[^a-zA-Z0-9\s]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim() || 'AL AZHAR PERFUMES';
+      : 'order@alazharperfume.com';
+    const cleanName = String(normalizedAddress.fullName || 'Customer').trim() || 'Customer';
 
     try {
-      let validOrderId: string | null = null;
-      let resolvedAmount = amountInPaise;
-
-      try {
-        const orderResponse = await fetch('/api/create-razorpay-order', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json'
-          },
-          body: JSON.stringify({
-            amount: totalAmount,
-            receipt: `azhar_${Date.now()}`
-          })
-        });
-
-        const contentType = (orderResponse.headers.get('content-type') || '').toLowerCase();
-        if (orderResponse.ok && contentType.includes('application/json')) {
-          const orderData = (await orderResponse.json().catch(() => null)) as {
-            orderId?: unknown;
-            amount?: unknown;
-          } | null;
-
-          if (
-            orderData &&
-            typeof orderData.orderId === 'string' &&
-            orderData.orderId.trim().startsWith('order_')
-          ) {
-            validOrderId = orderData.orderId.trim();
-            const parsedApiAmount = Math.round(Number(orderData.amount));
-            if (Number.isFinite(parsedApiAmount) && parsedApiAmount >= 100) {
-              resolvedAmount = parsedApiAmount;
-            }
-          }
-        }
-      } catch {
-        // Omit order_id and fall back to Standard Checkout cleanly
-      }
-
-      const razorpayOptions: Record<string, any> = {
-        key: activeKeyId,
-        amount: Math.max(100, Math.round(Number(resolvedAmount))),
+      const options: any = {
+        key: 'rzp_live_U5haQIpKC8ydBP',
+        amount: Math.max(100, Math.round(Number(totalAmount) * 100)),
         currency: 'INR',
-        name: cleanStoreName,
-        description: 'Luxury Extrait de Parfum and Pure Royal Attars',
+        name: 'AL AZHAR PERFUMES',
+        description: 'Perfume Order',
         prefill: {
-          name: cleanPrefillName,
+          name: cleanName,
           email: cleanEmail,
-          contact: cleanContact
+          ...(cleanPhone.length === 10 ? { contact: cleanPhone } : {})
         },
-        theme: {
-          color: '#C5A059'
-        },
-        handler: async (response: {
-          razorpay_payment_id?: string;
-          razorpay_order_id?: string;
-        }) => {
+        theme: { color: '#C5A059' },
+        handler: async function (response: any) {
           const paymentId = String(response?.razorpay_payment_id || '').trim();
           try {
             const order = await placeOrder(normalizedAddress, 'Razorpay', {
@@ -311,15 +252,11 @@ export const CheckoutPage: React.FC = () => {
         }
       };
 
-      if (validOrderId) {
-        razorpayOptions.order_id = validOrderId;
-      }
-
-      const rzp = new window.Razorpay(razorpayOptions);
+      const rzp = new (window as any).Razorpay(options);
 
       rzp.on(
         'payment.failed',
-        (response: { error?: { description?: string; reason?: string; code?: string } }) => {
+        (response: { error?: { description?: string; reason?: string } }) => {
           setIsSubmitting(false);
           const failureDesc =
             response?.error?.description ||
