@@ -5,6 +5,7 @@ interface AssetsBinding {
 export interface WorkerEnv {
   ASSETS?: AssetsBinding;
   RAZORPAY_KEY_ID?: string;
+  VITE_RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
   ALLOWED_ORIGIN?: string;
   SUPABASE_URL?: string;
@@ -144,7 +145,7 @@ function resolveRazorpayCredentials(
 ):
   | { ok: true; keyId: string; keySecret: string; authHeader: string }
   | { ok: false; response: Response } {
-  const keyId = sanitizeEnvValue(env?.RAZORPAY_KEY_ID);
+  const keyId = sanitizeEnvValue(env?.RAZORPAY_KEY_ID || env?.VITE_RAZORPAY_KEY_ID);
   const keySecret = sanitizeEnvValue(env?.RAZORPAY_KEY_SECRET);
 
   if (!keyId || !keySecret) {

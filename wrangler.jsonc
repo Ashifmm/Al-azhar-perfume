@@ -2,6 +2,11 @@
   "name": "al-azhar-perfume",
   "compatibility_date": "2026-01-01",
   "main": "src/worker.ts",
+  "keep_vars": true,
+  "vars": {
+    "RAZORPAY_KEY_ID": "rzp_live_U5haQIpKC8ydBP",
+    "VITE_RAZORPAY_KEY_ID": "rzp_live_U5haQIpKC8ydBP"
+  },
   "build": {
     "command": "npm run build"
   },
