@@ -261,11 +261,21 @@ export const CheckoutPage: React.FC = () => {
 
       const linkData = (await linkResponse.json().catch(() => ({}))) as {
         paymentUrl?: string;
+        short_url?: string;
+        url?: string;
+        payment_link?: string;
         paymentLinkId?: string;
         error?: string;
       };
 
-      if (!linkResponse.ok || !linkData?.paymentUrl) {
+      const resolvedPaymentUrl =
+        linkData?.paymentUrl ||
+        linkData?.short_url ||
+        linkData?.url ||
+        linkData?.payment_link ||
+        '';
+
+      if (!linkResponse.ok || !resolvedPaymentUrl) {
         setIsSubmitting(false);
         setFormError(
           linkData?.error ||
@@ -274,7 +284,7 @@ export const CheckoutPage: React.FC = () => {
         return;
       }
 
-      const parsedPaymentUrl = new URL(linkData.paymentUrl);
+      const parsedPaymentUrl = new URL(resolvedPaymentUrl);
       if (parsedPaymentUrl.protocol !== 'https:') {
         setIsSubmitting(false);
         setFormError('Invalid payment URL returned by Razorpay. Please try again.');

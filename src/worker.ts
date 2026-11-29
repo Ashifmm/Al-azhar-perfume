@@ -6,7 +6,6 @@ export interface WorkerEnv {
   ASSETS?: AssetsBinding;
   RAZORPAY_KEY_ID?: string;
   RAZORPAY_KEY_SECRET?: string;
-  VITE_RAZORPAY_KEY_ID?: string;
   [key: string]: unknown;
 }
 
@@ -60,10 +59,7 @@ function sanitizeEnvValue(value: unknown): string {
 function resolveRazorpayCredentials(env: WorkerEnv):
   | { ok: true; authHeader: string }
   | { ok: false; response: Response } {
-  const keyId =
-    sanitizeEnvValue(env?.RAZORPAY_KEY_ID) ||
-    sanitizeEnvValue(env?.VITE_RAZORPAY_KEY_ID) ||
-    'rzp_live_U5haQIpKC8ydBP';
+  const keyId = sanitizeEnvValue(env?.RAZORPAY_KEY_ID);
   const keySecret = sanitizeEnvValue(env?.RAZORPAY_KEY_SECRET);
 
   if (!keyId || !keySecret) {
@@ -72,7 +68,7 @@ function resolveRazorpayCredentials(env: WorkerEnv):
       response: jsonResponse(
         {
           error:
-            'Razorpay server credentials are not configured. Please set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Cloudflare Workers Variables and Secrets.'
+            'Razorpay server credentials are missing. Configure RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Cloudflare Worker Variables and Secrets.'
         },
         500
       )
@@ -341,9 +337,13 @@ export default {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
       }
       if (request.method !== 'POST') {
-        return jsonResponse({ error: 'Method Not Allowed. Use POST.' }, 405, {
-          Allow: 'POST, OPTIONS'
-        });
+        return jsonResponse(
+          {
+            error: `Method ${request.method} is not supported on ${pathname}. Send a POST request with JSON body.`
+          },
+          405,
+          { Allow: 'POST, OPTIONS' }
+        );
       }
       return handleCreatePaymentLink(request, env || {});
     }
@@ -353,13 +353,22 @@ export default {
         return new Response(null, { status: 204, headers: CORS_HEADERS });
       }
       if (request.method !== 'POST') {
-        return jsonResponse({ error: 'Method Not Allowed. Use POST.' }, 405, {
-          Allow: 'POST, OPTIONS'
-        });
+        return jsonResponse(
+          {
+            error: `Method ${request.method} is not supported on ${pathname}. Send a POST request with JSON body.`
+          },
+          405,
+          { Allow: 'POST, OPTIONS' }
+        );
       }
       return handleCreateRazorpayOrder(request, env || {});
     }
 
-    return jsonResponse({ error: 'API route not found.' }, 404);
+    return jsonResponse(
+      {
+        error: `Unknown API route "${pathname}". Supported POST routes: /api/create-payment-link, /api/create-razorpay-order.`
+      },
+      404
+    );
   }
 };

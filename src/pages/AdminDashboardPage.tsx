@@ -3028,7 +3028,6 @@ export const AdminDashboardPage: React.FC = () => {
                 </label>
                 <input
                   type="text"
-                  required
                   value={paymentForm.razorpay_key_id}
                   onChange={(e) =>
                     setPaymentForm({
@@ -3036,7 +3035,7 @@ export const AdminDashboardPage: React.FC = () => {
                       razorpay_key_id: e.target.value.replace(/\s+/g, '')
                     })
                   }
-                  placeholder="rzp_live_U5haQIpKC8ydBP"
+                  placeholder="rzp_live_xxxxxxxxxxxxxx"
                   className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513]"
                 />
               </div>
