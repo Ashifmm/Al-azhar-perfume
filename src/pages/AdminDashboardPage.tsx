@@ -24,9 +24,10 @@ import {
   Layers,
   Star,
   RefreshCw,
-  CreditCard
+  CreditCard,
+  Truck
 } from 'lucide-react';
-import { useStore } from '../context/StoreContext';
+import { useStore, normalizeShippingPaymentSettings } from '../context/StoreContext';
 import {
   Perfume,
   MainCategory,
@@ -38,6 +39,8 @@ import {
   SizeVariant,
   StoreSettings,
   PaymentSettings,
+  ShippingPaymentSettings,
+  OnlineDiscountType,
   ConfirmedOrder,
   CustomerProfile,
   HomepageFeatureBadge,
@@ -65,6 +68,7 @@ type AdminTab =
   | 'customers'
   | 'reviews'
   | 'coupons'
+  | 'shipping_payment'
   | 'settings';
 const GENDERS: GenderCategory[] = ['Unisex', 'Men', 'Women'];
 const LONGEVITIES: ('10-14 Hours' | '12-16 Hours' | '14+ Hours' | '18+ Hours')[] = [
@@ -227,6 +231,7 @@ export const AdminDashboardPage: React.FC = () => {
     coupons,
     storeSettings,
     paymentSettings,
+    shippingPaymentSettings,
     formatINR,
     savePerfumeAdmin,
     deletePerfumeAdmin,
@@ -244,6 +249,7 @@ export const AdminDashboardPage: React.FC = () => {
     deleteCouponAdmin,
     saveStoreSettingsAdmin,
     savePaymentSettingsAdmin,
+    saveShippingPaymentSettingsAdmin,
     seedInitialCatalogToSupabase,
     reviews,
     addProductReview,
@@ -331,6 +337,11 @@ export const AdminDashboardPage: React.FC = () => {
   // Store Settings Form State
   const [settingsForm, setSettingsForm] = useState<StoreSettings>(storeSettings);
   const [paymentForm, setPaymentForm] = useState<PaymentSettings>(paymentSettings);
+  const [shippingPaymentForm, setShippingPaymentForm] = useState<ShippingPaymentSettings>(
+    shippingPaymentSettings
+  );
+  const [isLoadingShippingRules, setIsLoadingShippingRules] = useState(false);
+  const [isSavingShippingRules, setIsSavingShippingRules] = useState(false);
 
   // Hero Spotlight Form State
   const [heroForm, setHeroForm] = useState<HeroSpotlightConfig>(heroSpotlight);
@@ -345,8 +356,40 @@ export const AdminDashboardPage: React.FC = () => {
   }, [paymentSettings]);
 
   useEffect(() => {
+    setShippingPaymentForm(shippingPaymentSettings);
+  }, [shippingPaymentSettings]);
+
+  useEffect(() => {
     setHeroForm(heroSpotlight);
   }, [heroSpotlight]);
+
+  // Fetch freshest row id = 1 from shipping_payment_settings whenever opening the Shipping & Payment tab
+  useEffect(() => {
+    if (activeTab !== 'shipping_payment') return;
+    let cancelled = false;
+    setIsLoadingShippingRules(true);
+    (async () => {
+      try {
+        const { data, error } = await supabase
+          .from('shipping_payment_settings')
+          .select('*')
+          .eq('id', 1)
+          .maybeSingle();
+        if (!cancelled && !error && data) {
+          setShippingPaymentForm(normalizeShippingPaymentSettings(data));
+        }
+      } catch {
+        // Keep context fallback values silently
+      } finally {
+        if (!cancelled) {
+          setIsLoadingShippingRules(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeTab]);
 
   // Strict Admin Auth Guard: Require live verified Supabase Auth session & admin account check
   useEffect(() => {
@@ -932,6 +975,24 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
+  const handleSaveShippingPaymentRules = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSavingShippingRules(true);
+    try {
+      const res = await saveShippingPaymentSettingsAdmin(shippingPaymentForm);
+      if (!res.ok || res.dbError) {
+        const errMsg = `Database Sync Error: ${res.dbError || res.message}`;
+        setDbSyncErrorBanner(errMsg);
+        showToast(errMsg);
+      } else {
+        setDbSyncErrorBanner(null);
+        showToast(res.message || '✓ Shipping & Payment Rules Saved Successfully!');
+      }
+    } finally {
+      setIsSavingShippingRules(false);
+    }
+  };
+
   const handleSeedDefaultCatalog = async () => {
     setIsSeedingCatalog(true);
     setDbSyncErrorBanner(null);
@@ -1223,6 +1284,7 @@ export const AdminDashboardPage: React.FC = () => {
             { id: 'customers', label: `Customers (${customers.length})`, icon: Users },
             { id: 'reviews', label: `Reviews (${reviews.length})`, icon: MessageCircle },
             { id: 'coupons', label: `Coupons (${coupons.length})`, icon: TicketPercent },
+            { id: 'shipping_payment', label: 'Shipping & Payment', icon: Truck },
             { id: 'settings', label: 'Store Settings', icon: Settings }
           ].map((tab) => {
             const Icon = tab.icon;
@@ -3104,16 +3166,326 @@ export const AdminDashboardPage: React.FC = () => {
             {/* User Access Control Security Sub-Section */}
             <div className="bg-[#F8F5EE] border border-[#E6DCB8] rounded-lg p-6 flex items-start gap-3.5 luxury-shadow">
               <ShieldCheck className="w-5 h-5 text-[#9A752C] shrink-0 mt-0.5" />
-              <div>
-                <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
-                  User Access Control
-                </h3>
-                <p className="text-xs text-[#524E48] mt-1 leading-relaxed">
-                  Admin accounts are managed securely via Supabase Console under Authentication &gt; Users.
-                </p>
+              <div className="flex-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="font-serif-luxury text-lg font-bold text-[#1A1513]">
+                    Dynamic Shipping Charges &amp; Prepaid Discounts
+                  </h3>
+                  <p className="text-xs text-[#524E48] mt-1 leading-relaxed">
+                    Configure Online vs. Cash on Delivery shipping charges, free shipping thresholds, and extra prepaid discounts in the dedicated Shipping &amp; Payment Rules panel.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('shipping_payment')}
+                  className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded shrink-0 cursor-pointer luxury-shadow"
+                >
+                  Open Shipping &amp; Payment Rules
+                </button>
               </div>
             </div>
           </div>
+        )}
+
+        {/* =================================================================== */}
+        {/* TAB 7B: SHIPPING & PAYMENT RULES (Supabase row id = 1)              */}
+        {/* =================================================================== */}
+        {activeTab === 'shipping_payment' && (
+          <form onSubmit={handleSaveShippingPaymentRules} className="max-w-4xl space-y-6">
+            <div className="bg-[#1A1513] text-[#FAF9F6] border border-[#C5A059] rounded-lg p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 luxury-shadow">
+              <div>
+                <p className="text-[11px] font-bold uppercase tracking-widest text-[#C5A059] flex items-center gap-1.5">
+                  <Truck className="w-3.5 h-3.5" />
+                  <span>Checkout Pricing Engine · Live Row #1</span>
+                </p>
+                <h2 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-white mt-1">
+                  Shipping &amp; Payment Rules
+                </h2>
+                <p className="text-xs text-[#E6DCB8]/85 mt-1">
+                  Dynamically control Online Prepaid &amp; COD shipping fees, free delivery thresholds, and instant prepaid discounts across checkout.
+                </p>
+              </div>
+              {isLoadingShippingRules && (
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-[#F3E5AB] bg-[#2E2622] border border-[#C5A059]/40 px-3 py-1.5 rounded shrink-0">
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#C5A059]" />
+                  <span>Loading Rule #1...</span>
+                </span>
+              )}
+            </div>
+
+            {/* Section 1: Online / Prepaid Payment Shipping Settings */}
+            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-7 space-y-5 luxury-shadow">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6DCB8]">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C]">
+                    01 · Online / Prepaid Payments
+                  </span>
+                  <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513] mt-0.5">
+                    Online Payment Shipping Settings
+                  </h3>
+                </div>
+                <label className="inline-flex items-center gap-3 px-3.5 py-2 rounded bg-[#F8F5EE] border border-[#E6DCB8] cursor-pointer select-none">
+                  <span className="text-xs font-semibold text-[#1A1513]">
+                    {shippingPaymentForm.online_shipping_enabled
+                      ? 'Online Shipping Charge: Enabled'
+                      : 'Online Shipping Charge: Free'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={shippingPaymentForm.online_shipping_enabled}
+                    onChange={(e) =>
+                      setShippingPaymentForm({
+                        ...shippingPaymentForm,
+                        online_shipping_enabled: e.target.checked
+                      })
+                    }
+                    className="sr-only peer"
+                  />
+                  <span className="relative w-10 h-5 bg-[#E6DCB8] rounded-full transition-colors peer-checked:bg-[#C5A059] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-5" />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Online Shipping Charge (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    required
+                    disabled={!shippingPaymentForm.online_shipping_enabled}
+                    value={shippingPaymentForm.online_shipping_charge}
+                    onChange={(e) =>
+                      setShippingPaymentForm({
+                        ...shippingPaymentForm,
+                        online_shipping_charge: Math.max(0, Number(e.target.value) || 0)
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] disabled:opacity-50 border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Free Online Shipping on Orders Above (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    required
+                    disabled={!shippingPaymentForm.online_shipping_enabled}
+                    value={shippingPaymentForm.online_free_shipping_above}
+                    onChange={(e) =>
+                      setShippingPaymentForm({
+                        ...shippingPaymentForm,
+                        online_free_shipping_above: Math.max(0, Number(e.target.value) || 0)
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] disabled:opacity-50 border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Section 2: Online / Prepaid Extra Discount Settings */}
+            <div className="bg-white border border-[#C5A059] rounded-lg p-6 sm:p-7 space-y-5 luxury-shadow">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6DCB8]">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C]">
+                    02 · Prepaid Incentive
+                  </span>
+                  <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513] mt-0.5">
+                    Online / Prepaid Extra Discount Settings
+                  </h3>
+                </div>
+                <label className="inline-flex items-center gap-3 px-3.5 py-2 rounded bg-[#F8F5EE] border border-[#E6DCB8] cursor-pointer select-none">
+                  <span className="text-xs font-semibold text-[#1A1513]">
+                    {shippingPaymentForm.online_discount_enabled
+                      ? 'Prepaid Discount: Active'
+                      : 'Prepaid Discount: Off'}
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={shippingPaymentForm.online_discount_enabled}
+                    onChange={(e) =>
+                      setShippingPaymentForm({
+                        ...shippingPaymentForm,
+                        online_discount_enabled: e.target.checked
+                      })
+                    }
+                    className="sr-only peer"
+                  />
+                  <span className="relative w-10 h-5 bg-[#E6DCB8] rounded-full transition-colors peer-checked:bg-[#C5A059] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-5" />
+                </label>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Discount Type
+                  </label>
+                  <select
+                    disabled={!shippingPaymentForm.online_discount_enabled}
+                    value={shippingPaymentForm.online_discount_type}
+                    onChange={(e) =>
+                      setShippingPaymentForm({
+                        ...shippingPaymentForm,
+                        online_discount_type: (e.target.value === 'flat'
+                          ? 'flat'
+                          : 'percentage') as OnlineDiscountType
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] disabled:opacity-50 border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  >
+                    <option value="percentage">Percentage (%)</option>
+                    <option value="flat">Flat (₹)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Discount Value (
+                    {shippingPaymentForm.online_discount_type === 'percentage' ? '%' : '₹'})
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={shippingPaymentForm.online_discount_type === 'percentage' ? 100 : undefined}
+                    step={1}
+                    required
+                    disabled={!shippingPaymentForm.online_discount_enabled}
+                    value={shippingPaymentForm.online_discount_value}
+                    onChange={(e) =>
+                      setShippingPaymentForm({
+                        ...shippingPaymentForm,
+                        online_discount_value: Math.max(0, Number(e.target.value) || 0)
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] disabled:opacity-50 border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Section 3: Cash on Delivery (COD) Settings */}
+            <div className="bg-white border border-[#E6DCB8] rounded-lg p-6 sm:p-7 space-y-5 luxury-shadow">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#E6DCB8]">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-widest text-[#9A752C]">
+                    03 · Doorstep Payment
+                  </span>
+                  <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513] mt-0.5">
+                    Cash on Delivery (COD) Settings
+                  </h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-3 px-3.5 py-2 rounded bg-[#F8F5EE] border border-[#E6DCB8] cursor-pointer select-none">
+                    <span className="text-xs font-semibold text-[#1A1513]">
+                      {shippingPaymentForm.cod_enabled ? 'COD Option: Enabled' : 'COD Option: Hidden'}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={shippingPaymentForm.cod_enabled}
+                      onChange={(e) =>
+                        setShippingPaymentForm({
+                          ...shippingPaymentForm,
+                          cod_enabled: e.target.checked
+                        })
+                      }
+                      className="sr-only peer"
+                    />
+                    <span className="relative w-10 h-5 bg-[#E6DCB8] rounded-full transition-colors peer-checked:bg-[#C5A059] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-5" />
+                  </label>
+
+                  <label className="inline-flex items-center gap-3 px-3.5 py-2 rounded bg-[#F8F5EE] border border-[#E6DCB8] cursor-pointer select-none">
+                    <span className="text-xs font-semibold text-[#1A1513]">
+                      {shippingPaymentForm.cod_shipping_enabled
+                        ? 'COD Shipping Charge: Enabled'
+                        : 'COD Shipping Charge: Free'}
+                    </span>
+                    <input
+                      type="checkbox"
+                      disabled={!shippingPaymentForm.cod_enabled}
+                      checked={shippingPaymentForm.cod_shipping_enabled}
+                      onChange={(e) =>
+                        setShippingPaymentForm({
+                          ...shippingPaymentForm,
+                          cod_shipping_enabled: e.target.checked
+                        })
+                      }
+                      className="sr-only peer"
+                    />
+                    <span className="relative w-10 h-5 bg-[#E6DCB8] rounded-full transition-colors peer-checked:bg-[#C5A059] after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-4 after:h-4 after:bg-white after:rounded-full after:transition-transform peer-checked:after:translate-x-5" />
+                  </label>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    COD Shipping Charge (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    required
+                    disabled={
+                      !shippingPaymentForm.cod_enabled || !shippingPaymentForm.cod_shipping_enabled
+                    }
+                    value={shippingPaymentForm.cod_shipping_charge}
+                    onChange={(e) =>
+                      setShippingPaymentForm({
+                        ...shippingPaymentForm,
+                        cod_shipping_charge: Math.max(0, Number(e.target.value) || 0)
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] disabled:opacity-50 border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-[#524E48] mb-1.5">
+                    Free COD Shipping on Orders Above (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    required
+                    disabled={
+                      !shippingPaymentForm.cod_enabled || !shippingPaymentForm.cod_shipping_enabled
+                    }
+                    value={shippingPaymentForm.cod_free_shipping_above}
+                    onChange={(e) =>
+                      setShippingPaymentForm({
+                        ...shippingPaymentForm,
+                        cod_free_shipping_above: Math.max(0, Number(e.target.value) || 0)
+                      })
+                    }
+                    className="w-full bg-[#FAF9F6] disabled:opacity-50 border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
+              <p className="text-xs text-[#524E48]">
+                Changes sync immediately to Checkout across all customer sessions.
+              </p>
+              <button
+                type="submit"
+                disabled={isSavingShippingRules}
+                className="px-7 py-3.5 bg-[#C5A059] hover:bg-[#B38E46] disabled:opacity-60 text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center justify-center gap-2 cursor-pointer luxury-shadow"
+              >
+                <Check className="w-4 h-4" />
+                <span>{isSavingShippingRules ? 'Saving Settings...' : 'Save Settings'}</span>
+              </button>
+            </div>
+          </form>
         )}
 
         {/* =================================================================== */}

@@ -11,6 +11,7 @@ import {
   PaymentStatus,
   PaymentMethodType,
   PaymentSettings,
+  ShippingPaymentSettings,
   SizeVariant,
   MainCategory,
   SubCategory,
@@ -26,6 +27,7 @@ import {
   DEFAULT_COUPONS,
   DEFAULT_STORE_SETTINGS,
   DEFAULT_PAYMENT_SETTINGS,
+  DEFAULT_SHIPPING_PAYMENT_SETTINGS,
   DEFAULT_HOMEPAGE_CATEGORIES,
   DEFAULT_HERO_SPOTLIGHT,
   HERO_IMAGE,
@@ -47,6 +49,7 @@ interface StoreContextType {
   dbHealth: InitDatabaseResult | null;
   storeSettings: StoreSettings;
   paymentSettings: PaymentSettings;
+  shippingPaymentSettings: ShippingPaymentSettings;
   coupons: CouponRecord[];
   orders: ConfirmedOrder[];
   cart: CartItem[];
@@ -66,6 +69,14 @@ interface StoreContextType {
   discountAmount: number;
   shippingFee: number;
   totalAmount: number;
+  calculateOrderPricing: (paymentMethod: PaymentMethodType) => {
+    subtotal: number;
+    couponDiscount: number;
+    prepaidDiscount: number;
+    totalDiscount: number;
+    shippingFee: number;
+    totalAmount: number;
+  };
   totalItems: number;
   lastOrder: ConfirmedOrder | null;
   placeOrder: (
@@ -147,6 +158,9 @@ interface StoreContextType {
   savePaymentSettingsAdmin: (
     settings: PaymentSettings
   ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
+  saveShippingPaymentSettingsAdmin: (
+    settings: ShippingPaymentSettings
+  ) => Promise<{ ok: boolean; dbError?: string; message: string }>;
   seedInitialCatalogToSupabase: () => Promise<{ ok: boolean; message: string }>;
   // Customer Auth & Admin Customer Controls
   currentCustomer: CustomerProfile | null;
@@ -206,9 +220,58 @@ interface SwrStoreSnapshot {
   homepageCategories: HomepageCategoryItem[];
   storeSettings: StoreSettings;
   paymentSettings: PaymentSettings;
+  shippingPaymentSettings?: ShippingPaymentSettings;
   heroSpotlight: HeroSpotlightConfig;
   coupons: CouponRecord[];
   reviews: ProductReview[];
+}
+
+export function normalizeShippingPaymentSettings(row: any): ShippingPaymentSettings {
+  if (!row || typeof row !== 'object') {
+    return { ...DEFAULT_SHIPPING_PAYMENT_SETTINGS };
+  }
+  const rawType = String(row.online_discount_type || '').toLowerCase();
+  const normalizedType = rawType === 'flat' || rawType === 'fixed' ? 'flat' : 'percentage';
+  return {
+    id: 1,
+    online_shipping_enabled:
+      row.online_shipping_enabled !== undefined
+        ? Boolean(row.online_shipping_enabled)
+        : DEFAULT_SHIPPING_PAYMENT_SETTINGS.online_shipping_enabled,
+    online_shipping_charge: Math.max(
+      0,
+      Number(row.online_shipping_charge ?? DEFAULT_SHIPPING_PAYMENT_SETTINGS.online_shipping_charge) || 0
+    ),
+    online_free_shipping_above: Math.max(
+      0,
+      Number(row.online_free_shipping_above ?? DEFAULT_SHIPPING_PAYMENT_SETTINGS.online_free_shipping_above) || 0
+    ),
+    online_discount_enabled:
+      row.online_discount_enabled !== undefined
+        ? Boolean(row.online_discount_enabled)
+        : DEFAULT_SHIPPING_PAYMENT_SETTINGS.online_discount_enabled,
+    online_discount_type: normalizedType,
+    online_discount_value: Math.max(
+      0,
+      Number(row.online_discount_value ?? DEFAULT_SHIPPING_PAYMENT_SETTINGS.online_discount_value) || 0
+    ),
+    cod_enabled:
+      row.cod_enabled !== undefined
+        ? Boolean(row.cod_enabled)
+        : DEFAULT_SHIPPING_PAYMENT_SETTINGS.cod_enabled,
+    cod_shipping_enabled:
+      row.cod_shipping_enabled !== undefined
+        ? Boolean(row.cod_shipping_enabled)
+        : DEFAULT_SHIPPING_PAYMENT_SETTINGS.cod_shipping_enabled,
+    cod_shipping_charge: Math.max(
+      0,
+      Number(row.cod_shipping_charge ?? DEFAULT_SHIPPING_PAYMENT_SETTINGS.cod_shipping_charge) || 0
+    ),
+    cod_free_shipping_above: Math.max(
+      0,
+      Number(row.cod_free_shipping_above ?? DEFAULT_SHIPPING_PAYMENT_SETTINGS.cod_free_shipping_above) || 0
+    )
+  };
 }
 
 function readSwrSnapshot(): SwrStoreSnapshot | null {
@@ -327,6 +390,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ? { ...DEFAULT_PAYMENT_SETTINGS, ...initialSwr.paymentSettings }
       : DEFAULT_PAYMENT_SETTINGS
   );
+  const [shippingPaymentSettings, setShippingPaymentSettings] = useState<ShippingPaymentSettings>(
+    () =>
+      initialSwr?.shippingPaymentSettings
+        ? normalizeShippingPaymentSettings(initialSwr.shippingPaymentSettings)
+        : DEFAULT_SHIPPING_PAYMENT_SETTINGS
+  );
   const [heroSpotlight, setHeroSpotlight] = useState<HeroSpotlightConfig>(() =>
     initialSwr?.heroSpotlight?.headlineTitle
       ? { ...DEFAULT_HERO_SPOTLIGHT, ...initialSwr.heroSpotlight }
@@ -381,6 +450,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       homepageCategories,
       storeSettings,
       paymentSettings,
+      shippingPaymentSettings,
       heroSpotlight,
       coupons,
       reviews
@@ -390,6 +460,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     homepageCategories,
     storeSettings,
     paymentSettings,
+    shippingPaymentSettings,
     heroSpotlight,
     coupons,
     reviews
@@ -832,6 +903,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       const [
         sessionSettled,
         settingsSettled,
+        shippingPaymentSettled,
         prodsSettled,
         catsSettled,
         couponsSettled,
@@ -839,6 +911,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ] = await Promise.allSettled([
         withTimeout(supabase.auth.getSession(), 5000, 'Auth session check'),
         withTimeout(supabase.from('store_settings').select('*'), 8000, 'Fetch store_settings'),
+        withTimeout(
+          supabase.from('shipping_payment_settings').select('*').eq('id', 1).maybeSingle(),
+          8000,
+          'Fetch shipping_payment_settings'
+        ),
         withTimeout(fetchProductsFast(), 8000, 'Fetch products'),
         withTimeout(
           supabase
@@ -960,6 +1037,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             });
           }
         }
+      }
+
+      // 2b. Apply shipping_payment_settings (row id = 1)
+      if (
+        shippingPaymentSettled.status === 'fulfilled' &&
+        !shippingPaymentSettled.value.error &&
+        shippingPaymentSettled.value.data
+      ) {
+        const normalizedRules = normalizeShippingPaymentSettings(shippingPaymentSettled.value.data);
+        setShippingPaymentSettings(normalizedRules);
+        setPaymentSettings((prev) => ({
+          ...prev,
+          enable_cod: normalizedRules.cod_enabled
+        }));
       }
 
       // 3. Apply products
@@ -1246,6 +1337,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'reviews' }, scheduleRefresh)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'store_settings' }, scheduleRefresh)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'shipping_payment_settings' },
+        scheduleRefresh
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'coupons' }, scheduleRefresh)
       .subscribe();
 
@@ -1378,13 +1474,61 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   }
 
-  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
-  const shippingFee =
-    discountedSubtotal === 0 || discountedSubtotal >= storeSettings.free_shipping_threshold
-      ? 0
-      : storeSettings.shipping_charge;
+  const calculateOrderPricing = useCallback(
+    (paymentMethod: PaymentMethodType) => {
+      const couponDiscount = discountAmount;
+      if (subtotal <= 0) {
+        return {
+          subtotal: 0,
+          couponDiscount: 0,
+          prepaidDiscount: 0,
+          totalDiscount: 0,
+          shippingFee: 0,
+          totalAmount: 0
+        };
+      }
 
-  const totalAmount = discountedSubtotal + shippingFee;
+      const isOnline = paymentMethod === 'Razorpay';
+      const rules = shippingPaymentSettings;
+
+      const calculatedShipping = isOnline
+        ? !rules.online_shipping_enabled || subtotal >= rules.online_free_shipping_above
+          ? 0
+          : Math.max(0, Number(rules.online_shipping_charge) || 0)
+        : !rules.cod_shipping_enabled || subtotal >= rules.cod_free_shipping_above
+        ? 0
+        : Math.max(0, Number(rules.cod_shipping_charge) || 0);
+
+      let rawPrepaid = 0;
+      if (isOnline && rules.online_discount_enabled && Number(rules.online_discount_value) > 0) {
+        rawPrepaid =
+          rules.online_discount_type === 'percentage'
+            ? Math.round((subtotal * Number(rules.online_discount_value)) / 100)
+            : Math.round(Number(rules.online_discount_value));
+      }
+
+      const remainingAfterCoupon = Math.max(0, subtotal - couponDiscount);
+      const prepaidDiscount = Math.max(0, Math.min(rawPrepaid, remainingAfterCoupon));
+      const totalDiscount = couponDiscount + prepaidDiscount;
+      const calculatedTotal = Math.max(0, subtotal - totalDiscount) + calculatedShipping;
+
+      return {
+        subtotal,
+        couponDiscount,
+        prepaidDiscount,
+        totalDiscount,
+        shippingFee: calculatedShipping,
+        totalAmount: calculatedTotal
+      };
+    },
+    [subtotal, discountAmount, shippingPaymentSettings]
+  );
+
+  const defaultOrderPricing = calculateOrderPricing(
+    paymentSettings.enable_razorpay !== false ? 'Razorpay' : 'COD'
+  );
+  const shippingFee = defaultOrderPricing.shippingFee;
+  const totalAmount = defaultOrderPricing.totalAmount;
   const totalItems = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   const applyCoupon = async (rawCode: string): Promise<boolean> => {
@@ -1495,6 +1639,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       paymentMeta?.paymentStatus || (paymentMethod === 'Razorpay' ? 'Paid' : 'Pending');
     const resolvedOrderStatus: OrderStatus = paymentMeta?.orderStatus || 'Confirmed';
 
+    const orderPricing = calculateOrderPricing(paymentMethod);
+
     const coreOrderPayload = {
       id: insertedOrderId,
       order_number: orderNumber,
@@ -1507,10 +1653,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       pincode: address.pinCode.trim(),
       items: orderItemsPayload,
       subtotal,
-      discount_amount: discountAmount,
+      discount_amount: orderPricing.totalDiscount,
       coupon_code: couponCode,
-      shipping_fee: shippingFee,
-      total_amount: totalAmount,
+      shipping_fee: orderPricing.shippingFee,
+      total_amount: orderPricing.totalAmount,
       payment_method: paymentMethod,
       payment_status: resolvedPaymentStatus,
       status: resolvedOrderStatus
@@ -1574,10 +1720,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       items: [...cart],
       orderItems: orderItemsPayload,
       subtotal,
-      discountAmount,
+      discountAmount: orderPricing.totalDiscount,
       couponCode,
-      shippingFee,
-      totalAmount,
+      shippingFee: orderPricing.shippingFee,
+      totalAmount: orderPricing.totalAmount,
       paymentMethod,
       paymentStatus: resolvedPaymentStatus,
       paymentId: cleanPaymentId,
@@ -3252,9 +3398,64 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSupabaseConnected(true);
       setCloudSyncError(null);
       setPaymentSettings(normalized);
+      setShippingPaymentSettings((prev) => ({
+        ...prev,
+        cod_enabled: normalized.enable_cod
+      }));
+      void supabase
+        .from('shipping_payment_settings')
+        .update({ cod_enabled: normalized.enable_cod })
+        .eq('id', 1);
       return { ok: true, message: '✓ Payment Gateway Settings Saved & Synced Across All Devices!' };
     } catch (err: any) {
       const msg = err?.message || 'Unable to save payment settings to Supabase';
+      setSupabaseConnected(false);
+      setCloudSyncError(msg);
+      return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
+    }
+  };
+
+  const saveShippingPaymentSettingsAdmin = async (
+    newRules: ShippingPaymentSettings
+  ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    const normalized = normalizeShippingPaymentSettings(newRules);
+    try {
+      const { error } = await supabase.from('shipping_payment_settings').upsert(
+        {
+          id: 1,
+          online_shipping_enabled: normalized.online_shipping_enabled,
+          online_shipping_charge: normalized.online_shipping_charge,
+          online_free_shipping_above: normalized.online_free_shipping_above,
+          online_discount_enabled: normalized.online_discount_enabled,
+          online_discount_type: normalized.online_discount_type,
+          online_discount_value: normalized.online_discount_value,
+          cod_enabled: normalized.cod_enabled,
+          cod_shipping_enabled: normalized.cod_shipping_enabled,
+          cod_shipping_charge: normalized.cod_shipping_charge,
+          cod_free_shipping_above: normalized.cod_free_shipping_above
+        },
+        { onConflict: 'id' }
+      );
+
+      if (error) {
+        setSupabaseConnected(false);
+        setCloudSyncError(error.message);
+        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      }
+
+      setSupabaseConnected(true);
+      setCloudSyncError(null);
+      setShippingPaymentSettings(normalized);
+      setPaymentSettings((prev) => ({
+        ...prev,
+        enable_cod: normalized.cod_enabled
+      }));
+      return {
+        ok: true,
+        message: '✓ Shipping & Payment Rules Saved & Synced Across All Devices!'
+      };
+    } catch (err: any) {
+      const msg = err?.message || 'Unable to save shipping & payment rules to Supabase';
       setSupabaseConnected(false);
       setCloudSyncError(msg);
       return { ok: false, dbError: msg, message: `Database Sync Error: ${msg}` };
@@ -3591,6 +3792,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         dbHealth,
         storeSettings,
         paymentSettings,
+        shippingPaymentSettings,
         coupons,
         orders,
         cart,
@@ -3610,6 +3812,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         discountAmount,
         shippingFee,
         totalAmount,
+        calculateOrderPricing,
         totalItems,
         lastOrder,
         placeOrder,
@@ -3638,6 +3841,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         deleteCouponAdmin,
         saveStoreSettingsAdmin,
         savePaymentSettingsAdmin,
+        saveShippingPaymentSettingsAdmin,
         seedInitialCatalogToSupabase,
         currentCustomer,
         customers,

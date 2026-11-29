@@ -9,6 +9,8 @@ export const CartDrawer: React.FC = () => {
   const {
     cart,
     storeSettings,
+    paymentSettings,
+    shippingPaymentSettings,
     isCartOpen,
     setIsCartOpen,
     removeFromCart,
@@ -31,13 +33,20 @@ export const CartDrawer: React.FC = () => {
 
   if (!isCartOpen) return null;
 
-  const threshold = storeSettings.free_shipping_threshold || 1499;
-  const discountedSubtotal = Math.max(0, subtotal - discountAmount);
-  const amountRemainingForFreeShipping = Math.max(0, threshold - discountedSubtotal);
-  const shippingProgressPct = Math.min(
-    100,
-    Math.round((discountedSubtotal / threshold) * 100)
-  );
+  const isOnlineDefault = paymentSettings?.enable_razorpay !== false;
+  const shippingDisabledForDefault = isOnlineDefault
+    ? !shippingPaymentSettings.online_shipping_enabled
+    : !shippingPaymentSettings.cod_shipping_enabled;
+  const threshold = isOnlineDefault
+    ? shippingPaymentSettings.online_free_shipping_above || storeSettings.free_shipping_threshold || 999
+    : shippingPaymentSettings.cod_free_shipping_above || storeSettings.free_shipping_threshold || 1499;
+  const amountRemainingForFreeShipping = shippingDisabledForDefault
+    ? 0
+    : Math.max(0, threshold - subtotal);
+  const shippingProgressPct =
+    shippingDisabledForDefault || threshold <= 0
+      ? 100
+      : Math.min(100, Math.round((subtotal / threshold) * 100));
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();

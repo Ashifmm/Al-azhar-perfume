@@ -5,7 +5,8 @@ import {
   CouponRecord,
   HomepageCategoryItem,
   HeroSpotlightConfig,
-  PaymentSettings
+  PaymentSettings,
+  ShippingPaymentSettings
 } from '../types/perfume';
 import heritageDistilleryAsset from '../assets/images/heritage_distillery_craft_1794381145860.jpg';
 import productSultanAsset from '../assets/images/product_sultan_al_oudh_1794381141652.jpg';
@@ -21,6 +22,20 @@ export const DEFAULT_PAYMENT_SETTINGS: PaymentSettings = {
   razorpay_key_id: String(import.meta.env?.VITE_RAZORPAY_KEY_ID ?? '').trim(),
   enable_razorpay: true,
   enable_cod: true
+};
+
+export const DEFAULT_SHIPPING_PAYMENT_SETTINGS: ShippingPaymentSettings = {
+  id: 1,
+  online_shipping_enabled: true,
+  online_shipping_charge: 79,
+  online_free_shipping_above: 999,
+  online_discount_enabled: false,
+  online_discount_type: 'percentage',
+  online_discount_value: 5,
+  cod_enabled: true,
+  cod_shipping_enabled: true,
+  cod_shipping_charge: 99,
+  cod_free_shipping_above: 1499
 };
 
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {

@@ -258,6 +258,38 @@ values
   ('coup-azhar10', 'AZHAR10', 'percentage', 10, 499, 1000, true)
 on conflict (code) do nothing;
 
+-- 8. SHIPPING & PAYMENT SETTINGS TABLE (Row id = 1)
+create table if not exists public.shipping_payment_settings (
+  id int primary key default 1,
+  online_shipping_enabled boolean not null default true,
+  online_shipping_charge numeric not null default 79,
+  online_free_shipping_above numeric not null default 999,
+  online_discount_enabled boolean not null default false,
+  online_discount_type text not null default 'percentage',
+  online_discount_value numeric not null default 5,
+  cod_enabled boolean not null default true,
+  cod_shipping_enabled boolean not null default true,
+  cod_shipping_charge numeric not null default 99,
+  cod_free_shipping_above numeric not null default 1499,
+  updated_at timestamptz default now()
+);
+
+insert into public.shipping_payment_settings (
+  id,
+  online_shipping_enabled,
+  online_shipping_charge,
+  online_free_shipping_above,
+  online_discount_enabled,
+  online_discount_type,
+  online_discount_value,
+  cod_enabled,
+  cod_shipping_enabled,
+  cod_shipping_charge,
+  cod_free_shipping_above
+)
+values (1, true, 79, 999, false, 'percentage', 5, true, true, 99, 1499)
+on conflict (id) do nothing;
+
 -- =============================================================================
 -- ROW LEVEL SECURITY (RLS) POLICIES — SCOPED STOREFRONT, CUSTOMER & ADMIN ACCESS
 -- =============================================================================
@@ -278,6 +310,7 @@ alter table public.profiles enable row level security;
 alter table public.reviews enable row level security;
 alter table public.store_settings enable row level security;
 alter table public.coupons enable row level security;
+alter table public.shipping_payment_settings enable row level security;
 
 drop policy if exists "Public full access products" on public.products;
 drop policy if exists "Public read products" on public.products;
@@ -341,6 +374,11 @@ drop policy if exists "Public read coupons" on public.coupons;
 create policy "Public read coupons" on public.coupons for select using (is_active = true or public.is_admin());
 drop policy if exists "Admin manage coupons" on public.coupons;
 create policy "Admin manage coupons" on public.coupons for all using (public.is_admin()) with check (public.is_admin());
+
+drop policy if exists "Public read shipping_payment_settings" on public.shipping_payment_settings;
+create policy "Public read shipping_payment_settings" on public.shipping_payment_settings for select using (true);
+drop policy if exists "Admin manage shipping_payment_settings" on public.shipping_payment_settings;
+create policy "Admin manage shipping_payment_settings" on public.shipping_payment_settings for all using (public.is_admin()) with check (public.is_admin());
 
 -- Storage Bucket for Product & Category Images (Public Read; Admin-Only Upload/Modify)
 insert into storage.buckets (id, name, public)

@@ -34,19 +34,19 @@ export const CheckoutPage: React.FC = () => {
     couponError,
     applyCoupon,
     removeCoupon,
-    shippingFee,
-    totalAmount,
+    calculateOrderPricing,
     placeOrder,
     confirmRazorpayOrderPayment,
     lastOrder,
     formatINR,
     buildWhatsAppOrderConfirmUrl,
     currentCustomer,
-    paymentSettings
+    paymentSettings,
+    shippingPaymentSettings
   } = useStore();
 
   const isRazorpayEnabled = paymentSettings?.enable_razorpay !== false;
-  const isCodEnabled = paymentSettings?.enable_cod !== false;
+  const isCodEnabled = shippingPaymentSettings.cod_enabled;
 
   const [address, setAddress] = useState<ShippingAddress>({
     fullName: currentCustomer?.fullName || '',
@@ -62,6 +62,12 @@ export const CheckoutPage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodType>(() =>
     isRazorpayEnabled ? 'Razorpay' : 'COD'
   );
+
+  const {
+    prepaidDiscount,
+    shippingFee: dynamicShippingFee,
+    totalAmount: dynamicTotalAmount
+  } = calculateOrderPricing(paymentMethod);
   const [couponInput, setCouponInput] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -339,7 +345,7 @@ export const CheckoutPage: React.FC = () => {
           Accept: 'application/json'
         },
         body: JSON.stringify({
-          amount: totalAmount,
+          amount: dynamicTotalAmount,
           customerName: cleanName,
           customerEmail: cleanEmail,
           customerPhone: cleanPhone,
@@ -814,12 +820,27 @@ export const CheckoutPage: React.FC = () => {
                           <CreditCard className="w-4 h-4 text-[#9A752C] shrink-0" />
                           <span>Pay Online (Razorpay)</span>
                         </span>
-                        <span className="text-[11px] font-semibold text-[#9A752C] shrink-0">
-                          Priority Dispatch
-                        </span>
+                        {shippingPaymentSettings.online_discount_enabled &&
+                        shippingPaymentSettings.online_discount_value > 0 ? (
+                          <span className="text-[11px] font-semibold text-emerald-700 shrink-0">
+                            Save{' '}
+                            {shippingPaymentSettings.online_discount_type === 'percentage'
+                              ? `${shippingPaymentSettings.online_discount_value}%`
+                              : formatINR(shippingPaymentSettings.online_discount_value)}{' '}
+                            Prepaid
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-[#9A752C] shrink-0">
+                            Priority Dispatch
+                          </span>
+                        )}
                       </div>
                       <p className="text-xs text-[#524E48]">
                         UPI, Cards, Netbanking &amp; Wallets — Powered by Razorpay.
+                        {shippingPaymentSettings.online_shipping_enabled &&
+                        subtotal < shippingPaymentSettings.online_free_shipping_above
+                          ? ` (${formatINR(shippingPaymentSettings.online_shipping_charge)} shipping · Free above ${formatINR(shippingPaymentSettings.online_free_shipping_above)})`
+                          : ' (Complimentary Shipping)'}
                       </p>
                     </button>
                   )}
@@ -842,12 +863,25 @@ export const CheckoutPage: React.FC = () => {
                           <Banknote className="w-4 h-4 text-[#9A752C] shrink-0" />
                           <span>Cash on Delivery (COD)</span>
                         </span>
-                        <span className="text-[11px] font-semibold text-emerald-700 shrink-0">
-                          No Extra Fee
+                        <span
+                          className={`text-[11px] font-semibold shrink-0 ${
+                            !shippingPaymentSettings.cod_shipping_enabled ||
+                            subtotal >= shippingPaymentSettings.cod_free_shipping_above
+                              ? 'text-emerald-700'
+                              : 'text-[#9A752C]'
+                          }`}
+                        >
+                          {!shippingPaymentSettings.cod_shipping_enabled ||
+                          subtotal >= shippingPaymentSettings.cod_free_shipping_above
+                            ? 'Free Delivery'
+                            : `+${formatINR(shippingPaymentSettings.cod_shipping_charge)} Shipping`}
                         </span>
                       </div>
                       <p className="text-xs text-[#524E48]">
                         Pay in cash or via UPI at your doorstep upon receiving your sealed coffret.
+                        {shippingPaymentSettings.cod_shipping_enabled &&
+                          subtotal < shippingPaymentSettings.cod_free_shipping_above &&
+                          ` (Free COD above ${formatINR(shippingPaymentSettings.cod_free_shipping_above)})`}
                       </p>
                     </button>
                   )}
@@ -871,8 +905,8 @@ export const CheckoutPage: React.FC = () => {
                     ? 'Recording Order in Vault...'
                     : 'Redirecting to Razorpay Payment...'
                   : paymentMethod === 'COD'
-                  ? `Place Cash on Delivery Order · ${formatINR(totalAmount)}`
-                  : `Place Order & Pay Online · ${formatINR(totalAmount)}`}
+                  ? `Place Cash on Delivery Order · ${formatINR(dynamicTotalAmount)}`
+                  : `Place Order & Pay Online · ${formatINR(dynamicTotalAmount)}`}
               </button>
             </div>
           </form>
@@ -968,16 +1002,28 @@ export const CheckoutPage: React.FC = () => {
                   <span className="font-mono-tabular">-{formatINR(discountAmount)}</span>
                 </div>
               )}
+              {paymentMethod === 'Razorpay' && prepaidDiscount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>
+                    Prepaid Discount (
+                    {shippingPaymentSettings.online_discount_type === 'percentage'
+                      ? `${shippingPaymentSettings.online_discount_value}%`
+                      : `-${formatINR(prepaidDiscount)}`}
+                    )
+                  </span>
+                  <span className="font-mono-tabular">-{formatINR(prepaidDiscount)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-[#524E48]">
                 <span>Insured White-Glove Shipping</span>
                 <span className="font-mono-tabular font-medium text-[#1A1513]">
-                  {shippingFee === 0 ? 'Complimentary' : formatINR(shippingFee)}
+                  {dynamicShippingFee === 0 ? 'Complimentary' : formatINR(dynamicShippingFee)}
                 </span>
               </div>
               <div className="flex justify-between text-base font-bold text-[#1A1513] pt-3 border-t border-[#E6DCB8]">
                 <span>Total Amount</span>
                 <span className="font-mono-tabular text-lg text-[#9A752C]">
-                  {formatINR(totalAmount)}
+                  {formatINR(dynamicTotalAmount)}
                 </span>
               </div>
             </div>

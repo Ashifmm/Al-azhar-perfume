@@ -220,6 +220,22 @@ export interface PaymentSettings {
   enable_cod: boolean;
 }
 
+export type OnlineDiscountType = 'percentage' | 'flat';
+
+export interface ShippingPaymentSettings {
+  id: number;
+  online_shipping_enabled: boolean;
+  online_shipping_charge: number;
+  online_free_shipping_above: number;
+  online_discount_enabled: boolean;
+  online_discount_type: OnlineDiscountType;
+  online_discount_value: number;
+  cod_enabled: boolean;
+  cod_shipping_enabled: boolean;
+  cod_shipping_charge: number;
+  cod_free_shipping_above: number;
+}
+
 export interface StoreSettings {
   id: number;
   store_name: string;
