@@ -86,10 +86,12 @@ async function createRazorpayPaymentLink(
     envOverrides || (typeof process !== 'undefined' && process.env ? process.env : {});
 
   const keyId = String(envObj.RAZORPAY_KEY_ID || 'rzp_live_U5haQIpKC8ydBP')
-    .replace(/\s+/g, '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
     .trim();
   const keySecret = String(envObj.RAZORPAY_KEY_SECRET || '')
-    .replace(/\s+/g, '')
+    .trim()
+    .replace(/^["']+|["']+$/g, '')
     .trim();
 
   if (!keyId || !keySecret) {
@@ -102,7 +104,30 @@ async function createRazorpayPaymentLink(
     };
   }
 
-  const authHeader = `Basic ${btoa(`${keyId}:${keySecret}`)}`;
+  if (!/^rzp_(live|test)_[A-Za-z0-9]+$/.test(keyId)) {
+    return {
+      status: 500,
+      body: {
+        error: 'Invalid RAZORPAY_KEY_ID format. Expected rzp_live_... or rzp_test_...'
+      }
+    };
+  }
+
+  if (/\s/.test(keySecret)) {
+    return {
+      status: 500,
+      body: {
+        error: 'Invalid RAZORPAY_KEY_SECRET format (must not contain whitespace).'
+      }
+    };
+  }
+
+  const credentials = `${keyId}:${keySecret}`;
+  const encodedAuth =
+    typeof Buffer !== 'undefined'
+      ? Buffer.from(credentials, 'utf8').toString('base64')
+      : btoa(credentials);
+  const authHeader = `Basic ${encodedAuth}`;
 
   try {
     const rzpResponse = await fetch('https://api.razorpay.com/v1/payment_links', {
