@@ -25,7 +25,8 @@ import {
   Star,
   RefreshCw,
   CreditCard,
-  Truck
+  Truck,
+  ArrowUpDown
 } from 'lucide-react';
 import { useStore, normalizeShippingPaymentSettings } from '../context/StoreContext';
 import {
@@ -292,6 +293,7 @@ export const AdminDashboardPage: React.FC = () => {
   const [adminCategoryFilter, setAdminCategoryFilter] = useState<
     'ALL' | MainCategory | 'ON_HOMEPAGE'
   >('ALL');
+  const [adminProductSort, setAdminProductSort] = useState<'name_asc' | 'name_desc'>('name_asc');
   const [isHomepageDrawerOpen, setIsHomepageDrawerOpen] = useState(false);
   const [homepageDrawerFilter, setHomepageDrawerFilter] = useState<
     'ON_HOMEPAGE' | 'ALL_PERFUMES' | 'ALL_ATTARS'
@@ -1569,15 +1571,35 @@ export const AdminDashboardPage: React.FC = () => {
                   ))}
                 </div>
 
-                <div className="relative w-full sm:w-72">
-                  <Search className="w-4 h-4 text-[#9A752C] absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={adminSearchQuery}
-                    onChange={(e) => setAdminSearchQuery(e.target.value)}
-                    placeholder="Search Perfumes, Attars, or sub-category..."
-                    className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-9 pr-3 py-2 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
-                  />
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+                  <div className="relative flex items-center bg-[#FAF9F6] border border-[#E6DCB8] rounded px-2.5 py-2 shrink-0">
+                    <ArrowUpDown className="w-3.5 h-3.5 text-[#9A752C] mr-1.5 shrink-0" />
+                    <label htmlFor="admin-product-sort" className="sr-only">
+                      Sort products alphabetically
+                    </label>
+                    <select
+                      id="admin-product-sort"
+                      value={adminProductSort}
+                      onChange={(e) =>
+                        setAdminProductSort(e.target.value as 'name_asc' | 'name_desc')
+                      }
+                      className="bg-transparent text-xs font-semibold text-[#1A1513] focus:outline-none cursor-pointer pr-1"
+                    >
+                      <option value="name_asc">Name: A to Z</option>
+                      <option value="name_desc">Name: Z to A</option>
+                    </select>
+                  </div>
+
+                  <div className="relative w-full sm:w-72">
+                    <Search className="w-4 h-4 text-[#9A752C] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={adminSearchQuery}
+                      onChange={(e) => setAdminSearchQuery(e.target.value)}
+                      placeholder="Search Perfumes, Attars, or sub-category..."
+                      className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded pl-9 pr-3 py-2 text-xs text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -1639,10 +1661,10 @@ export const AdminDashboardPage: React.FC = () => {
                   );
                 })
                 .sort((a, b) => {
-                  if (adminCategoryFilter === 'ON_HOMEPAGE') {
-                    return (a.homepageOrder ?? 999) - (b.homepageOrder ?? 999);
-                  }
-                  return 0;
+                  const cmp = a.name
+                    .trim()
+                    .localeCompare(b.name.trim(), undefined, { sensitivity: 'base', numeric: true });
+                  return adminProductSort === 'name_desc' ? -cmp : cmp;
                 })
                 .map((perfume) => {
                   const isAttar = perfume.mainCategory === 'Attar';
@@ -2594,8 +2616,13 @@ export const AdminDashboardPage: React.FC = () => {
                         .length
                     })`}
                   >
-                    {allPerfumesAdmin
+                    {[...allPerfumesAdmin]
                       .filter((p) => (p.mainCategory || 'Perfume') === 'Perfume')
+                      .sort((a, b) =>
+                        a.name
+                          .trim()
+                          .localeCompare(b.name.trim(), undefined, { sensitivity: 'base', numeric: true })
+                      )
                       .map((p) => {
                         const defVar =
                           p.variants.find((v) => v.sizeMl === 50) || p.variants[0];
@@ -2612,8 +2639,13 @@ export const AdminDashboardPage: React.FC = () => {
                       allPerfumesAdmin.filter((p) => p.mainCategory === 'Attar').length
                     })`}
                   >
-                    {allPerfumesAdmin
+                    {[...allPerfumesAdmin]
                       .filter((p) => p.mainCategory === 'Attar')
+                      .sort((a, b) =>
+                        a.name
+                          .trim()
+                          .localeCompare(b.name.trim(), undefined, { sensitivity: 'base', numeric: true })
+                      )
                       .map((a) => {
                         const defVar =
                           a.variants.find((v) => v.sizeMl === 6) || a.variants[0];
@@ -3525,11 +3557,17 @@ export const AdminDashboardPage: React.FC = () => {
                   }}
                   className="w-full bg-[#FAF9F6] border border-[#C5A059] rounded px-3 py-2 text-xs font-semibold text-[#1A1513]"
                 >
-                  {allPerfumesAdmin.map((p) => (
-                    <option key={p.id} value={p.slug}>
-                      {p.name} ({p.mainCategory} · {p.subCategory})
-                    </option>
-                  ))}
+                  {[...allPerfumesAdmin]
+                    .sort((a, b) =>
+                      a.name
+                        .trim()
+                        .localeCompare(b.name.trim(), undefined, { sensitivity: 'base', numeric: true })
+                    )
+                    .map((p) => (
+                      <option key={p.id} value={p.slug}>
+                        {p.name} ({p.mainCategory} · {p.subCategory})
+                      </option>
+                    ))}
                 </select>
               </div>
 
@@ -4526,7 +4564,15 @@ export const AdminDashboardPage: React.FC = () => {
                     (p.subCategory || p.family).toLowerCase().includes(q)
                   );
                 })
-                .sort((a, b) => (a.homepageOrder ?? 999) - (b.homepageOrder ?? 999))
+                .sort((a, b) => {
+                  if (homepageDrawerFilter === 'ON_HOMEPAGE') {
+                    const orderDiff = (a.homepageOrder ?? 999) - (b.homepageOrder ?? 999);
+                    if (orderDiff !== 0) return orderDiff;
+                  }
+                  return a.name
+                    .trim()
+                    .localeCompare(b.name.trim(), undefined, { sensitivity: 'base', numeric: true });
+                })
                 .map((perfume) => {
                   const isAttar = perfume.mainCategory === 'Attar';
                   const isPinned = perfume.showOnHomepage === true;

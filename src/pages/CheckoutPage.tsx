@@ -11,7 +11,8 @@ import {
   Printer,
   User,
   AlertCircle,
-  Lock
+  Lock,
+  RefreshCw
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { INDIAN_STATES } from '../data/storeDefaults';
@@ -34,12 +35,14 @@ export const CheckoutPage: React.FC = () => {
     couponError,
     applyCoupon,
     removeCoupon,
+    clearCart,
     calculateOrderPricing,
     placeOrder,
     confirmRazorpayOrderPayment,
-    lastOrder,
+    fetchPaidOrderIfReady,
     formatINR,
     buildWhatsAppOrderConfirmUrl,
+    getFormattedWhatsAppNumber,
     currentCustomer,
     paymentSettings,
     shippingPaymentSettings
@@ -72,13 +75,30 @@ export const CheckoutPage: React.FC = () => {
   const [formError, setFormError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmingReturn, setIsConfirmingReturn] = useState(false);
-  const [confirmedOrderState, setConfirmedOrderState] = useState<ConfirmedOrder | null>(lastOrder);
+  const [showSlowVerifyHint, setShowSlowVerifyHint] = useState(false);
+  const [verificationError, setVerificationError] = useState<string | null>(null);
+  const [verificationMeta, setVerificationMeta] = useState<{
+    orderId: string;
+    paymentId: string;
+  } | null>(null);
+  const [retryCounter, setRetryCounter] = useState(0);
+  const [confirmedOrderState, setConfirmedOrderState] = useState<ConfirmedOrder | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+
+  // Keep latest callbacks in refs so StoreContext background refreshes never abort in-flight payment verification
+  const confirmPaymentRef = useRef(confirmRazorpayOrderPayment);
+  confirmPaymentRef.current = confirmRazorpayOrderPayment;
+  const fetchPaidOrderRef = useRef(fetchPaidOrderIfReady);
+  fetchPaidOrderRef.current = fetchPaidOrderIfReady;
+  const clearCartRef = useRef(clearCart);
+  clearCartRef.current = clearCart;
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
 
   // Confirm Razorpay Payment Link callback return (?payment_success=true&order_id=...&razorpay_payment_id=...)
   useEffect(() => {
     const paymentSuccess = searchParams.get('payment_success');
-    const returnedOrderId = searchParams.get('order_id');
+    const returnedOrderId = searchParams.get('order_id') || '';
     const razorpayPaymentId = searchParams.get('razorpay_payment_id') || '';
     const paymentLinkId = searchParams.get('razorpay_payment_link_id') || '';
     const paymentLinkRefId = searchParams.get('razorpay_payment_link_reference_id') || '';
@@ -89,28 +109,52 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
-    const returnKey = `${returnedOrderId}:${razorpayPaymentId}:${paymentLinkId}:${linkStatus}`;
+    const returnKey = `${returnedOrderId}:${razorpayPaymentId}:${paymentLinkId}:${linkStatus}:r${retryCounter}`;
     if (processedReturnRef.current === returnKey) {
       return;
     }
     processedReturnRef.current = returnKey;
 
     if ((linkStatus && linkStatus !== 'paid') || (!razorpayPaymentId && !paymentLinkId)) {
+      setIsConfirmingReturn(false);
+      setVerificationError(null);
       setFormError('Payment was cancelled or incomplete. Your cart items are safe.');
-      navigate('/checkout', { replace: true });
+      navigateRef.current('/checkout', { replace: true });
       return;
     }
 
     let cancelled = false;
+    let completed = false;
+    const verifyController = new AbortController();
+    let timedOut = false;
+
     setIsConfirmingReturn(true);
+    setVerificationError(null);
+    setShowSlowVerifyHint(false);
+    setVerificationMeta({
+      orderId: returnedOrderId,
+      paymentId: razorpayPaymentId
+    });
+
+    const slowHintTimer = window.setTimeout(() => {
+      if (!cancelled) {
+        setShowSlowVerifyHint(true);
+      }
+    }, 3500);
+
+    const verifyTimeoutId = window.setTimeout(() => {
+      timedOut = true;
+      verifyController.abort();
+    }, 7500);
 
     let expectedAmount: number | undefined;
+    let cachedPendingOrder: ConfirmedOrder | null = null;
     try {
       const cachedRaw = sessionStorage.getItem(`al_azhar_pending_order_${returnedOrderId}`);
       if (cachedRaw) {
-        const parsedCached = JSON.parse(cachedRaw) as ConfirmedOrder;
-        if (Number.isFinite(Number(parsedCached?.totalAmount))) {
-          expectedAmount = Number(parsedCached.totalAmount);
+        cachedPendingOrder = JSON.parse(cachedRaw) as ConfirmedOrder;
+        if (Number.isFinite(Number(cachedPendingOrder?.totalAmount))) {
+          expectedAmount = Number(cachedPendingOrder.totalAmount);
         }
       }
     } catch {
@@ -125,6 +169,7 @@ export const CheckoutPage: React.FC = () => {
             'Content-Type': 'application/json',
             Accept: 'application/json'
           },
+          signal: verifyController.signal,
           body: JSON.stringify({
             orderId: returnedOrderId,
             paymentId: razorpayPaymentId,
@@ -136,55 +181,162 @@ export const CheckoutPage: React.FC = () => {
           })
         });
 
+        window.clearTimeout(verifyTimeoutId);
+
         const verifyData = (await verifyRes.json().catch(() => ({}))) as {
           verified?: boolean;
           paymentId?: string;
+          amount?: number;
+          serverSynced?: boolean;
           error?: string;
         };
 
         if (!verifyRes.ok || verifyData?.verified !== true || !verifyData?.paymentId) {
+          // If server verification failed/5xx, check once whether webhook/DB already recorded Paid
+          if (verifyRes.status >= 500) {
+            const alreadyPaid = await fetchPaidOrderRef.current(returnedOrderId);
+            if (!cancelled && alreadyPaid) {
+              completed = true;
+              setIsConfirmingReturn(false);
+              setConfirmedOrderState(alreadyPaid);
+              setVerificationError(null);
+              setFormError(null);
+              window.scrollTo(0, 0);
+              navigateRef.current('/checkout', { replace: true });
+              return;
+            }
+          }
+
           if (!cancelled) {
+            completed = true;
             setIsConfirmingReturn(false);
-            setFormError(
+            setVerificationError(
               verifyData?.error ||
-                'Payment verification failed. Your order was not marked as paid. Please contact concierge if an amount was debited.'
+                'Payment verification could not be confirmed automatically. If your amount was debited, you can retry verification or check My Orders.'
             );
-            navigate('/checkout', { replace: true });
           }
           return;
         }
 
-        const confirmed = await confirmRazorpayOrderPayment(
-          returnedOrderId,
-          verifyData.paymentId
-        );
+        // Bound Supabase order confirmation to 5.5s so slow DB/auth never stalls the receipt
+        let confirmed: ConfirmedOrder | null = null;
+        try {
+          confirmed = await Promise.race([
+            confirmPaymentRef.current(returnedOrderId, verifyData.paymentId, {
+              serverSynced: Boolean(verifyData.serverSynced)
+            }),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 5500))
+          ]);
+        } catch {
+          confirmed = null;
+        }
+
+        if (!confirmed && cachedPendingOrder) {
+          confirmed = {
+            ...cachedPendingOrder,
+            paymentMethod: 'Razorpay',
+            paymentStatus: 'Paid',
+            orderStatus: 'Confirmed',
+            paymentId: verifyData.paymentId
+          };
+          clearCartRef.current();
+          try {
+            sessionStorage.removeItem(`al_azhar_pending_order_${returnedOrderId}`);
+          } catch {
+            // ignore
+          }
+        }
+
+        if (!confirmed) {
+          // Minimal verified fallback receipt so a verified Razorpay payment never traps the user
+          const fallbackTotal =
+            typeof verifyData.amount === 'number' && verifyData.amount > 0
+              ? Math.round(verifyData.amount / 100)
+              : expectedAmount || 0;
+          confirmed = {
+            id: returnedOrderId,
+            orderNumber:
+              paymentLinkRefId ||
+              `AZ-${returnedOrderId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+            createdAt: new Date().toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit'
+            }),
+            customerName: 'Valued Patron',
+            email: '',
+            phone: '',
+            shippingAddress: 'Saved to your Al Azhar Perfumes account',
+            city: 'India',
+            state: '',
+            pincode: '',
+            items: [],
+            orderItems: [],
+            subtotal: fallbackTotal,
+            discountAmount: 0,
+            couponCode: null,
+            shippingFee: 0,
+            totalAmount: fallbackTotal,
+            paymentMethod: 'Razorpay',
+            paymentStatus: 'Paid',
+            paymentId: verifyData.paymentId,
+            orderStatus: 'Confirmed'
+          };
+          clearCartRef.current();
+        }
 
         if (cancelled) return;
+        completed = true;
         setIsConfirmingReturn(false);
-        if (confirmed) {
-          setConfirmedOrderState(confirmed);
+        setVerificationError(null);
+        setConfirmedOrderState(confirmed);
+        setFormError(null);
+        window.scrollTo(0, 0);
+        navigateRef.current('/checkout', { replace: true });
+      } catch (err: any) {
+        window.clearTimeout(verifyTimeoutId);
+        if (cancelled && !timedOut) return;
+
+        // Check if Supabase already has this order marked Paid via webhook/background sync
+        const alreadyPaid = await fetchPaidOrderRef.current(returnedOrderId);
+        if (!cancelled && alreadyPaid) {
+          completed = true;
+          setIsConfirmingReturn(false);
+          setConfirmedOrderState(alreadyPaid);
+          setVerificationError(null);
           setFormError(null);
           window.scrollTo(0, 0);
-        } else {
-          setFormError(
-            'Your payment was verified, but we could not load the receipt automatically. Please check My Account or contact concierge.'
-          );
+          navigateRef.current('/checkout', { replace: true });
+          return;
         }
-        navigate('/checkout', { replace: true });
-      } catch {
+
         if (!cancelled) {
+          completed = true;
           setIsConfirmingReturn(false);
-          setFormError(
-            'Unable to verify your Razorpay return status. Please contact WhatsApp concierge with your payment ID.'
+          setVerificationError(
+            timedOut || err?.name === 'AbortError'
+              ? 'Payment verification is taking longer than expected due to a network delay. Please tap Retry Verification or check My Orders to view your receipt.'
+              : 'Unable to reach our verification service right now. Please tap Retry Verification or check My Orders.'
           );
         }
+      } finally {
+        window.clearTimeout(slowHintTimer);
+        window.clearTimeout(verifyTimeoutId);
       }
     })();
 
     return () => {
       cancelled = true;
+      window.clearTimeout(slowHintTimer);
+      window.clearTimeout(verifyTimeoutId);
+      verifyController.abort();
+      if (!completed) {
+        processedReturnRef.current = null;
+      }
     };
-  }, [searchParams, confirmRazorpayOrderPayment, navigate]);
+  }, [searchParams, retryCounter]);
 
   // Keep selected paymentMethod synchronized with Admin payment gateway toggles
   useEffect(() => {
@@ -405,8 +557,8 @@ export const CheckoutPage: React.FC = () => {
   const isReturningFromPayment =
     searchParams.get('payment_success') === 'true' && Boolean(searchParams.get('order_id'));
 
-  // Loading state while verifying return redirect from Razorpay Hosted Payment page
-  if (isConfirmingReturn || isReturningFromPayment) {
+  // Loading state while verifying return redirect from Razorpay Hosted Payment page (strictly timeout-bounded)
+  if (isConfirmingReturn || (isReturningFromPayment && !verificationError && !confirmedOrderState && !formError)) {
     return (
       <div className="bg-[#FAF9F6] min-h-[70vh] text-[#1A1513] flex flex-col items-center justify-center p-8 text-center space-y-4">
         <div className="w-10 h-10 rounded-full border-2 border-[#C5A059] border-t-transparent animate-spin" />
@@ -416,12 +568,120 @@ export const CheckoutPage: React.FC = () => {
         <p className="text-sm text-[#524E48] max-w-md">
           Verifying your Razorpay transaction and preparing your official order receipt...
         </p>
+        {showSlowVerifyHint && (
+          <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/orders"
+              className="px-4 py-2 bg-white border border-[#C5A059] text-[#1A1513] text-xs font-semibold uppercase tracking-wider rounded hover:bg-[#F8F5EE] transition-colors"
+            >
+              Check My Orders
+            </Link>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Non-blocking Payment Verification Recovery View (shown on timeout/error instead of hanging)
+  if (verificationError && !confirmedOrderState) {
+    const waSupportText = encodeURIComponent(
+      `Assalamu Alaikum AL AZHAR PERFUMES,\nI completed a Razorpay payment and need confirmation help.\nOrder Ref: ${
+        verificationMeta?.orderId || 'N/A'
+      }\nPayment ID: ${verificationMeta?.paymentId || 'N/A'}`
+    );
+    const waSupportUrl = `https://wa.me/${getFormattedWhatsAppNumber()}?text=${waSupportText}`;
+
+    return (
+      <div className="bg-[#FAF9F6] min-h-[70vh] text-[#1A1513] py-14 px-4 sm:px-8 flex items-center justify-center">
+        <div className="max-w-lg w-full bg-white border border-[#C5A059] rounded-lg p-7 sm:p-9 space-y-5 text-center luxury-shadow-lg">
+          <div className="w-12 h-12 rounded-full bg-[#F8F5EE] border border-[#C5A059] flex items-center justify-center mx-auto">
+            <AlertCircle className="w-6 h-6 text-[#9A752C]" />
+          </div>
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-widest text-[#9A752C]">
+              Payment Status Check
+            </p>
+            <h1 className="font-serif-luxury text-2xl sm:text-3xl font-bold text-[#1A1513]">
+              Confirmation Delayed or Incomplete
+            </h1>
+            <p className="text-xs sm:text-sm text-[#524E48] leading-relaxed">
+              {verificationError}
+            </p>
+          </div>
+
+          {(verificationMeta?.orderId || verificationMeta?.paymentId) && (
+            <div className="p-3.5 rounded bg-[#F8F5EE] border border-[#E6DCB8] text-xs text-left space-y-1">
+              {verificationMeta?.orderId && (
+                <p className="text-[#524E48]">
+                  Order Ref:{' '}
+                  <span className="font-mono-tabular font-semibold text-[#1A1513] break-all">
+                    {verificationMeta.orderId}
+                  </span>
+                </p>
+              )}
+              {verificationMeta?.paymentId && (
+                <p className="text-[#524E48]">
+                  Razorpay Payment ID:{' '}
+                  <span className="font-mono-tabular font-semibold text-[#9A752C] break-all">
+                    {verificationMeta.paymentId}
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-1">
+            {isReturningFromPayment && (
+              <button
+                type="button"
+                onClick={() => {
+                  processedReturnRef.current = null;
+                  setRetryCounter((c) => c + 1);
+                }}
+                className="px-5 py-3 bg-[#C5A059] hover:bg-[#B38E46] text-white font-semibold text-xs uppercase tracking-wider rounded flex items-center justify-center gap-2 transition-colors cursor-pointer luxury-shadow"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Retry Verification</span>
+              </button>
+            )}
+
+            <Link
+              to="/orders"
+              className="px-5 py-3 bg-[#1A1513] hover:bg-[#2E2622] text-[#F3E5AB] border border-[#C5A059] font-semibold text-xs uppercase tracking-wider rounded flex items-center justify-center gap-2 transition-colors"
+            >
+              <User className="w-4 h-4 text-[#C5A059]" />
+              <span>View My Orders</span>
+            </Link>
+
+            <a
+              href={waSupportUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-5 py-3 bg-[#F8F5EE] hover:bg-[#EFE9DA] border border-[#E6DCB8] text-[#1A1513] font-semibold text-xs uppercase tracking-wider rounded flex items-center justify-center gap-2 transition-colors"
+            >
+              <MessageCircle className="w-4 h-4 text-[#9A752C]" />
+              <span>WhatsApp Concierge</span>
+            </a>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setVerificationError(null);
+              setFormError(null);
+              navigate('/checkout', { replace: true });
+            }}
+            className="text-xs text-[#524E48] hover:text-[#1A1513] underline cursor-pointer pt-1"
+          >
+            Return to Checkout Form
+          </button>
+        </div>
       </div>
     );
   }
 
   // Order Success Confirmation View
-  if (confirmedOrderState && cart.length === 0) {
+  if (confirmedOrderState && (cart.length === 0 || confirmedOrderState.paymentStatus === 'Paid')) {
     const waConfirmUrl = buildWhatsAppOrderConfirmUrl(confirmedOrderState);
     const isCodOrder = confirmedOrderState.paymentMethod === 'COD';
 

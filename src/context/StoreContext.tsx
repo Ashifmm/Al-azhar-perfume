@@ -91,8 +91,10 @@ interface StoreContextType {
   ) => Promise<ConfirmedOrder>;
   confirmRazorpayOrderPayment: (
     orderId: string,
-    razorpayPaymentId: string
+    razorpayPaymentId: string,
+    options?: { serverSynced?: boolean }
   ) => Promise<ConfirmedOrder | null>;
+  fetchPaidOrderIfReady: (orderId: string) => Promise<ConfirmedOrder | null>;
   formatINR: (amount: number) => string;
   getFormattedWhatsAppNumber: () => string;
   buildWhatsAppProductUrl: (perfume: Perfume, size: BottleSize, quantity?: number) => string;
@@ -407,6 +409,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       : DEFAULT_COUPONS
   );
   const [orders, setOrders] = useState<ConfirmedOrder[]>([]);
+  const ordersRef = useRef<ConfirmedOrder[]>([]);
+  ordersRef.current = orders;
   const [customers, setCustomers] = useState<CustomerProfile[]>([]);
   const [reviews, setReviews] = useState<ProductReview[]>(() =>
     Array.isArray(initialSwr?.reviews) ? initialSwr.reviews : []
@@ -1449,11 +1453,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     );
   };
 
-  const clearCart = () => {
+  const clearCart = useCallback(() => {
     setCart([]);
     setCouponCode(null);
     setCouponError(null);
-  };
+  }, []);
 
   const subtotal = cart.reduce((acc, item) => acc + item.variant.price * item.quantity, 0);
 
@@ -1815,168 +1819,228 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return confirmed;
   };
 
-  const confirmRazorpayOrderPayment = async (
-    orderId: string,
-    razorpayPaymentId: string
-  ): Promise<ConfirmedOrder | null> => {
-    const cleanOrderId = String(orderId || '').trim();
-    const cleanPaymentId = String(razorpayPaymentId || '').trim();
-    if (!cleanOrderId || !cleanPaymentId) return null;
+  const mapOrderRowToConfirmed = (
+    orderRow: any,
+    overridePaymentId?: string
+  ): ConfirmedOrder => {
+    const rawItems = Array.isArray(orderRow.items) ? orderRow.items : [];
+    const mappedItems = rawItems.map((item: any) => ({
+      id: item.id,
+      productId: item.productId || item.product_id || '',
+      variantId: item.variantId || item.variant_id || '',
+      productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
+      sizeMl: Number(item.sizeMl || item.size_ml || 50),
+      price: Number(item.price || 0),
+      quantity: Number(item.quantity || 1),
+      sku: item.sku || ''
+    }));
 
-    // Prevent duplicate use of the same paymentId on a different order
-    const conflictingOrder = orders.find(
-      (o) => o.paymentId && o.paymentId === cleanPaymentId && o.id !== cleanOrderId
-    );
-    if (conflictingOrder) {
-      return null;
-    }
+    return {
+      id: String(orderRow.id),
+      userId: orderRow.user_id ? String(orderRow.user_id) : undefined,
+      orderNumber:
+        orderRow.order_number ||
+        `AZ-${String(orderRow.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+      createdAt: new Date(orderRow.created_at || Date.now()).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }),
+      customerName: String(orderRow.customer_name || 'Patron'),
+      email: String(orderRow.customer_email || orderRow.email || ''),
+      phone: String(orderRow.customer_phone || orderRow.phone || ''),
+      shippingAddress: String(orderRow.shipping_address || ''),
+      city: String(orderRow.city || ''),
+      state: String(orderRow.state || ''),
+      pincode: String(orderRow.pincode || ''),
+      items: [],
+      orderItems: mappedItems,
+      subtotal: Number(
+        orderRow.subtotal ??
+          Number(orderRow.total_amount || 0) + Number(orderRow.discount_amount || 0)
+      ),
+      discountAmount: Number(orderRow.discount_amount || 0),
+      couponCode: orderRow.coupon_code || null,
+      shippingFee: Number(orderRow.shipping_fee || 0),
+      totalAmount: Number(orderRow.total_amount || 0),
+      paymentMethod: 'Razorpay',
+      paymentStatus: 'Paid',
+      paymentId:
+        overridePaymentId ||
+        (orderRow.payment_id ? String(orderRow.payment_id).trim() || undefined : undefined),
+      orderStatus: (orderRow.status === 'Confirmed' || !orderRow.status
+        ? 'Confirmed'
+        : orderRow.status) as OrderStatus
+    };
+  };
 
-    try {
-      const updatePayload: Record<string, unknown> = {
-        payment_status: 'Paid',
-        status: 'Confirmed',
-        payment_id: cleanPaymentId
-      };
+  const confirmRazorpayOrderPayment = useCallback(
+    async (
+      orderId: string,
+      razorpayPaymentId: string,
+      options?: { serverSynced?: boolean }
+    ): Promise<ConfirmedOrder | null> => {
+      const cleanOrderId = String(orderId || '').trim();
+      const cleanPaymentId = String(razorpayPaymentId || '').trim();
+      if (!cleanOrderId || !cleanPaymentId) return null;
 
-      let { error: updateErr } = await supabase
-        .from('orders')
-        .update(updatePayload)
-        .eq('id', cleanOrderId);
+      // Prevent duplicate use of the same paymentId on a different order
+      const conflictingOrder = ordersRef.current.find(
+        (o) => o.paymentId && o.paymentId === cleanPaymentId && o.id !== cleanOrderId
+      );
+      if (conflictingOrder) {
+        return null;
+      }
 
-      if (
-        updateErr &&
-        /column|schema cache|42703|PGRST204/i.test(`${updateErr.code || ''} ${updateErr.message || ''}`)
-      ) {
-        const fallbackRes = await supabase
-          .from('orders')
-          .update({
+      try {
+        if (!options?.serverSynced) {
+          const updatePayload: Record<string, unknown> = {
             payment_status: 'Paid',
-            status: 'Confirmed'
-          })
-          .eq('id', cleanOrderId);
-        updateErr = fallbackRes.error;
+            status: 'Confirmed',
+            payment_id: cleanPaymentId
+          };
+
+          let updateRes = await withTimeout(
+            supabase.from('orders').update(updatePayload).eq('id', cleanOrderId),
+            4000,
+            'Order payment update'
+          );
+
+          if (
+            updateRes.error &&
+            /column|schema cache|42703|PGRST204/i.test(
+              `${updateRes.error.code || ''} ${updateRes.error.message || ''}`
+            )
+          ) {
+            updateRes = await withTimeout(
+              supabase
+                .from('orders')
+                .update({
+                  payment_status: 'Paid',
+                  status: 'Confirmed'
+                })
+                .eq('id', cleanOrderId),
+              3500,
+              'Order payment fallback update'
+            );
+          }
+
+          if (
+            updateRes.error &&
+            !/row-level security|permission denied|42501/i.test(updateRes.error.message || '')
+          ) {
+            setCloudSyncError(`Order Payment Update Error: ${updateRes.error.message}`);
+          } else {
+            setCloudSyncError(null);
+          }
+        }
+
+        const { data: orderRow, error: fetchErr } = await withTimeout(
+          supabase.from('orders').select('*').eq('id', cleanOrderId).maybeSingle(),
+          4500,
+          'Fetch confirmed order'
+        );
+
+        if (!fetchErr && orderRow) {
+          const confirmed = mapOrderRowToConfirmed(orderRow, cleanPaymentId);
+          setOrders((prev) => {
+            const exists = prev.some((o) => o.id === confirmed.id);
+            return exists
+              ? prev.map((o) => (o.id === confirmed.id ? confirmed : o))
+              : [confirmed, ...prev];
+          });
+          setLastOrder(confirmed);
+          clearCart();
+          try {
+            sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
+          } catch {
+            // ignore
+          }
+          return confirmed;
+        }
+      } catch (err: any) {
+        setCloudSyncError(err?.message || 'Unable to confirm Razorpay payment in Supabase');
       }
 
-      if (updateErr && !/row-level security|permission denied|42501/i.test(updateErr.message || '')) {
-        setCloudSyncError(`Order Payment Update Error: ${updateErr.message}`);
-      } else {
-        setCloudSyncError(null);
+      let existingLocal = ordersRef.current.find((o) => o.id === cleanOrderId);
+      if (!existingLocal) {
+        try {
+          const cachedRaw = sessionStorage.getItem(`al_azhar_pending_order_${cleanOrderId}`);
+          if (cachedRaw) {
+            existingLocal = JSON.parse(cachedRaw) as ConfirmedOrder;
+          }
+        } catch {
+          // ignore
+        }
       }
 
-      const { data: orderRow, error: fetchErr } = await supabase
-        .from('orders')
-        .select('*')
-        .eq('id', cleanOrderId)
-        .maybeSingle();
-
-      if (!fetchErr && orderRow) {
-        const rawItems = Array.isArray(orderRow.items) ? orderRow.items : [];
-        const mappedItems = rawItems.map((item: any) => ({
-          id: item.id,
-          productId: item.productId || item.product_id || '',
-          variantId: item.variantId || item.variant_id || '',
-          productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
-          sizeMl: Number(item.sizeMl || item.size_ml || 50),
-          price: Number(item.price || 0),
-          quantity: Number(item.quantity || 1),
-          sku: item.sku || ''
-        }));
-
-        const confirmed: ConfirmedOrder = {
-          id: String(orderRow.id),
-          userId: orderRow.user_id ? String(orderRow.user_id) : undefined,
-          orderNumber:
-            orderRow.order_number ||
-            `AZ-${String(orderRow.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
-          createdAt: new Date(orderRow.created_at || Date.now()).toLocaleDateString('en-IN', {
-            day: 'numeric',
-            month: 'short',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-          }),
-          customerName: String(orderRow.customer_name || 'Patron'),
-          email: String(orderRow.customer_email || orderRow.email || ''),
-          phone: String(orderRow.customer_phone || orderRow.phone || ''),
-          shippingAddress: String(orderRow.shipping_address || ''),
-          city: String(orderRow.city || ''),
-          state: String(orderRow.state || ''),
-          pincode: String(orderRow.pincode || ''),
-          items: [],
-          orderItems: mappedItems,
-          subtotal: Number(
-            orderRow.subtotal ??
-              Number(orderRow.total_amount || 0) + Number(orderRow.discount_amount || 0)
-          ),
-          discountAmount: Number(orderRow.discount_amount || 0),
-          couponCode: orderRow.coupon_code || null,
-          shippingFee: Number(orderRow.shipping_fee || 0),
-          totalAmount: Number(orderRow.total_amount || 0),
+      if (existingLocal) {
+        const updatedLocal: ConfirmedOrder = {
+          ...existingLocal,
           paymentMethod: 'Razorpay',
           paymentStatus: 'Paid',
-          paymentId:
-            cleanPaymentId ||
-            (orderRow.payment_id ? String(orderRow.payment_id).trim() || undefined : undefined),
-          orderStatus: 'Confirmed'
+          orderStatus: 'Confirmed',
+          paymentId: cleanPaymentId || existingLocal.paymentId
         };
-
         setOrders((prev) => {
-          const exists = prev.some((o) => o.id === confirmed.id);
+          const exists = prev.some((o) => o.id === cleanOrderId);
           return exists
-            ? prev.map((o) => (o.id === confirmed.id ? confirmed : o))
-            : [confirmed, ...prev];
+            ? prev.map((o) => (o.id === cleanOrderId ? updatedLocal : o))
+            : [updatedLocal, ...prev];
         });
-        setLastOrder(confirmed);
+        setLastOrder(updatedLocal);
         clearCart();
         try {
           sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
         } catch {
           // ignore
         }
-        return confirmed;
+        return updatedLocal;
       }
-    } catch (err: any) {
-      setCloudSyncError(err?.message || 'Unable to confirm Razorpay payment in Supabase');
-    }
 
-    let existingLocal = orders.find((o) => o.id === cleanOrderId);
-    if (!existingLocal) {
+      return null;
+    },
+    [clearCart]
+  );
+
+  const fetchPaidOrderIfReady = useCallback(
+    async (orderId: string): Promise<ConfirmedOrder | null> => {
+      const cleanOrderId = String(orderId || '').trim();
+      if (!cleanOrderId || !isSupabaseConfigured) return null;
+
       try {
-        const cachedRaw = sessionStorage.getItem(`al_azhar_pending_order_${cleanOrderId}`);
-        if (cachedRaw) {
-          existingLocal = JSON.parse(cachedRaw) as ConfirmedOrder;
+        const { data: orderRow, error } = await withTimeout(
+          supabase.from('orders').select('*').eq('id', cleanOrderId).maybeSingle(),
+          4000,
+          'Check order payment status'
+        );
+
+        if (!error && orderRow && String(orderRow.payment_status || '').toLowerCase() === 'paid') {
+          const confirmed = mapOrderRowToConfirmed(orderRow);
+          setOrders((prev) => {
+            const exists = prev.some((o) => o.id === confirmed.id);
+            return exists
+              ? prev.map((o) => (o.id === confirmed.id ? confirmed : o))
+              : [confirmed, ...prev];
+          });
+          setLastOrder(confirmed);
+          clearCart();
+          try {
+            sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
+          } catch {
+            // ignore
+          }
+          return confirmed;
         }
       } catch {
-        // ignore
+        // Ignore timeout/network errors cleanly
       }
-    }
-
-    if (existingLocal) {
-      const updatedLocal: ConfirmedOrder = {
-        ...existingLocal,
-        paymentMethod: 'Razorpay',
-        paymentStatus: 'Paid',
-        orderStatus: 'Confirmed',
-        paymentId: cleanPaymentId || existingLocal.paymentId
-      };
-      setOrders((prev) => {
-        const exists = prev.some((o) => o.id === cleanOrderId);
-        return exists
-          ? prev.map((o) => (o.id === cleanOrderId ? updatedLocal : o))
-          : [updatedLocal, ...prev];
-      });
-      setLastOrder(updatedLocal);
-      clearCart();
-      try {
-        sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
-      } catch {
-        // ignore
-      }
-      return updatedLocal;
-    }
-
-    return null;
-  };
+      return null;
+    },
+    [clearCart]
+  );
 
   const buildWhatsAppProductUrl = (
     perfume: Perfume,
@@ -3817,6 +3881,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         lastOrder,
         placeOrder,
         confirmRazorpayOrderPayment,
+        fetchPaidOrderIfReady,
         formatINR,
         getFormattedWhatsAppNumber,
         buildWhatsAppProductUrl,

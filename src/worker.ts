@@ -225,6 +225,23 @@ async function computeHmacSha256Hex(secret: string, payload: string): Promise<st
     .join('');
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs = 6000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: controller.signal
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function syncVerifiedOrderToSupabase(
   env: WorkerEnv,
   orderId: string,
@@ -241,14 +258,15 @@ async function syncVerifiedOrderToSupabase(
 
   try {
     // Idempotency / replay check: ensure this Razorpay payment_id isn't attached to a different order
-    const dupCheckRes = await fetch(
+    const dupCheckRes = await fetchWithTimeout(
       `${supabaseUrl}/rest/v1/orders?payment_id=eq.${encodeURIComponent(paymentId)}&select=id`,
       {
         headers: {
           apikey: serviceRoleKey,
           Authorization: `Bearer ${serviceRoleKey}`
         }
-      }
+      },
+      3500
     );
     if (dupCheckRes.ok) {
       const existingRows = (await dupCheckRes.json().catch(() => [])) as Array<{ id?: string }>;
@@ -262,7 +280,7 @@ async function syncVerifiedOrderToSupabase(
       }
     }
 
-    const updateRes = await fetch(
+    const updateRes = await fetchWithTimeout(
       `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(orderId)}`,
       {
         method: 'PATCH',
@@ -277,7 +295,8 @@ async function syncVerifiedOrderToSupabase(
           status: 'Confirmed',
           payment_id: paymentId
         })
-      }
+      },
+      4000
     );
 
     if (!updateRes.ok) {
@@ -637,12 +656,13 @@ async function handleVerifyPayment(
     let verifiedCurrency = 'INR';
 
     if (paymentLinkId) {
-      const plinkRes = await fetch(
+      const plinkRes = await fetchWithTimeout(
         `https://api.razorpay.com/v1/payment_links/${encodeURIComponent(paymentLinkId)}`,
         {
           method: 'GET',
           headers: { Authorization: creds.authHeader }
-        }
+        },
+        6000
       );
 
       const plinkData = (await plinkRes.json().catch(() => ({}))) as {
@@ -692,13 +712,14 @@ async function handleVerifyPayment(
       }
     }
 
-    if (verifiedPaymentId) {
-      const payRes = await fetch(
+    if (verifiedPaymentId && (!paymentLinkId || verifiedStatus !== 'paid' || paidAmountPaise <= 0)) {
+      const payRes = await fetchWithTimeout(
         `https://api.razorpay.com/v1/payments/${encodeURIComponent(verifiedPaymentId)}`,
         {
           method: 'GET',
           headers: { Authorization: creds.authHeader }
-        }
+        },
+        6000
       );
 
       const payData = (await payRes.json().catch(() => ({}))) as {
