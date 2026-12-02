@@ -25,11 +25,9 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
   }) => {
     const cleanSrc = typeof src === 'string' ? src.trim() : '';
     const [hasFinalError, setHasFinalError] = useState<boolean>(!cleanSrc);
-    const [isLoaded, setIsLoaded] = useState<boolean>(false);
 
     useEffect(() => {
       setHasFinalError(!cleanSrc);
-      setIsLoaded(false);
     }, [cleanSrc]);
 
     const plaquePositionClasses =
@@ -42,28 +40,17 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
     return (
       <div className="relative w-full h-full overflow-hidden bg-[#F5EFE2]">
         {!hasFinalError && cleanSrc ? (
-          <>
-            {!isLoaded && (
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-[#EFE8D5] animate-pulse"
-              />
-            )}
-            <img
-              src={cleanSrc}
-              alt={alt}
-              loading={priority ? 'eager' : 'lazy'}
-              decoding="async"
-              sizes={sizes}
-              fetchPriority={priority ? 'high' : 'auto'}
-              referrerPolicy="no-referrer"
-              onLoad={() => setIsLoaded(true)}
-              onError={() => setHasFinalError(true)}
-              className={`${className} transition-opacity duration-300 ${
-                isLoaded ? 'opacity-100' : 'opacity-0'
-              }`}
-            />
-          </>
+          <img
+            src={cleanSrc}
+            alt={alt}
+            loading="eager"
+            decoding="sync"
+            sizes={sizes}
+            fetchPriority={priority ? 'high' : 'auto'}
+            referrerPolicy="no-referrer"
+            onError={() => setHasFinalError(true)}
+            className={className}
+          />
         ) : (
           <PerfumeBottleDisplay
             perfumeName={fallbackLabel || alt}

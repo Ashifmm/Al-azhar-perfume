@@ -153,7 +153,6 @@ export const HomePage: React.FC = () => {
   );
 
   const [heroImgFailed, setHeroImgFailed] = useState(false);
-  const [heroImgLoaded, setHeroImgLoaded] = useState(false);
   const [failedCatUrls, setFailedCatUrls] = useState<Record<string, boolean>>({});
 
   // Resolve custom uploaded photo for the Hero Spotlight product (if admin uploaded one or set customImageUrl)
@@ -179,7 +178,6 @@ export const HomePage: React.FC = () => {
 
   React.useEffect(() => {
     setHeroImgFailed(false);
-    setHeroImgLoaded(false);
   }, [heroResolvedImage]);
 
   // Resolve best image for each "Shop by Category" circle:
@@ -415,28 +413,17 @@ export const HomePage: React.FC = () => {
                 {/* Block 1: Bottle Image Stage with Single Top Pill */}
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF7F2]">
                   {heroResolvedImage && !heroImgFailed ? (
-                    <div className="relative w-full h-full bg-[#F5EFE2]">
-                      {!heroImgLoaded && (
-                        <div
-                          aria-hidden="true"
-                          className="absolute inset-0 bg-[#EFE8D5] animate-pulse"
-                        />
-                      )}
-                      <img
-                        src={heroResolvedImage}
-                        alt={heroSpotlight.headlineTitle}
-                        width={340}
-                        height={255}
-                        loading="eager"
-                        fetchPriority="high"
-                        decoding="async"
-                        onLoad={() => setHeroImgLoaded(true)}
-                        onError={() => setHeroImgFailed(true)}
-                        className={`w-full h-full object-cover group-hover:scale-105 transition-all duration-500 ${
-                          heroImgLoaded ? 'opacity-100' : 'opacity-0'
-                        }`}
-                      />
-                    </div>
+                    <img
+                      src={heroResolvedImage}
+                      alt={heroSpotlight.headlineTitle}
+                      width={340}
+                      height={255}
+                      loading="eager"
+                      fetchPriority="high"
+                      decoding="sync"
+                      onError={() => setHeroImgFailed(true)}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                    />
                   ) : isLoadingData ? (
                     <div
                       aria-label="Loading featured fragrance"
@@ -574,8 +561,8 @@ export const HomePage: React.FC = () => {
                                     alt={cat.name}
                                     width={130}
                                     height={130}
-                                    loading="lazy"
-                                    decoding="async"
+                                    loading="eager"
+                                    decoding="sync"
                                     onError={() =>
                                       setFailedCatUrls((prev) => ({
                                         ...prev,

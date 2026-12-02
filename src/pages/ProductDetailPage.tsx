@@ -376,7 +376,7 @@ export const ProductDetailPage: React.FC = () => {
                     alt={`${perfume.name} — Photo ${activeImageIndex + 1}`}
                     loading="eager"
                     fetchPriority="high"
-                    decoding="async"
+                    decoding="sync"
                     onError={() => setCustomImgError(true)}
                     className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                   />
@@ -425,8 +425,8 @@ export const ProductDetailPage: React.FC = () => {
                           alt={`${perfume.name} thumbnail ${idx + 1}`}
                           width={80}
                           height={80}
-                          loading="lazy"
-                          decoding="async"
+                          loading="eager"
+                          decoding="sync"
                           onError={() => setCustomImgError(true)}
                           className="w-full h-full object-cover"
                         />

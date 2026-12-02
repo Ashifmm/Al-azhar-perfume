@@ -196,15 +196,33 @@ async function uploadCompressedImageAsset(
   maxDimension = 700,
   quality = 0.78
 ): Promise<string> {
-  const compressedDataUrl = await compressImageFileToDataUrl(file, maxDimension, quality);
-  const blob = dataUrlToBlob(compressedDataUrl);
+  const DIRECT_UPLOAD_MAX_BYTES = 220 * 1024; // Skip extra canvas re-encoding for already-optimized ~80-220KB images
   const ts = Date.now();
-  const filePath = `${folder}/${ts}-${Math.random().toString(36).slice(2)}.jpg`;
+  const randomSlug = Math.random().toString(36).slice(2);
+
+  let payloadBlob: Blob | File = file;
+  let contentType = file.type || 'image/jpeg';
+  let ext = 'jpg';
+
+  if (file.size <= DIRECT_UPLOAD_MAX_BYTES && /^image\/(jpeg|jpg|png|webp|avif)$/i.test(contentType)) {
+    const extMatch = contentType.split('/')[1]?.toLowerCase();
+    ext = extMatch === 'jpeg' ? 'jpg' : extMatch || 'jpg';
+  } else {
+    const compressedDataUrl = await compressImageFileToDataUrl(file, maxDimension, quality);
+    const blob = dataUrlToBlob(compressedDataUrl);
+    if (blob) {
+      payloadBlob = blob;
+      contentType = 'image/jpeg';
+      ext = 'jpg';
+    }
+  }
+
+  const filePath = `${folder}/${ts}-${randomSlug}.${ext}`;
   const { error: uploadError } = await supabase.storage
     .from('product-images')
-    .upload(filePath, blob || file, {
+    .upload(filePath, payloadBlob, {
       upsert: true,
-      contentType: 'image/jpeg',
+      contentType,
       cacheControl: '31536000'
     });
 
