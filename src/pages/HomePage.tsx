@@ -153,7 +153,8 @@ export const HomePage: React.FC = () => {
   );
 
   const [heroImgFailed, setHeroImgFailed] = useState(false);
-  const [failedCatIds, setFailedCatIds] = useState<Record<string, boolean>>({});
+  const [heroImgLoaded, setHeroImgLoaded] = useState(false);
+  const [failedCatUrls, setFailedCatUrls] = useState<Record<string, boolean>>({});
 
   // Resolve custom uploaded photo for the Hero Spotlight product (if admin uploaded one or set customImageUrl)
   const heroLinkedProduct = useMemo(
@@ -178,7 +179,77 @@ export const HomePage: React.FC = () => {
 
   React.useEffect(() => {
     setHeroImgFailed(false);
+    setHeroImgLoaded(false);
   }, [heroResolvedImage]);
+
+  // Resolve best image for each "Shop by Category" circle:
+  // 1) Category's own custom Supabase image URL (100% priority)
+  // 2) Representative product's custom Supabase image matching that category/subCategory
+  // 3) Empty string -> cleanly falls back to photorealistic studio flacon visual (never initials)
+  const getCategoryDisplayImage = useCallback(
+    (cat: (typeof homepageCategories)[number]): string => {
+      if (cat.imageUrl && !isDefaultPlaceholderImageUrl(cat.imageUrl)) {
+        return cat.imageUrl.trim();
+      }
+
+      if (perfumes.length === 0) return '';
+
+      // 2a. Match explicit perfumeNameFallback if it has a custom Supabase image
+      if (cat.perfumeNameFallback) {
+        const fallbackNeedle = cat.perfumeNameFallback.trim().toLowerCase();
+        const namedMatch = perfumes.find(
+          (p) =>
+            p.name.trim().toLowerCase() === fallbackNeedle &&
+            getCustomUploadedImages(p).length > 0
+        );
+        if (namedMatch) {
+          return getCustomUploadedImages(namedMatch)[0];
+        }
+      }
+
+      // 2b. Parse category/subCategory from targetUrl or cat.name
+      let urlCategory = '';
+      let urlSubCategory = '';
+      try {
+        const parsedUrl = new URL(cat.targetUrl || '/shop', 'https://alazharperfumes.com');
+        urlCategory = (parsedUrl.searchParams.get('category') || '').trim().toLowerCase();
+        urlSubCategory = (parsedUrl.searchParams.get('subCategory') || '').trim().toLowerCase();
+      } catch {
+        // ignore URL parse error
+      }
+
+      const nameLower = cat.name.trim().toLowerCase();
+      const targetSub = urlSubCategory || (nameLower !== 'perfumes' && nameLower !== 'attars' ? nameLower : '');
+      const targetMain =
+        urlCategory ||
+        (nameLower.includes('attar') || cat.mainCategoryFallback === 'Attar' ? 'attar' : 'perfume');
+
+      if (targetSub) {
+        const subMatch = perfumes.find((p) => {
+          const pSub = (p.subCategory || p.family || '').trim().toLowerCase();
+          return (
+            (pSub === targetSub || pSub.includes(targetSub) || targetSub.includes(pSub)) &&
+            getCustomUploadedImages(p).length > 0
+          );
+        });
+        if (subMatch) {
+          return getCustomUploadedImages(subMatch)[0];
+        }
+      }
+
+      const mainMatch = perfumes.find(
+        (p) =>
+          (p.mainCategory || 'Perfume').toLowerCase() === targetMain &&
+          getCustomUploadedImages(p).length > 0
+      );
+      if (mainMatch) {
+        return getCustomUploadedImages(mainMatch)[0];
+      }
+
+      return '';
+    },
+    [perfumes]
+  );
 
   return (
     <div className="bg-[#FAF9F6] text-[#1A1513]">
@@ -344,17 +415,28 @@ export const HomePage: React.FC = () => {
                 {/* Block 1: Bottle Image Stage with Single Top Pill */}
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF7F2]">
                   {heroResolvedImage && !heroImgFailed ? (
-                    <img
-                      src={heroResolvedImage}
-                      alt={heroSpotlight.headlineTitle}
-                      width={340}
-                      height={255}
-                      loading="eager"
-                      fetchPriority="high"
-                      decoding="async"
-                      onError={() => setHeroImgFailed(true)}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                    />
+                    <div className="relative w-full h-full bg-[#F5EFE2]">
+                      {!heroImgLoaded && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute inset-0 bg-[#EFE8D5] animate-pulse"
+                        />
+                      )}
+                      <img
+                        src={heroResolvedImage}
+                        alt={heroSpotlight.headlineTitle}
+                        width={340}
+                        height={255}
+                        loading="eager"
+                        fetchPriority="high"
+                        decoding="async"
+                        onLoad={() => setHeroImgLoaded(true)}
+                        onError={() => setHeroImgFailed(true)}
+                        className={`w-full h-full object-cover group-hover:scale-105 transition-all duration-500 ${
+                          heroImgLoaded ? 'opacity-100' : 'opacity-0'
+                        }`}
+                      />
+                    </div>
                   ) : isLoadingData ? (
                     <div
                       aria-label="Loading featured fragrance"
@@ -469,56 +551,65 @@ export const HomePage: React.FC = () => {
                     ))
                   : [...homepageCategories]
                       .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
-                      .map((cat) => (
-                        <Link
-                          key={cat.id}
-                          to={cat.targetUrl || '/shop'}
-                          className="group flex flex-col items-center shrink-0 w-[92px] sm:w-[106px] lg:w-[134px] text-center focus:outline-none"
-                        >
-                          {/* Circular Avatar (88px-100px mobile, 130px desktop) with 1.5px solid #C5A059 & #FAF7F2 warm cream backdrop */}
-                          <div
-                            className="w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] lg:w-[130px] lg:h-[130px] rounded-full overflow-hidden bg-[#FAF7F2] p-1 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_12px_28px_-8px_rgba(197,160,89,0.45)]"
-                            style={{ border: '1.5px solid #C5A059' }}
+                      .map((cat) => {
+                        const resolvedCatImg = getCategoryDisplayImage(cat);
+                        const canShowCatImg = Boolean(
+                          resolvedCatImg && !failedCatUrls[resolvedCatImg]
+                        );
+                        return (
+                          <Link
+                            key={cat.id}
+                            to={cat.targetUrl || '/shop'}
+                            className="group flex flex-col items-center shrink-0 w-[92px] sm:w-[106px] lg:w-[134px] text-center focus:outline-none"
                           >
-                            <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
-                              {cat.imageUrl &&
-                              !isDefaultPlaceholderImageUrl(cat.imageUrl) &&
-                              !failedCatIds[cat.id] ? (
-                                <img
-                                  src={cat.imageUrl}
-                                  alt={cat.name}
-                                  width={130}
-                                  height={130}
-                                  loading="lazy"
-                                  decoding="async"
-                                  onError={() =>
-                                    setFailedCatIds((prev) => ({ ...prev, [cat.id]: true }))
-                                  }
-                                  className="w-full h-full object-cover rounded-full group-hover:scale-110 transition-transform duration-500 ease-out"
-                                />
-                              ) : (
-                                <PerfumeBottleDisplay
-                                  perfumeName={cat.perfumeNameFallback || cat.name}
-                                  sizeMl={cat.sizeMlFallback || 50}
-                                  mainCategory={
-                                    cat.mainCategoryFallback ||
-                                    (cat.name.toLowerCase().includes('attar') ? 'Attar' : 'Perfume')
-                                  }
-                                  subCategory={cat.name}
-                                  productId={cat.id}
-                                  compact
-                                  className="w-full h-full group-hover:scale-110 transition-transform duration-500 ease-out"
-                                />
-                              )}
+                            {/* Circular Avatar (88px-100px mobile, 130px desktop) with 1.5px solid #C5A059 & #FAF7F2 warm cream backdrop */}
+                            <div
+                              className="w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] lg:w-[130px] lg:h-[130px] rounded-full overflow-hidden bg-[#FAF7F2] p-1 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_12px_28px_-8px_rgba(197,160,89,0.45)]"
+                              style={{ border: '1.5px solid #C5A059' }}
+                            >
+                              <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
+                                {canShowCatImg ? (
+                                  <img
+                                    src={resolvedCatImg}
+                                    alt={cat.name}
+                                    width={130}
+                                    height={130}
+                                    loading="lazy"
+                                    decoding="async"
+                                    onError={() =>
+                                      setFailedCatUrls((prev) => ({
+                                        ...prev,
+                                        [resolvedCatImg]: true
+                                      }))
+                                    }
+                                    className="w-full h-full object-cover rounded-full group-hover:scale-110 transition-transform duration-500 ease-out"
+                                  />
+                                ) : (
+                                  <PerfumeBottleDisplay
+                                    perfumeName={cat.perfumeNameFallback || cat.name}
+                                    sizeMl={cat.sizeMlFallback || 50}
+                                    mainCategory={
+                                      cat.mainCategoryFallback ||
+                                      (cat.name.toLowerCase().includes('attar')
+                                        ? 'Attar'
+                                        : 'Perfume')
+                                    }
+                                    subCategory={cat.name}
+                                    productId={cat.id}
+                                    compact
+                                    className="w-full h-full group-hover:scale-110 transition-transform duration-500 ease-out"
+                                  />
+                                )}
+                              </div>
                             </div>
-                          </div>
 
-                          {/* Clean centered category title underneath */}
-                          <span className="mt-2.5 font-medium text-xs sm:text-sm text-[#1B1816] group-hover:text-[#9A752C] transition-colors leading-tight">
-                            {cat.name}
-                          </span>
-                        </Link>
-                      ))}
+                            {/* Clean centered category title underneath */}
+                            <span className="mt-2.5 font-medium text-xs sm:text-sm text-[#1B1816] group-hover:text-[#9A752C] transition-colors leading-tight">
+                              {cat.name}
+                            </span>
+                          </Link>
+                        );
+                      })}
               </div>
             </RevealOnScroll>
           </div>

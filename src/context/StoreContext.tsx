@@ -28,6 +28,7 @@ import {
   DEFAULT_STORE_SETTINGS,
   DEFAULT_PAYMENT_SETTINGS,
   DEFAULT_SHIPPING_PAYMENT_SETTINGS,
+  DEFAULT_HOMEPAGE_CATEGORIES,
   DEFAULT_HERO_SPOTLIGHT,
   resolvePerfumeImageUrl,
   isDefaultPlaceholderImageUrl,
@@ -1342,24 +1343,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         fetchCategoriesFast,
         QUERY_TIMEOUT_MS,
         'Fetch categories'
-      ).then(({ data, error }) => {
-        if (error || !Array.isArray(data)) return;
-        const mappedCats: HomepageCategoryItem[] = data.map((c: any) => {
-          const rawImg = String(c.image_url || '').trim();
-          return {
-            id: String(c.id),
-            name: String(c.name || 'Category'),
-            imageUrl: rawImg && !isDefaultPlaceholderImageUrl(rawImg) ? rawImg : '',
-            targetUrl: String(c.target_url || c.filter_value || '/shop'),
-            displayOrder: Number(c.display_order ?? 1),
-            perfumeNameFallback: String(c.perfume_name_fallback || c.name || ''),
-            sizeMlFallback: Number(c.size_ml_fallback ?? 50),
-            mainCategoryFallback: c.main_category_fallback === 'Attar' ? 'Attar' : 'Perfume'
-          };
+      )
+        .then(({ data, error }) => {
+          if (error || !Array.isArray(data)) {
+            if (homepageCategoriesRef.current.length === 0) {
+              setHomepageCategories(DEFAULT_HOMEPAGE_CATEGORIES);
+            }
+            return;
+          }
+          const mappedCats: HomepageCategoryItem[] = data.map((c: any) => {
+            const rawImg = String(c.image_url || '').trim();
+            return {
+              id: String(c.id),
+              name: String(c.name || 'Category'),
+              imageUrl: rawImg && !isDefaultPlaceholderImageUrl(rawImg) ? rawImg : '',
+              targetUrl: String(c.target_url || c.filter_value || '/shop'),
+              displayOrder: Number(c.display_order ?? 1),
+              perfumeNameFallback: String(c.perfume_name_fallback || c.name || ''),
+              sizeMlFallback: Number(c.size_ml_fallback ?? 50),
+              mainCategoryFallback: c.main_category_fallback === 'Attar' ? 'Attar' : 'Perfume'
+            };
+          });
+          setHomepageCategories(mappedCats.length > 0 ? mappedCats : DEFAULT_HOMEPAGE_CATEGORIES);
+          shouldPersistSwrRef.current = true;
+        })
+        .catch(() => {
+          if (homepageCategoriesRef.current.length === 0) {
+            setHomepageCategories(DEFAULT_HOMEPAGE_CATEGORIES);
+          }
         });
-        setHomepageCategories(mappedCats);
-        shouldPersistSwrRef.current = true;
-      });
 
       const couponsTask = withAbortTimeout(
         (signal) =>

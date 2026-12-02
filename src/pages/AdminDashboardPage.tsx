@@ -743,6 +743,43 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
+  // Replace the primary product image directly so saving removes the old URL from DB & deletes the old file from Supabase Storage
+  const handleReplacePrimaryImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingImage(true);
+    try {
+      const uploadedUrl = await uploadCompressedImageAsset(file, 'perfumes', 700, 0.75);
+      const previousPrimary = pImages[0];
+      setUnsavedUploadedUrls((prev) => [...prev, uploadedUrl]);
+      setPImages((prev) => {
+        const cleanPrev = prev.filter((img) => !isDefaultPlaceholderImageUrl(img));
+        if (cleanPrev.length === 0) return [uploadedUrl];
+        return [uploadedUrl, ...cleanPrev.slice(1)];
+      });
+
+      // If previousPrimary was freshly uploaded during this modal session and never saved yet, clean it up immediately
+      if (previousPrimary && unsavedUploadedUrls.includes(previousPrimary)) {
+        setUnsavedUploadedUrls((prev) => prev.filter((u) => u !== previousPrimary));
+        const storagePath = extractProductImagesStoragePath(previousPrimary);
+        if (storagePath) {
+          void Promise.resolve(supabase.storage.from('product-images').remove([storagePath])).catch(
+            () => undefined
+          );
+        }
+      }
+
+      showToast('Main photo replaced in Supabase Storage — click Save to remove the old image permanently.');
+    } catch (err: any) {
+      const msg = err?.message || 'Image upload to Supabase Storage failed. Please try again.';
+      setDbSyncErrorBanner(msg);
+      showToast(msg);
+    } finally {
+      setUploadingImage(false);
+      e.target.value = '';
+    }
+  };
+
   const handleRemoveGalleryImage = async (indexToRemove: number) => {
     const targetUrl = pImages[indexToRemove];
     setPImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
@@ -4288,23 +4325,37 @@ export const AdminDashboardPage: React.FC = () => {
                       Select multiple photos at once from your gallery. The first photo (★ Main) is displayed on Product Cards and as the main PDP photo.
                     </p>
                   </div>
-                  <label className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow shrink-0 self-start sm:self-auto">
-                    <Upload className="w-4 h-4" />
-                    <span>
-                      {uploadingImage
-                        ? 'Compressing & Uploading...'
-                        : pImages.length > 0
-                        ? '+ Add More Photos'
-                        : 'Select Multiple Photos'}
-                    </span>
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/*"
-                      onChange={handleImageFileUpload}
-                      className="hidden"
-                    />
-                  </label>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
+                    {pImages.length > 0 && (
+                      <label className="px-3.5 py-2.5 bg-[#1A1513] hover:bg-[#2E2622] text-[#F3E5AB] border border-[#C5A059] text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{uploadingImage ? 'Uploading...' : 'Replace Main Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={handleReplacePrimaryImage}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
+                    <label className="px-4 py-2.5 bg-[#C5A059] hover:bg-[#B38E46] text-white text-xs font-semibold uppercase tracking-wider rounded flex items-center gap-2 cursor-pointer luxury-shadow">
+                      <Upload className="w-4 h-4" />
+                      <span>
+                        {uploadingImage
+                          ? 'Compressing & Uploading...'
+                          : pImages.length > 0
+                          ? '+ Add More Photos'
+                          : 'Select Multiple Photos'}
+                      </span>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        onChange={handleImageFileUpload}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 {/* Optional Direct Image URL Input */}
