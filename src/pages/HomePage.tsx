@@ -164,10 +164,6 @@ export const HomePage: React.FC = () => {
     [perfumes, heroSpotlight.productId, heroSpotlight.productSlug]
   );
 
-  React.useEffect(() => {
-    setHeroImgFailed(false);
-  }, [heroSpotlight.customImageUrl, heroLinkedProduct?.id]);
-
   const heroResolvedImage = useMemo(() => {
     if (
       heroSpotlight.customImageUrl &&
@@ -179,6 +175,10 @@ export const HomePage: React.FC = () => {
     const customProdImgs = getCustomUploadedImages(heroLinkedProduct);
     return customProdImgs.length > 0 ? customProdImgs[0] : '';
   }, [heroSpotlight.customImageUrl, heroLinkedProduct]);
+
+  React.useEffect(() => {
+    setHeroImgFailed(false);
+  }, [heroResolvedImage]);
 
   return (
     <div className="bg-[#FAF9F6] text-[#1A1513]">

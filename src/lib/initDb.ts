@@ -46,7 +46,7 @@ export interface InitDatabaseResult {
 }
 
 const INIT_STATE_STORAGE_KEY = 'al_azhar_db_init_state_v2';
-const SUPABASE_STEP_TIMEOUT_MS = 7000;
+const SUPABASE_STEP_TIMEOUT_MS = 25000;
 
 async function withTimeout<T>(
   promise: PromiseLike<T>,

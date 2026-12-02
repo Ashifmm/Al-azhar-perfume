@@ -30,8 +30,10 @@ import {
   DEFAULT_SHIPPING_PAYMENT_SETTINGS,
   DEFAULT_HOMEPAGE_CATEGORIES,
   DEFAULT_HERO_SPOTLIGHT,
-  HERO_IMAGE,
-  resolvePerfumeImageUrl
+  resolvePerfumeImageUrl,
+  isDefaultPlaceholderImageUrl,
+  extractProductImagesStoragePath,
+  appendImageCacheBuster
 } from '../data/storeDefaults';
 import {
   supabase,
@@ -214,7 +216,8 @@ const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const CART_STORAGE_KEY = 'al_azhar_royal_cart_v4';
 const ACTIVE_CUSTOMER_KEY = 'al_azhar_active_customer_v4';
-const SWR_STORE_CACHE_KEY = 'al_azhar_swr_store_v1';
+const SWR_STORE_CACHE_KEY = 'al_azhar_swr_store_v2';
+const LEGACY_SWR_STORE_CACHE_KEY = 'al_azhar_swr_store_v1';
 
 interface SwrStoreSnapshot {
   ts: number;
@@ -276,27 +279,65 @@ export function normalizeShippingPaymentSettings(row: any): ShippingPaymentSetti
   };
 }
 
+function sanitizeCachedPerfumes(perfumes: Perfume[]): Perfume[] {
+  return perfumes.map((p) => {
+    const cleanImages = Array.isArray(p.images)
+      ? p.images.filter(
+          (u) => typeof u === 'string' && u.trim().length > 0 && !isDefaultPlaceholderImageUrl(u)
+        )
+      : [];
+    const cleanImgUrl =
+      typeof p.image_url === 'string' &&
+      p.image_url.trim().length > 0 &&
+      !isDefaultPlaceholderImageUrl(p.image_url)
+        ? p.image_url.trim()
+        : cleanImages[0] || '';
+    const merged = cleanImages.length > 0 ? cleanImages : cleanImgUrl ? [cleanImgUrl] : [];
+    return {
+      ...p,
+      images: merged,
+      image_url: merged[0] || ''
+    };
+  });
+}
+
 function readSwrSnapshot(): SwrStoreSnapshot | null {
   try {
-    const raw = localStorage.getItem(SWR_STORE_CACHE_KEY);
+    const raw =
+      sessionStorage.getItem(SWR_STORE_CACHE_KEY) ||
+      localStorage.getItem(SWR_STORE_CACHE_KEY) ||
+      localStorage.getItem(LEGACY_SWR_STORE_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.perfumes)) {
       return null;
     }
-    return parsed as SwrStoreSnapshot;
+    return {
+      ...(parsed as SwrStoreSnapshot),
+      perfumes: sanitizeCachedPerfumes(parsed.perfumes)
+    };
   } catch {
     return null;
   }
 }
 
 function writeSwrSnapshot(snapshot: SwrStoreSnapshot): void {
+  const sanitizedSnapshot: SwrStoreSnapshot = {
+    ...snapshot,
+    perfumes: sanitizeCachedPerfumes(snapshot.perfumes)
+  };
+  const serialized = JSON.stringify(sanitizedSnapshot);
   try {
-    localStorage.setItem(SWR_STORE_CACHE_KEY, JSON.stringify(snapshot));
+    sessionStorage.setItem(SWR_STORE_CACHE_KEY, serialized);
+  } catch {
+    // ignore sessionStorage quota errors
+  }
+  try {
+    localStorage.setItem(SWR_STORE_CACHE_KEY, serialized);
   } catch {
     try {
-      // If oversized inline base64 data URIs exceed storage quota, cache compact snapshot without inline data URIs
-      const compactPerfumes = snapshot.perfumes.map((p) => ({
+      // If oversized inline base64 data URIs exceed storage quota, cache compact snapshot without large inline data URIs
+      const compactPerfumes = sanitizedSnapshot.perfumes.map((p) => ({
         ...p,
         images: (p.images || []).filter((img) => !img.startsWith('data:image/') || img.length < 4096),
         image_url:
@@ -304,10 +345,12 @@ function writeSwrSnapshot(snapshot: SwrStoreSnapshot): void {
             ? ''
             : p.image_url
       }));
-      localStorage.setItem(
-        SWR_STORE_CACHE_KEY,
-        JSON.stringify({ ...snapshot, perfumes: compactPerfumes })
-      );
+      const compactSerialized = JSON.stringify({
+        ...sanitizedSnapshot,
+        perfumes: compactPerfumes
+      });
+      localStorage.setItem(SWR_STORE_CACHE_KEY, compactSerialized);
+      sessionStorage.setItem(SWR_STORE_CACHE_KEY, compactSerialized);
     } catch {
       // Ignore storage quota errors silently
     }
@@ -710,14 +753,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           : 1
       )
       .map((img, idx) => resolvePerfumeImageUrl(img.image_url, idx))
-      .filter(Boolean);
+      .filter((u) => Boolean(u && !isDefaultPlaceholderImageUrl(u)));
+
+    const rawImagesColumn: string[] = Array.isArray(prod.images)
+      ? prod.images.filter((u: any) => typeof u === 'string' && u.trim() && !isDefaultPlaceholderImageUrl(u))
+      : [];
+
+    const rawMetaImages: string[] = Array.isArray(meta.images)
+      ? meta.images.filter((u: any) => typeof u === 'string' && u.trim() && !isDefaultPlaceholderImageUrl(u))
+      : [];
+
+    const rawPrimaryUrl =
+      typeof prod.image_url === 'string' &&
+      prod.image_url.trim() &&
+      !isDefaultPlaceholderImageUrl(prod.image_url)
+        ? prod.image_url.trim()
+        : typeof prod.image === 'string' &&
+          prod.image.trim() &&
+          !isDefaultPlaceholderImageUrl(prod.image)
+        ? prod.image.trim()
+        : '';
 
     const inlineJsonImages: string[] =
-      Array.isArray(prod.images) && prod.images.length > 0
-        ? prod.images.filter((u: any) => typeof u === 'string' && u.trim())
-        : Array.isArray(meta.images) && meta.images.length > 0
-        ? meta.images.filter((u: any) => typeof u === 'string' && u.trim())
-        : [];
+      rawImagesColumn.length > 0
+        ? rawImagesColumn
+        : rawPrimaryUrl
+        ? [rawPrimaryUrl]
+        : rawMetaImages;
 
     const detectedKeyNotes: string[] = [
       topArr[0] || 'Saffron',
@@ -752,14 +814,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? 'Royal Pick'
         : 'New Arrival');
 
-    const mergedImages =
+    const mergedImages: string[] =
       prodImages.length > 0
         ? prodImages
         : inlineJsonImages.length > 0
         ? inlineJsonImages
-        : prod.image_url
-        ? [prod.image_url]
-        : [HERO_IMAGE];
+        : rawPrimaryUrl
+        ? [rawPrimaryUrl]
+        : [];
 
     const resolvedName = String(prod.title || prod.name || meta.name || 'Royal Oudh Reserve').trim();
 
@@ -828,7 +890,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       },
       variants: mappedVariants,
       images: mergedImages,
-      image_url: mergedImages[0],
+      image_url: mergedImages[0] || '',
       craftsmanshipNote:
         mainCat === 'Attar'
           ? '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
@@ -863,12 +925,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  const allPerfumesAdminRef = useRef<Perfume[]>(allPerfumesAdmin);
+  allPerfumesAdminRef.current = allPerfumesAdmin;
+  const preferStarProductsSelectRef = useRef<boolean>(false);
+
   const refreshStoreData = useCallback(async (options?: { silent?: boolean }) => {
-    if (!options?.silent && !hasLoadedLiveOrCacheRef.current) {
+    const hasCachedProducts =
+      hasLoadedLiveOrCacheRef.current || allPerfumesAdminRef.current.length > 0;
+    if (!options?.silent && !hasCachedProducts) {
       setIsLoadingData(true);
     }
 
     const fetchProductsFast = async () => {
+      if (preferStarProductsSelectRef.current) {
+        return supabase
+          .from('products')
+          .select('*')
+          .order('created_at', { ascending: false });
+      }
+
       const explicitCols =
         'id,name,title,slug,subtitle,description,story,short_description,main_category,sub_category,fragrance_family,gender,price,mrp,original_price,variants,images,image_url,top_notes,heart_notes,base_notes,longevity,projection,occasion,is_featured,is_bestseller,show_on_homepage,is_published,in_stock,homepage_order,homepage_badge,status,pyramid,metadata,created_at';
       const firstTry = await supabase
@@ -882,6 +957,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           `${firstTry.error.code || ''} ${firstTry.error.message || ''}`
         )
       ) {
+        preferStarProductsSelectRef.current = true;
         return supabase
           .from('products')
           .select('*')
@@ -897,13 +973,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           SUPABASE_CONFIG_ERROR ||
             'Supabase environment variables are missing. Configure VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.'
         );
-        if (!hasLoadedLiveOrCacheRef.current) {
+        if (!hasCachedProducts) {
           setAllPerfumesAdmin([]);
         }
         return;
       }
 
-      // Parallel Phase 1: Auth session + all public storefront tables fetched simultaneously
+      // Parallel Phase 1: Auth session + all public storefront tables fetched simultaneously with 25s-30s mobile-resilient timeouts
       const [
         sessionSettled,
         settingsSettled,
@@ -913,20 +989,20 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         couponsSettled,
         reviewsSettled
       ] = await Promise.allSettled([
-        withTimeout(supabase.auth.getSession(), 5000, 'Auth session check'),
-        withTimeout(supabase.from('store_settings').select('*'), 8000, 'Fetch store_settings'),
+        withTimeout(supabase.auth.getSession(), 15000, 'Auth session check'),
+        withTimeout(supabase.from('store_settings').select('*'), 25000, 'Fetch store_settings'),
         withTimeout(
           supabase.from('shipping_payment_settings').select('*').eq('id', 1).maybeSingle(),
-          8000,
+          25000,
           'Fetch shipping_payment_settings'
         ),
-        withTimeout(fetchProductsFast(), 8000, 'Fetch products'),
+        withTimeout(fetchProductsFast(), 30000, 'Fetch products'),
         withTimeout(
           supabase
             .from('categories')
             .select('*')
             .order('display_order', { ascending: true }),
-          8000,
+          25000,
           'Fetch categories'
         ),
         withTimeout(
@@ -936,7 +1012,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               'id,code,discount_type,discount_value,min_order_value,max_discount,is_active,created_at'
             )
             .order('created_at', { ascending: false }),
-          8000,
+          25000,
           'Fetch coupons'
         ),
         withTimeout(
@@ -946,7 +1022,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               'id,product_id,product_slug,product_name,reviewer_name,rating,title,comment,size_purchased,verified_buyer,created_at'
             )
             .order('created_at', { ascending: false }),
-          8000,
+          25000,
           'Fetch reviews'
         )
       ]);
@@ -958,7 +1034,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           : null;
       const hasAuthenticatedSession = Boolean(sessionUser);
 
-      if (!hasAuthenticatedSession) {
+      if (sessionSettled.status === 'fulfilled' && !hasAuthenticatedSession) {
         setCurrentCustomer(null);
         setOrders([]);
         setCustomers([]);
@@ -1062,9 +1138,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (prodsSettled.status === 'fulfilled') {
         const { data: prodsData, error: prodsErr } = prodsSettled.value;
         if (prodsErr) {
-          setSupabaseConnected(false);
-          setCloudSyncError(prodsErr.message);
-          if (!hasLoadedLiveOrCacheRef.current) {
+          if (allPerfumesAdminRef.current.length > 0 || hasLoadedLiveOrCacheRef.current) {
+            // Keep cached products rendered cleanly without blocking red error banner
+            setSupabaseConnected(true);
+            setCloudSyncError(null);
+          } else {
+            setSupabaseConnected(false);
+            setCloudSyncError(prodsErr.message);
             setAllPerfumesAdmin([]);
           }
         } else {
@@ -1084,9 +1164,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       } else {
         const msg =
           prodsSettled.reason?.message || 'Unable to connect to Supabase products table';
-        setSupabaseConnected(false);
-        setCloudSyncError(msg);
-        if (!hasLoadedLiveOrCacheRef.current) {
+        if (allPerfumesAdminRef.current.length > 0 || hasLoadedLiveOrCacheRef.current) {
+          // Non-blocking background sync fallback when cached product data is already loaded
+          setSupabaseConnected(true);
+          setCloudSyncError(null);
+        } else {
+          setSupabaseConnected(false);
+          setCloudSyncError(msg);
           setAllPerfumesAdmin([]);
         }
       }
@@ -1163,12 +1247,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const [ordersSettled, profilesSettled] = await Promise.allSettled([
           withTimeout(
             supabase.from('orders').select('*').order('created_at', { ascending: false }),
-            8000,
+            25000,
             'Fetch orders'
           ),
           withTimeout(
             supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-            8000,
+            25000,
             'Fetch profiles'
           )
         ]);
@@ -1308,8 +1392,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     } catch (err: any) {
       const msg = err?.message || 'Unable to sync with Supabase cloud database';
-      setSupabaseConnected(false);
-      setCloudSyncError(msg);
+      if (allPerfumesAdminRef.current.length > 0 || hasLoadedLiveOrCacheRef.current) {
+        setSupabaseConnected(true);
+        setCloudSyncError(null);
+      } else {
+        setSupabaseConnected(false);
+        setCloudSyncError(msg);
+      }
     } finally {
       setIsLoadingData(false);
     }
@@ -2195,11 +2284,56 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const topNames = perfumeData.pyramid?.top.map((n) => n.name) || ['Kashmiri Saffron'];
     const heartNames = perfumeData.pyramid?.heart.map((n) => n.name) || ['Aged Cambodian Oudh'];
     const baseNames = perfumeData.pyramid?.base.map((n) => n.name) || ['Royal Amber', 'Mysore Sandalwood'];
-    const rawSubmittedImages = Array.isArray(perfumeData.images)
-      ? perfumeData.images.filter((img) => typeof img === 'string' && img.trim().length > 0)
-      : [];
 
     const savedId = perfumeData.id?.trim() || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+
+    // Find previous product record to detect replaced/deleted images and apply cache-busting on newly updated URLs
+    const existingPerfume = allPerfumesAdminRef.current.find(
+      (p) => p.id === savedId || (slug && p.slug === slug)
+    );
+    const prevCustomImages: string[] = existingPerfume
+      ? Array.from(
+          new Set(
+            [
+              ...(Array.isArray(existingPerfume.images) ? existingPerfume.images : []),
+              existingPerfume.image_url || ''
+            ].filter(
+              (u) => typeof u === 'string' && u.trim().length > 0 && !isDefaultPlaceholderImageUrl(u)
+            )
+          )
+        )
+      : [];
+
+    const stripQuery = (u: string) => u.split('?')[0].split('#')[0].trim();
+    const prevBaseUrls = new Set(prevCustomImages.map(stripQuery));
+
+    const versionTs = Date.now();
+    const activeImages: string[] = Array.isArray(perfumeData.images)
+      ? perfumeData.images
+          .filter(
+            (img) =>
+              typeof img === 'string' && img.trim().length > 0 && !isDefaultPlaceholderImageUrl(img)
+          )
+          .map((img) => {
+            const cleanUrl = img.trim();
+            const base = stripQuery(cleanUrl);
+            // Apply cache-busting query only when an image URL is freshly uploaded or changed
+            if (!prevBaseUrls.has(base)) {
+              return appendImageCacheBuster(cleanUrl, versionTs);
+            }
+            return cleanUrl;
+          })
+      : [];
+
+    const nextBaseUrls = new Set(activeImages.map(stripQuery));
+    const removedOldImageUrls = prevCustomImages.filter((oldUrl) => !nextBaseUrls.has(stripQuery(oldUrl)));
+    const oldStoragePathsToDelete = Array.from(
+      new Set(
+        removedOldImageUrls
+          .map((oldUrl) => extractProductImagesStoragePath(oldUrl))
+          .filter((p): p is string => Boolean(p))
+      )
+    );
 
     const showOnHomepage =
       typeof perfumeData.showOnHomepage === 'boolean'
@@ -2248,7 +2382,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       mainCategory,
       subCategory,
       variants: variantsToSave,
-      images: rawSubmittedImages,
+      images: activeImages,
+      image_url: activeImages[0] || '',
       pyramid: pyramidToSave,
       showOnHomepage,
       isPublished: resolvedIsPublished,
@@ -2278,8 +2413,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         mrp: primaryVariant.originalPrice,
         original_price: primaryVariant.originalPrice,
         variants: variantsToSave,
-        images: rawSubmittedImages,
-        image_url: rawSubmittedImages[0] || '',
+        images: activeImages,
+        image_url: activeImages[0] || '',
         top_notes: topNames.join(', '),
         heart_notes: heartNames.join(', '),
         base_notes: baseNames.join(', '),
@@ -2314,7 +2449,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         )
       ) {
         const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(savedId);
-        const tier2Payload: Record<string, any> = {
+        const tier2BasePayload: Record<string, any> = {
           ...(isUuid ? { id: savedId } : {}),
           title,
           slug,
@@ -2328,17 +2463,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           status: resolvedStatus
         };
 
+        // First try including images & image_url so old DB image URLs are cleanly overwritten
         upsertRes = await supabase
           .from('products')
-          .upsert(tier2Payload, { onConflict: isUuid ? 'id' : 'slug' })
+          .upsert(
+            {
+              ...tier2BasePayload,
+              images: activeImages,
+              image_url: activeImages[0] || ''
+            },
+            { onConflict: isUuid ? 'id' : 'slug' }
+          )
           .select('*')
           .maybeSingle();
+
+        if (
+          upsertRes.error &&
+          /column|schema cache|42703|PGRST204/i.test(
+            `${upsertRes.error.code || ''} ${upsertRes.error.message || ''}`
+          )
+        ) {
+          upsertRes = await supabase
+            .from('products')
+            .upsert(tier2BasePayload, { onConflict: isUuid ? 'id' : 'slug' })
+            .select('*')
+            .maybeSingle();
+        }
       }
 
       if (upsertRes.error) {
         const dbErrorMsg = upsertRes.error.message || 'Supabase products table rejected upsert';
-        setSupabaseConnected(false);
-        setCloudSyncError(dbErrorMsg);
         return {
           ok: false,
           cloudSynced: false,
@@ -2347,9 +2501,70 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
+      // Automatically clean up replaced or deleted old images from Supabase Storage (`product-images`)
+      if (oldStoragePathsToDelete.length > 0) {
+        try {
+          await supabase.storage.from('product-images').remove(oldStoragePathsToDelete);
+        } catch {
+          // Storage cleanup errors must never block product saving
+        }
+      }
+
+      // Immediately update in-memory product list and browser storage cache so new images show up right away
+      const savedPerfumeModel = mapDbRowToPerfume(
+        upsertRes.data ? { ...tier1Payload, ...upsertRes.data, images: activeImages, image_url: activeImages[0] || '' } : tier1Payload,
+        [],
+        [],
+        []
+      );
+
+      hasLoadedLiveOrCacheRef.current = true;
+      shouldPersistSwrRef.current = true;
       setSupabaseConnected(true);
       setCloudSyncError(null);
-      await refreshStoreData();
+
+      setAllPerfumesAdmin((prev) => {
+        const exists = prev.some((p) => p.id === savedPerfumeModel.id || p.slug === savedPerfumeModel.slug);
+        const nextList = exists
+          ? prev.map((p) =>
+              p.id === savedPerfumeModel.id || p.slug === savedPerfumeModel.slug
+                ? savedPerfumeModel
+                : p
+            )
+          : [savedPerfumeModel, ...prev];
+
+        writeSwrSnapshot({
+          ts: Date.now(),
+          perfumes: nextList,
+          homepageCategories,
+          storeSettings,
+          paymentSettings,
+          shippingPaymentSettings,
+          heroSpotlight,
+          coupons,
+          reviews
+        });
+        return nextList;
+      });
+
+      // Also update cart items if the updated product is currently in the shopping bag
+      setCart((prevCart) =>
+        prevCart.map((item) =>
+          item.perfume.id === savedPerfumeModel.id || item.perfume.slug === savedPerfumeModel.slug
+            ? {
+                ...item,
+                perfume: savedPerfumeModel,
+                variant:
+                  savedPerfumeModel.variants.find((v) => v.size === item.selectedSize) ||
+                  savedPerfumeModel.variants[0] ||
+                  item.variant
+              }
+            : item
+        )
+      );
+
+      // Re-sync in background silently without blocking the save response
+      void refreshStoreData({ silent: true });
       return {
         ok: true,
         cloudSynced: true,
@@ -2357,8 +2572,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       };
     } catch (err: any) {
       const errMsg: string = err?.message || 'Unable to reach Supabase database';
-      setSupabaseConnected(false);
-      setCloudSyncError(errMsg);
       return {
         ok: false,
         cloudSynced: false,
@@ -2372,10 +2585,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     perfumeId: string
   ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     try {
+      const targetToDelete = allPerfumesAdminRef.current.find((p) => p.id === perfumeId);
+      const storagePathsToRemove = targetToDelete
+        ? Array.from(
+            new Set(
+              [...(targetToDelete.images || []), targetToDelete.image_url || '']
+                .map((u) => extractProductImagesStoragePath(u))
+                .filter((p): p is string => Boolean(p))
+            )
+          )
+        : [];
+
       const { error } = await supabase.from('products').delete().eq('id', perfumeId);
       if (error) {
-        setSupabaseConnected(false);
-        setCloudSyncError(error.message);
         return {
           ok: false,
           dbError: error.message,
@@ -2383,17 +2605,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
+      if (storagePathsToRemove.length > 0) {
+        try {
+          await supabase.storage.from('product-images').remove(storagePathsToRemove);
+        } catch {
+          // Ignore storage cleanup error
+        }
+      }
+
       setSupabaseConnected(true);
       setCloudSyncError(null);
-      setAllPerfumesAdmin((prev) => prev.filter((p) => p.id !== perfumeId));
+      shouldPersistSwrRef.current = true;
+      setAllPerfumesAdmin((prev) => {
+        const nextList = prev.filter((p) => p.id !== perfumeId);
+        writeSwrSnapshot({
+          ts: Date.now(),
+          perfumes: nextList,
+          homepageCategories,
+          storeSettings,
+          paymentSettings,
+          shippingPaymentSettings,
+          heroSpotlight,
+          coupons,
+          reviews
+        });
+        return nextList;
+      });
       return {
         ok: true,
         message: '✓ Product permanently deleted from Supabase across all devices.'
       };
     } catch (err: any) {
       const msg = err?.message || 'Unable to reach Supabase database';
-      setSupabaseConnected(false);
-      setCloudSyncError(msg);
       return {
         ok: false,
         dbError: msg,

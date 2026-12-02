@@ -1318,7 +1318,7 @@ export const SEEDED_PERFUMES_ONLY: Perfume[] = RAW_83_PERFUMES.map((seed, idx) =
         concentrationLabel: '100ml Royal Reserve · Extrait de Parfum'
       }
     ],
-    images: [studioFlacon50mlAsset, studioFlacon20mlAsset, studioFlacon100mlAsset],
+    images: [],
     craftsmanshipNote: 'Small-Batch Extrait de Parfum · IFRA Certified Natural Oils'
   };
 });
@@ -1543,7 +1543,7 @@ export const SEEDED_ATTARS: Perfume[] = RAW_ATTARS.map((seed, idx) => {
         concentrationLabel: '12ml Full-Tola Crystal · 100% Pure Non-Alcoholic Attar'
       }
     ],
-    images: [studioFlaconAttarAsset, studioFlacon20mlAsset],
+    images: [],
     craftsmanshipNote: '100% Non-Alcoholic Pure Concentrated Attar · Copper Deg-Bhapka Distillation'
   };
 });

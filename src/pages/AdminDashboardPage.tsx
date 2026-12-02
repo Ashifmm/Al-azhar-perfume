@@ -52,6 +52,8 @@ import {
 import {
   getCustomUploadedImages,
   isDefaultPlaceholderImageUrl,
+  extractProductImagesStoragePath,
+  appendImageCacheBuster,
   DEFAULT_HERO_SPOTLIGHT
 } from '../data/storeDefaults';
 import { supabase } from '../lib/supabase';
@@ -197,7 +199,8 @@ async function uploadCompressedImageAsset(
   const compressedDataUrl = await compressImageFileToDataUrl(file, maxDimension, quality);
   try {
     const blob = dataUrlToBlob(compressedDataUrl);
-    const filePath = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`;
+    const ts = Date.now();
+    const filePath = `${folder}/${ts}-${Math.random().toString(36).slice(2)}.jpg`;
     const { error: uploadError } = await supabase.storage
       .from('product-images')
       .upload(filePath, blob || file, {
@@ -208,7 +211,7 @@ async function uploadCompressedImageAsset(
     if (!uploadError) {
       const { data: pubUrl } = supabase.storage.from('product-images').getPublicUrl(filePath);
       if (pubUrl?.publicUrl) {
-        return pubUrl.publicUrl;
+        return appendImageCacheBuster(pubUrl.publicUrl, ts);
       }
     }
   } catch {
@@ -321,6 +324,8 @@ export const AdminDashboardPage: React.FC = () => {
   const [pHeartNotes, setPHeartNotes] = useState('Aged Cambodian Oudh, Taif Rose');
   const [pBaseNotes, setPBaseNotes] = useState('Royal Ambergris, Mysore Sandalwood');
   const [pImages, setPImages] = useState<string[]>([]);
+  const [unsavedUploadedUrls, setUnsavedUploadedUrls] = useState<string[]>([]);
+  const [brokenImageUrls, setBrokenImageUrls] = useState<Record<string, boolean>>({});
   const [newImageUrl, setNewImageUrl] = useState('');
   const [uploadingImage, setUploadingImage] = useState(false);
   const [isSavingPerfume, setIsSavingPerfume] = useState(false);
@@ -559,6 +564,7 @@ export const AdminDashboardPage: React.FC = () => {
     setPHeartNotes('Aged Cambodian Oudh, Taif Rose Otto');
     setPBaseNotes('Royal Ambergris, Mysore Sandalwood');
     setPImages([]);
+    setUnsavedUploadedUrls([]);
     // Smart default variants: 6ml / 12ml for Attar, 50ml for Perfume
     setPVariants(
       initialMainCategory === 'Attar'
@@ -600,6 +606,7 @@ export const AdminDashboardPage: React.FC = () => {
     setPBaseNotes(perfume.pyramid.base.map((n) => n.name).join(', '));
     // Populate pImages with actual custom uploaded images so admin sees their real uploaded gallery
     setPImages(getCustomUploadedImages(perfume));
+    setUnsavedUploadedUrls([]);
     setPVariants(
       perfume.variants && perfume.variants.length > 0
         ? perfume.variants.map((v) => {
@@ -713,6 +720,7 @@ export const AdminDashboardPage: React.FC = () => {
       }
 
       if (uploadedUrls.length > 0) {
+        setUnsavedUploadedUrls((prev) => [...prev, ...uploadedUrls]);
         setPImages((prev) => {
           const cleanPrev = prev.filter((img) => !isDefaultPlaceholderImageUrl(img));
           return [...cleanPrev, ...uploadedUrls];
@@ -720,12 +728,30 @@ export const AdminDashboardPage: React.FC = () => {
         showToast(
           `${uploadedUrls.length} ${
             uploadedUrls.length === 1 ? 'photo' : 'photos'
-          } compressed & ready for product gallery.`
+          } uploaded to Supabase Storage & ready to save.`
         );
       }
     } finally {
       setUploadingImage(false);
       e.target.value = '';
+    }
+  };
+
+  const handleRemoveGalleryImage = async (indexToRemove: number) => {
+    const targetUrl = pImages[indexToRemove];
+    setPImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+
+    // If this photo was freshly uploaded during the current modal session and never saved to the product row yet, delete it from storage immediately
+    if (targetUrl && unsavedUploadedUrls.includes(targetUrl)) {
+      setUnsavedUploadedUrls((prev) => prev.filter((u) => u !== targetUrl));
+      const storagePath = extractProductImagesStoragePath(targetUrl);
+      if (storagePath) {
+        try {
+          await supabase.storage.from('product-images').remove([storagePath]);
+        } catch {
+          // Ignore storage cleanup error
+        }
+      }
     }
   };
 
@@ -741,9 +767,10 @@ export const AdminDashboardPage: React.FC = () => {
 
   const handleAddImageUrl = () => {
     if (!newImageUrl.trim()) return;
+    const formattedUrl = appendImageCacheBuster(newImageUrl.trim());
     setPImages((prev) => [
       ...prev.filter((img) => !isDefaultPlaceholderImageUrl(img)),
-      newImageUrl.trim()
+      formattedUrl
     ]);
     setNewImageUrl('');
   };
@@ -921,6 +948,7 @@ export const AdminDashboardPage: React.FC = () => {
         showToast(errMsg);
       } else {
         setDbSyncErrorBanner(null);
+        setUnsavedUploadedUrls([]);
         setIsPerfumeModalOpen(false);
         showToast(res.message || `✓ ${pTitle.trim()} saved & synced to Supabase!`);
       }
@@ -1170,11 +1198,11 @@ export const AdminDashboardPage: React.FC = () => {
               <p className="text-xs font-semibold text-[#9A752C] uppercase tracking-widest">
                 Executive Command Suite
               </p>
-              {isLoadingData ? (
+              {isLoadingData && allPerfumesAdmin.length === 0 ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-300">
                   ● Syncing with Supabase...
                 </span>
-              ) : supabaseConnected && !cloudSyncError ? (
+              ) : (supabaseConnected && !cloudSyncError) || allPerfumesAdmin.length > 0 ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-300">
                   ● Cloud Synced (Supabase Connected)
                 </span>
@@ -1240,7 +1268,7 @@ export const AdminDashboardPage: React.FC = () => {
           </div>
         )}
 
-        {(dbSyncErrorBanner || cloudSyncError) && (
+        {(dbSyncErrorBanner || (cloudSyncError && allPerfumesAdmin.length === 0)) && (
           <div className="p-4 rounded-lg bg-red-600 text-white border border-red-700 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 luxury-shadow">
             <div className="space-y-1">
               <p className="font-bold flex items-center gap-1.5 text-white">
@@ -1671,6 +1699,9 @@ export const AdminDashboardPage: React.FC = () => {
                   const subCat = perfume.subCategory || perfume.family;
                   const isPinnedToHome = perfume.showOnHomepage === true;
                   const customImgs = getCustomUploadedImages(perfume);
+                  const primaryCustomImg = customImgs[0];
+                  const showCustomImg =
+                    Boolean(primaryCustomImg) && !brokenImageUrls[primaryCustomImg];
                   const currentBadge: HomepageFeatureBadge =
                     perfume.homepageBadge ||
                     (perfume.isBestseller
@@ -1686,11 +1717,19 @@ export const AdminDashboardPage: React.FC = () => {
                     >
                       <div className="flex gap-4">
                         <div className="relative w-24 h-24 rounded overflow-hidden bg-[#FAF7F2] border border-[#E6DCB8] shrink-0">
-                          {customImgs.length > 0 ? (
+                          {showCustomImg ? (
                             <>
                               <img
-                                src={customImgs[0]}
+                                src={primaryCustomImg}
                                 alt={perfume.name}
+                                loading="lazy"
+                                decoding="async"
+                                onError={() =>
+                                  setBrokenImageUrls((prev) => ({
+                                    ...prev,
+                                    [primaryCustomImg]: true
+                                  }))
+                                }
                                 className="w-full h-full object-cover"
                               />
                               {customImgs.length > 1 && (
@@ -4259,18 +4298,34 @@ export const AdminDashboardPage: React.FC = () => {
                               : 'border-[#E6DCB8]'
                           }`}
                         >
-                          <img
-                            src={img}
-                            alt={`Product gallery ${i + 1}`}
-                            className="w-full h-full object-cover"
-                          />
+                          {brokenImageUrls[img] ? (
+                            <PerfumeBottleDisplay
+                              perfumeName={pTitle || 'Al Azhar'}
+                              sizeMl={pVariants[0]?.size || (pMainCategory === 'Attar' ? '6ml' : '50ml')}
+                              mainCategory={pMainCategory}
+                              subCategory={pSubCategory}
+                              compact
+                            />
+                          ) : (
+                            <img
+                              src={img}
+                              alt={`Product gallery ${i + 1}`}
+                              loading="lazy"
+                              decoding="async"
+                              onError={() =>
+                                setBrokenImageUrls((prev) => ({
+                                  ...prev,
+                                  [img]: true
+                                }))
+                              }
+                              className="w-full h-full object-cover"
+                            />
+                          )}
 
                           {/* Remove Individual Photo (✕) */}
                           <button
                             type="button"
-                            onClick={() =>
-                              setPImages((prev) => prev.filter((_, idx) => idx !== i))
-                            }
+                            onClick={() => void handleRemoveGalleryImage(i)}
                             title="Remove photo"
                             className="absolute top-1.5 right-1.5 w-6 h-6 bg-white/95 hover:bg-red-50 border border-red-200 text-red-700 rounded-full flex items-center justify-center shadow-xs cursor-pointer"
                           >
@@ -4390,7 +4445,23 @@ export const AdminDashboardPage: React.FC = () => {
                 <button
                   type="button"
                   disabled={isSavingPerfume}
-                  onClick={() => setIsPerfumeModalOpen(false)}
+                  onClick={() => {
+                    const abandonedPaths = Array.from(
+                      new Set(
+                        unsavedUploadedUrls
+                          .map((u) => extractProductImagesStoragePath(u))
+                          .filter((p): p is string => Boolean(p))
+                      )
+                    );
+                    if (abandonedPaths.length > 0) {
+                      void supabase.storage
+                        .from('product-images')
+                        .remove(abandonedPaths)
+                        .catch(() => undefined);
+                    }
+                    setUnsavedUploadedUrls([]);
+                    setIsPerfumeModalOpen(false);
+                  }}
                   className="px-5 py-2.5 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer disabled:opacity-50"
                 >
                   Cancel
@@ -4576,6 +4647,10 @@ export const AdminDashboardPage: React.FC = () => {
                 .map((perfume) => {
                   const isAttar = perfume.mainCategory === 'Attar';
                   const isPinned = perfume.showOnHomepage === true;
+                  const drawerCustomImgs = getCustomUploadedImages(perfume);
+                  const drawerPrimaryImg = drawerCustomImgs[0];
+                  const showDrawerCustomImg =
+                    Boolean(drawerPrimaryImg) && !brokenImageUrls[drawerPrimaryImg];
                   const currentBadge: HomepageFeatureBadge =
                     perfume.homepageBadge ||
                     (perfume.isBestseller
@@ -4595,15 +4670,31 @@ export const AdminDashboardPage: React.FC = () => {
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-14 h-14 rounded-full overflow-hidden border border-[#C5A059] bg-[#FAF7F2] shrink-0">
-                          <PerfumeBottleDisplay
-                            perfumeName={perfume.name}
-                            sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
-                            mainCategory={perfume.mainCategory}
-                            subCategory={perfume.subCategory || perfume.family}
-                            productId={perfume.id}
-                            keyNotes={perfume.keyNotes}
-                            compact
-                          />
+                          {showDrawerCustomImg ? (
+                            <img
+                              src={drawerPrimaryImg}
+                              alt={perfume.name}
+                              loading="lazy"
+                              decoding="async"
+                              onError={() =>
+                                setBrokenImageUrls((prev) => ({
+                                  ...prev,
+                                  [drawerPrimaryImg]: true
+                                }))
+                              }
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <PerfumeBottleDisplay
+                              perfumeName={perfume.name}
+                              sizeMl={perfume.variants[0]?.size || (isAttar ? '6ml' : '50ml')}
+                              mainCategory={perfume.mainCategory}
+                              subCategory={perfume.subCategory || perfume.family}
+                              productId={perfume.id}
+                              keyNotes={perfume.keyNotes}
+                              compact
+                            />
+                          )}
                         </div>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">

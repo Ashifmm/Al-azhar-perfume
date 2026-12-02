@@ -103,6 +103,10 @@ export const ProductDetailPage: React.FC = () => {
   }, [perfume?.id]);
 
   useEffect(() => {
+    setCustomImgError(false);
+  }, [customImages[0], activeImageIndex]);
+
+  useEffect(() => {
     if (currentCustomer?.fullName && !reviewerName) {
       setReviewerName(currentCustomer.fullName);
     }

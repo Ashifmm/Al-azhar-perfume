@@ -191,18 +191,75 @@ export function isDefaultPlaceholderImageUrl(rawUrl?: string): boolean {
   return !isDataUri && !isHttpsUrl;
 }
 
+/**
+ * Extracts the storage file path inside the `product-images` Supabase Storage bucket
+ * (e.g., "perfumes/1733000000-abc.jpg") from a full Supabase public/authenticated storage URL.
+ * Returns null if the URL does not belong to the `product-images` bucket.
+ */
+export function extractProductImagesStoragePath(rawUrl?: string | null): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith('data:')) return null;
+
+  const withoutQuery = trimmed.split('?')[0].split('#')[0];
+  const markers = [
+    '/storage/v1/object/public/product-images/',
+    '/storage/v1/object/sign/product-images/',
+    '/storage/v1/object/authenticated/product-images/',
+    '/product-images/'
+  ];
+
+  for (const marker of markers) {
+    const idx = withoutQuery.indexOf(marker);
+    if (idx !== -1) {
+      const pathPart = decodeURIComponent(withoutQuery.slice(idx + marker.length)).replace(/^\/+/, '');
+      if (pathPart) {
+        return pathPart;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Appends a cache-busting `?v=<timestamp>` parameter to HTTP(S) image URLs when freshly uploaded/updated
+ * so browsers and CDNs display the updated product image immediately.
+ */
+export function appendImageCacheBuster(rawUrl: string, versionTag?: number | string): string {
+  if (!rawUrl || typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.startsWith('data:') || trimmed.startsWith('blob:')) {
+    return trimmed;
+  }
+  if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
+    return trimmed;
+  }
+  try {
+    const urlObj = new URL(trimmed);
+    urlObj.searchParams.set('v', String(versionTag ?? Date.now()));
+    return urlObj.toString();
+  } catch {
+    const base = trimmed.split('?')[0];
+    return `${base}?v=${versionTag ?? Date.now()}`;
+  }
+}
+
 export function getCustomUploadedImages(perfume?: Partial<Perfume> | null): string[] {
   if (!perfume) return [];
   const candidates: string[] = [];
-  if (perfume.image_url && typeof perfume.image_url === 'string') {
-    candidates.push(perfume.image_url.trim());
-  }
   if (Array.isArray(perfume.images)) {
     for (const img of perfume.images) {
       if (typeof img === 'string' && img.trim()) {
         candidates.push(img.trim());
       }
     }
+  }
+  if (perfume.image_url && typeof perfume.image_url === 'string' && perfume.image_url.trim()) {
+    candidates.push(perfume.image_url.trim());
+  }
+  const anyPerfume = perfume as Record<string, any>;
+  if (anyPerfume.image && typeof anyPerfume.image === 'string' && anyPerfume.image.trim()) {
+    candidates.push(anyPerfume.image.trim());
   }
   const uniqueCustom: string[] = [];
   const seen = new Set<string>();

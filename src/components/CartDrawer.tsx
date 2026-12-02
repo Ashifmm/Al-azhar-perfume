@@ -29,6 +29,7 @@ export const CartDrawer: React.FC = () => {
 
   const [couponInput, setCouponInput] = useState('');
   const [applying, setApplying] = useState(false);
+  const [failedImageUrls, setFailedImageUrls] = useState<Record<string, boolean>>({});
   const navigate = useNavigate();
 
   if (!isCartOpen) return null;
@@ -140,6 +141,9 @@ export const CartDrawer: React.FC = () => {
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               {cart.map((item) => {
                 const customImgs = getCustomUploadedImages(item.perfume);
+                const primaryCustomImg = customImgs[0];
+                const showCustomImg =
+                  Boolean(primaryCustomImg) && !failedImageUrls[primaryCustomImg];
                 return (
                 <div
                   key={`${item.perfume.id}-${item.selectedSize}`}
@@ -150,14 +154,20 @@ export const CartDrawer: React.FC = () => {
                     onClick={() => setIsCartOpen(false)}
                     className="w-20 h-24 rounded overflow-hidden shrink-0 bg-[#F8F5EE] border border-[#E6DCB8]"
                   >
-                    {customImgs.length > 0 ? (
+                    {showCustomImg ? (
                       <img
-                        src={customImgs[0]}
+                        src={primaryCustomImg}
                         alt={item.perfume.name}
                         width={80}
                         height={96}
                         loading="lazy"
                         decoding="async"
+                        onError={() =>
+                          setFailedImageUrls((prev) => ({
+                            ...prev,
+                            [primaryCustomImg]: true
+                          }))
+                        }
                         className="w-full h-full object-cover"
                       />
                     ) : (

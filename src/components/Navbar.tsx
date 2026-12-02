@@ -17,6 +17,7 @@ import {
   PERFUME_SUBCATEGORIES,
   ATTAR_SUBCATEGORIES
 } from '../types/perfume';
+import { getCustomUploadedImages } from '../data/storeDefaults';
 import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 import { BrandCrest } from './BrandCrest';
 
@@ -37,6 +38,7 @@ export const Navbar: React.FC = React.memo(() => {
   const [mobileAttarsExpanded, setMobileAttarsExpanded] = useState(false);
   const [desktopDropdown, setDesktopDropdown] = useState<'Perfume' | 'Attar' | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [failedSearchImgUrls, setFailedSearchImgUrls] = useState<Record<string, boolean>>({});
   const [isScrolled, setIsScrolled] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -671,7 +673,11 @@ export const Navbar: React.FC = React.memo(() => {
                 </p>
               ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-80 overflow-y-auto pr-1">
-                  {filteredSearch.map((item) => (
+                  {filteredSearch.map((item) => {
+                    const customImgs = getCustomUploadedImages(item);
+                    const primaryImg = customImgs[0];
+                    const showImg = Boolean(primaryImg) && !failedSearchImgUrls[primaryImg];
+                    return (
                     <Link
                       key={item.id}
                       to={`/product/${item.slug}`}
@@ -679,12 +685,33 @@ export const Navbar: React.FC = React.memo(() => {
                       className="flex items-center gap-3.5 p-2.5 rounded bg-[#F8F5EE] hover:bg-[#F3EFE4] border border-[#E6DCB8] transition-colors"
                     >
                       <div className="w-14 h-14 rounded overflow-hidden shrink-0 bg-white border border-[#E6DCB8]">
-                        <PerfumeBottleDisplay
-                          perfumeName={item.name}
-                          sizeMl={item.variants[0]?.size || 50}
-                          mainCategory={item.mainCategory}
-                          compact
-                        />
+                        {showImg ? (
+                          <img
+                            src={primaryImg}
+                            alt={item.name}
+                            width={56}
+                            height={56}
+                            loading="lazy"
+                            decoding="async"
+                            onError={() =>
+                              setFailedSearchImgUrls((prev) => ({
+                                ...prev,
+                                [primaryImg]: true
+                              }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <PerfumeBottleDisplay
+                            perfumeName={item.name}
+                            sizeMl={item.variants[0]?.size || 50}
+                            mainCategory={item.mainCategory}
+                            subCategory={item.subCategory || item.family}
+                            productId={item.id}
+                            keyNotes={item.keyNotes}
+                            compact
+                          />
+                        )}
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="font-serif-luxury text-base font-semibold text-[#1A1513] truncate">
@@ -698,7 +725,8 @@ export const Navbar: React.FC = React.memo(() => {
                         </p>
                       </div>
                     </Link>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
