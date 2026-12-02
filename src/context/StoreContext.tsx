@@ -28,7 +28,6 @@ import {
   DEFAULT_STORE_SETTINGS,
   DEFAULT_PAYMENT_SETTINGS,
   DEFAULT_SHIPPING_PAYMENT_SETTINGS,
-  DEFAULT_HOMEPAGE_CATEGORIES,
   DEFAULT_HERO_SPOTLIGHT,
   resolvePerfumeImageUrl,
   isDefaultPlaceholderImageUrl,
@@ -216,8 +215,8 @@ const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
 const CART_STORAGE_KEY = 'al_azhar_royal_cart_v4';
 const ACTIVE_CUSTOMER_KEY = 'al_azhar_active_customer_v4';
-const SWR_STORE_CACHE_KEY = 'al_azhar_swr_store_v2';
-const LEGACY_SWR_STORE_CACHE_KEY = 'al_azhar_swr_store_v1';
+const SWR_STORE_CACHE_KEY = 'al_azhar_swr_store_v3';
+const LEGACY_SWR_CACHE_KEYS = ['al_azhar_swr_store_v1', 'al_azhar_swr_store_v2'];
 
 interface SwrStoreSnapshot {
   ts: number;
@@ -301,12 +300,47 @@ function sanitizeCachedPerfumes(perfumes: Perfume[]): Perfume[] {
   });
 }
 
+function sanitizeCachedCategories(categories?: HomepageCategoryItem[]): HomepageCategoryItem[] {
+  if (!Array.isArray(categories)) return [];
+  return categories.map((cat) => ({
+    ...cat,
+    imageUrl:
+      typeof cat.imageUrl === 'string' &&
+      cat.imageUrl.trim().length > 0 &&
+      !isDefaultPlaceholderImageUrl(cat.imageUrl)
+        ? cat.imageUrl.trim()
+        : ''
+  }));
+}
+
+function sanitizeCachedHeroSpotlight(hero?: HeroSpotlightConfig): HeroSpotlightConfig {
+  const merged = { ...DEFAULT_HERO_SPOTLIGHT, ...(hero || {}) };
+  return {
+    ...merged,
+    customImageUrl:
+      typeof merged.customImageUrl === 'string' &&
+      merged.customImageUrl.trim().length > 0 &&
+      !isDefaultPlaceholderImageUrl(merged.customImageUrl)
+        ? merged.customImageUrl.trim()
+        : ''
+  };
+}
+
 function readSwrSnapshot(): SwrStoreSnapshot | null {
+  // Purge legacy cache versions so stale default/placeholder images never flash on load
+  try {
+    for (const legacyKey of LEGACY_SWR_CACHE_KEYS) {
+      sessionStorage.removeItem(legacyKey);
+      localStorage.removeItem(legacyKey);
+    }
+  } catch {
+    // ignore storage access errors
+  }
+
   try {
     const raw =
       sessionStorage.getItem(SWR_STORE_CACHE_KEY) ||
-      localStorage.getItem(SWR_STORE_CACHE_KEY) ||
-      localStorage.getItem(LEGACY_SWR_STORE_CACHE_KEY);
+      localStorage.getItem(SWR_STORE_CACHE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.perfumes)) {
@@ -314,7 +348,9 @@ function readSwrSnapshot(): SwrStoreSnapshot | null {
     }
     return {
       ...(parsed as SwrStoreSnapshot),
-      perfumes: sanitizeCachedPerfumes(parsed.perfumes)
+      perfumes: sanitizeCachedPerfumes(parsed.perfumes),
+      homepageCategories: sanitizeCachedCategories(parsed.homepageCategories),
+      heroSpotlight: sanitizeCachedHeroSpotlight(parsed.heroSpotlight)
     };
   } catch {
     return null;
@@ -324,7 +360,9 @@ function readSwrSnapshot(): SwrStoreSnapshot | null {
 function writeSwrSnapshot(snapshot: SwrStoreSnapshot): void {
   const sanitizedSnapshot: SwrStoreSnapshot = {
     ...snapshot,
-    perfumes: sanitizeCachedPerfumes(snapshot.perfumes)
+    perfumes: sanitizeCachedPerfumes(snapshot.perfumes),
+    homepageCategories: sanitizeCachedCategories(snapshot.homepageCategories),
+    heroSpotlight: sanitizeCachedHeroSpotlight(snapshot.heroSpotlight)
   };
   const serialized = JSON.stringify(sanitizedSnapshot);
   try {
@@ -423,7 +461,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [homepageCategories, setHomepageCategories] = useState<HomepageCategoryItem[]>(() =>
     initialSwr?.homepageCategories && initialSwr.homepageCategories.length > 0
       ? initialSwr.homepageCategories
-      : DEFAULT_HOMEPAGE_CATEGORIES
+      : []
   );
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() =>
     initialSwr?.storeSettings
@@ -443,7 +481,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
   const [heroSpotlight, setHeroSpotlight] = useState<HeroSpotlightConfig>(() =>
     initialSwr?.heroSpotlight?.headlineTitle
-      ? { ...DEFAULT_HERO_SPOTLIGHT, ...initialSwr.heroSpotlight }
+      ? sanitizeCachedHeroSpotlight(initialSwr.heroSpotlight)
       : DEFAULT_HERO_SPOTLIGHT
   );
   const [coupons, setCoupons] = useState<CouponRecord[]>(() =>
@@ -462,7 +500,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
       const saved = localStorage.getItem(CART_STORAGE_KEY);
-      return saved ? JSON.parse(saved) : [];
+      if (!saved) return [];
+      const parsed = JSON.parse(saved);
+      if (!Array.isArray(parsed)) return [];
+      return parsed.map((item: CartItem) => {
+        if (!item?.perfume) return item;
+        const [cleanPerfume] = sanitizeCachedPerfumes([item.perfume]);
+        return { ...item, perfume: cleanPerfume };
+      });
     } catch {
       return [];
     }
@@ -512,6 +557,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     coupons,
     reviews
   ]);
+
+  // Keep cart item product images and pricing synced whenever live Supabase products refresh
+  useEffect(() => {
+    if (allPerfumesAdmin.length === 0) return;
+    setCart((prevCart) => {
+      if (prevCart.length === 0) return prevCart;
+      let changed = false;
+      const nextCart = prevCart.map((item) => {
+        const live = allPerfumesAdmin.find(
+          (p) => p.id === item.perfume.id || p.slug === item.perfume.slug
+        );
+        if (!live) return item;
+        const prevPrimary = item.perfume.images?.[0] || item.perfume.image_url || '';
+        const livePrimary = live.images?.[0] || live.image_url || '';
+        const prevCount = item.perfume.images?.length || 0;
+        const liveCount = live.images?.length || 0;
+        if (prevPrimary !== livePrimary || prevCount !== liveCount || item.perfume.name !== live.name) {
+          changed = true;
+          return {
+            ...item,
+            perfume: live,
+            variant:
+              live.variants.find((v) => v.size === item.selectedSize) ||
+              live.variants[0] ||
+              item.variant
+          };
+        }
+        return item;
+      });
+      return changed ? nextCart : prevCart;
+    });
+  }, [allPerfumesAdmin]);
 
   // Persist only the personal shopping cart and active login session locally
   useEffect(() => {
@@ -927,7 +1004,49 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const allPerfumesAdminRef = useRef<Perfume[]>(allPerfumesAdmin);
   allPerfumesAdminRef.current = allPerfumesAdmin;
+  const homepageCategoriesRef = useRef<HomepageCategoryItem[]>(homepageCategories);
+  homepageCategoriesRef.current = homepageCategories;
+  const heroSpotlightRef = useRef<HeroSpotlightConfig>(heroSpotlight);
+  heroSpotlightRef.current = heroSpotlight;
   const preferStarProductsSelectRef = useRef<boolean>(false);
+
+  /**
+   * Returns only the `product-images` storage paths that are no longer referenced
+   * by any other product, category, or hero spotlight, so shared assets are never
+   * accidentally deleted while replaced/orphaned files are reliably removed.
+   */
+  const filterUnusedProductImagePaths = useCallback(
+    (
+      candidatePaths: string[],
+      exclude?: { productId?: string; categoryId?: string; hero?: boolean }
+    ): string[] => {
+      if (!candidatePaths.length) return [];
+      const referencedPaths = new Set<string>();
+
+      for (const prod of allPerfumesAdminRef.current) {
+        if (exclude?.productId && prod.id === exclude.productId) continue;
+        const urls = [...(Array.isArray(prod.images) ? prod.images : []), prod.image_url || ''];
+        for (const u of urls) {
+          const storagePath = extractProductImagesStoragePath(u);
+          if (storagePath) referencedPaths.add(storagePath);
+        }
+      }
+
+      for (const cat of homepageCategoriesRef.current) {
+        if (exclude?.categoryId && cat.id === exclude.categoryId) continue;
+        const storagePath = extractProductImagesStoragePath(cat.imageUrl);
+        if (storagePath) referencedPaths.add(storagePath);
+      }
+
+      if (!exclude?.hero && heroSpotlightRef.current?.customImageUrl) {
+        const heroPath = extractProductImagesStoragePath(heroSpotlightRef.current.customImageUrl);
+        if (heroPath) referencedPaths.add(heroPath);
+      }
+
+      return Array.from(new Set(candidatePaths)).filter((p) => p && !referencedPaths.has(p));
+    },
+    []
+  );
 
   const refreshStoreData = useCallback(async (options?: { silent?: boolean }) => {
     const hasCachedProducts =
@@ -1111,10 +1230,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               : null;
 
           if (hsVal && hsVal.headlineTitle) {
-            setHeroSpotlight({
-              ...DEFAULT_HERO_SPOTLIGHT,
-              ...hsVal
-            });
+            setHeroSpotlight(sanitizeCachedHeroSpotlight(hsVal));
           }
         }
       }
@@ -1181,16 +1297,19 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         !catsSettled.value.error &&
         Array.isArray(catsSettled.value.data)
       ) {
-        const mappedCats: HomepageCategoryItem[] = catsSettled.value.data.map((c: any) => ({
-          id: String(c.id),
-          name: String(c.name || 'Category'),
-          imageUrl: String(c.image_url || ''),
-          targetUrl: String(c.target_url || c.filter_value || '/shop'),
-          displayOrder: Number(c.display_order ?? 1),
-          perfumeNameFallback: String(c.perfume_name_fallback || c.name || ''),
-          sizeMlFallback: Number(c.size_ml_fallback ?? 50),
-          mainCategoryFallback: c.main_category_fallback === 'Attar' ? 'Attar' : 'Perfume'
-        }));
+        const mappedCats: HomepageCategoryItem[] = catsSettled.value.data.map((c: any) => {
+          const rawImg = String(c.image_url || '').trim();
+          return {
+            id: String(c.id),
+            name: String(c.name || 'Category'),
+            imageUrl: rawImg && !isDefaultPlaceholderImageUrl(rawImg) ? rawImg : '',
+            targetUrl: String(c.target_url || c.filter_value || '/shop'),
+            displayOrder: Number(c.display_order ?? 1),
+            perfumeNameFallback: String(c.perfume_name_fallback || c.name || ''),
+            sizeMlFallback: Number(c.size_ml_fallback ?? 50),
+            mainCategoryFallback: c.main_category_fallback === 'Attar' ? 'Attar' : 'Perfume'
+          };
+        });
         setHomepageCategories(mappedCats);
       }
 
@@ -2502,9 +2621,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
 
       // Automatically clean up replaced or deleted old images from Supabase Storage (`product-images`)
-      if (oldStoragePathsToDelete.length > 0) {
+      // ONLY if no other product, category, or hero spotlight still references the file
+      const safeStoragePathsToDelete = filterUnusedProductImagePaths(oldStoragePathsToDelete, {
+        productId: savedId
+      });
+      if (safeStoragePathsToDelete.length > 0) {
         try {
-          await supabase.storage.from('product-images').remove(oldStoragePathsToDelete);
+          await supabase.storage.from('product-images').remove(safeStoragePathsToDelete);
         } catch {
           // Storage cleanup errors must never block product saving
         }
@@ -2605,9 +2728,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
-      if (storagePathsToRemove.length > 0) {
+      const safeStoragePathsToRemove = filterUnusedProductImagePaths(storagePathsToRemove, {
+        productId: perfumeId
+      });
+      if (safeStoragePathsToRemove.length > 0) {
         try {
-          await supabase.storage.from('product-images').remove(storagePathsToRemove);
+          await supabase.storage.from('product-images').remove(safeStoragePathsToRemove);
         } catch {
           // Ignore storage cleanup error
         }
@@ -3798,10 +3924,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const catId =
       catInput.id ||
       `cat-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+    const prevCat = homepageCategoriesRef.current.find((c) => c.id === catId);
+    const stripQuery = (u: string) => u.split('?')[0].split('#')[0].trim();
+    const rawNextUrl = (catInput.imageUrl || '').trim();
+    const cleanNextUrl = rawNextUrl && !isDefaultPlaceholderImageUrl(rawNextUrl) ? rawNextUrl : '';
+    const prevUrl = prevCat?.imageUrl?.trim() || '';
+    const imageUrlChanged = Boolean(cleanNextUrl && stripQuery(cleanNextUrl) !== stripQuery(prevUrl));
+    const finalImageUrl = imageUrlChanged
+      ? appendImageCacheBuster(cleanNextUrl, Date.now())
+      : cleanNextUrl;
+
+    const oldStoragePath =
+      prevUrl && stripQuery(prevUrl) !== stripQuery(finalImageUrl)
+        ? extractProductImagesStoragePath(prevUrl)
+        : null;
+
     const newCat: HomepageCategoryItem = {
       id: catId,
       name: cleanName,
-      imageUrl: (catInput.imageUrl || '').trim(),
+      imageUrl: finalImageUrl,
       targetUrl: (catInput.targetUrl || '/shop').trim(),
       displayOrder: Math.max(1, Number(catInput.displayOrder) || 1),
       perfumeNameFallback: catInput.perfumeNameFallback || cleanName,
@@ -3854,14 +3995,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
+      if (oldStoragePath) {
+        const safePaths = filterUnusedProductImagePaths([oldStoragePath], { categoryId: catId });
+        if (safePaths.length > 0) {
+          try {
+            await supabase.storage.from('product-images').remove(safePaths);
+          } catch {
+            // Non-blocking storage cleanup
+          }
+        }
+      }
+
       setSupabaseConnected(true);
       setCloudSyncError(null);
+      shouldPersistSwrRef.current = true;
       setHomepageCategories((prev) => {
         const exists = prev.some((c) => c.id === catId);
         const updated = exists
           ? prev.map((c) => (c.id === catId ? newCat : c))
           : [...prev, newCat];
-        return [...updated].sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
+        const sorted = [...updated].sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99));
+        writeSwrSnapshot({
+          ts: Date.now(),
+          perfumes: allPerfumesAdminRef.current,
+          homepageCategories: sorted,
+          storeSettings,
+          paymentSettings,
+          shippingPaymentSettings,
+          heroSpotlight: heroSpotlightRef.current,
+          coupons,
+          reviews
+        });
+        return sorted;
       });
 
       return {
@@ -3880,6 +4045,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     catId: string
   ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     try {
+      const targetCat = homepageCategoriesRef.current.find((c) => c.id === catId);
+      const oldStoragePath = targetCat?.imageUrl
+        ? extractProductImagesStoragePath(targetCat.imageUrl)
+        : null;
+
       const { error } = await supabase.from('categories').delete().eq('id', catId);
       if (error) {
         setSupabaseConnected(false);
@@ -3891,9 +4061,35 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
+      if (oldStoragePath) {
+        const safePaths = filterUnusedProductImagePaths([oldStoragePath], { categoryId: catId });
+        if (safePaths.length > 0) {
+          try {
+            await supabase.storage.from('product-images').remove(safePaths);
+          } catch {
+            // Non-blocking storage cleanup
+          }
+        }
+      }
+
       setSupabaseConnected(true);
       setCloudSyncError(null);
-      setHomepageCategories((prev) => prev.filter((c) => c.id !== catId));
+      shouldPersistSwrRef.current = true;
+      setHomepageCategories((prev) => {
+        const nextCats = prev.filter((c) => c.id !== catId);
+        writeSwrSnapshot({
+          ts: Date.now(),
+          perfumes: allPerfumesAdminRef.current,
+          homepageCategories: nextCats,
+          storeSettings,
+          paymentSettings,
+          shippingPaymentSettings,
+          heroSpotlight: heroSpotlightRef.current,
+          coupons,
+          reviews
+        });
+        return nextCats;
+      });
       return {
         ok: true,
         message: '✓ Category deleted & synced across all devices.'
@@ -3909,11 +4105,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const saveHeroSpotlightAdmin = async (
     config: HeroSpotlightConfig
   ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    const stripQuery = (u: string) => u.split('?')[0].split('#')[0].trim();
+    const prevHeroUrl = heroSpotlightRef.current?.customImageUrl?.trim() || '';
+    const rawNextUrl = (config.customImageUrl || '').trim();
+    const cleanNextUrl = rawNextUrl && !isDefaultPlaceholderImageUrl(rawNextUrl) ? rawNextUrl : '';
+    const imageUrlChanged = Boolean(cleanNextUrl && stripQuery(cleanNextUrl) !== stripQuery(prevHeroUrl));
+    const finalHeroUrl = imageUrlChanged
+      ? appendImageCacheBuster(cleanNextUrl, Date.now())
+      : cleanNextUrl;
+
+    const oldStoragePath =
+      prevHeroUrl && stripQuery(prevHeroUrl) !== stripQuery(finalHeroUrl)
+        ? extractProductImagesStoragePath(prevHeroUrl)
+        : null;
+
     const normalized: HeroSpotlightConfig = {
       productId: config.productId || 'azhar-39',
       productSlug: (config.productSlug || 'imperial-oud').trim(),
       mainCategory: config.mainCategory === 'Attar' ? 'Attar' : 'Perfume',
-      customImageUrl: (config.customImageUrl || '').trim(),
+      customImageUrl: finalHeroUrl,
       topBadgeText:
         (config.topBadgeText || '').trim() || 'Crown Flacon • 20ml / 50ml / 100ml',
       headlineTitle: (config.headlineTitle || '').trim() || 'Imperial Oud',
@@ -3955,9 +4165,32 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
+      if (oldStoragePath) {
+        const safePaths = filterUnusedProductImagePaths([oldStoragePath], { hero: true });
+        if (safePaths.length > 0) {
+          try {
+            await supabase.storage.from('product-images').remove(safePaths);
+          } catch {
+            // Non-blocking storage cleanup
+          }
+        }
+      }
+
       setSupabaseConnected(true);
       setCloudSyncError(null);
+      shouldPersistSwrRef.current = true;
       setHeroSpotlight(normalized);
+      writeSwrSnapshot({
+        ts: Date.now(),
+        perfumes: allPerfumesAdminRef.current,
+        homepageCategories: homepageCategoriesRef.current,
+        storeSettings,
+        paymentSettings,
+        shippingPaymentSettings,
+        heroSpotlight: normalized,
+        coupons,
+        reviews
+      });
       return {
         ok: true,
         message: `✓ Hero Spotlight "${normalized.headlineTitle}" Saved & Synced Across All Devices!`

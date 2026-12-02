@@ -1,9 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { BottleSize, MainCategory, SubCategory } from '../types/perfume';
-import studioFlacon20mlAsset from '../assets/images/studio_flacon_20ml_1794852134615.jpg';
-import studioFlacon50mlAsset from '../assets/images/studio_flacon_50ml_1794852134460.jpg';
-import studioFlacon100mlAsset from '../assets/images/studio_flacon_100ml_1794852134337.jpg';
-import studioFlaconAttarAsset from '../assets/images/studio_flacon_attar_1794852134060.jpg';
 
 export interface PerfumeBottleDisplayProps {
   perfumeName: string;
@@ -40,9 +36,9 @@ export function parseNumericMlFromLabel(rawSize?: BottleSize | number | string):
 
 /**
  * Maps any numeric ml volume to one of the 3 physical perfume flacon silhouettes:
- * - Small flacon (20ml studio flacon): <= 25ml (e.g., 10ml, 15ml, 20ml)
- * - Medium flacon (50ml studio flacon): 26ml – 79ml (e.g., 30ml, 50ml)
- * - Large flacon (100ml studio flacon): >= 80ml (e.g., 100ml, 150ml, 250ml)
+ * - Small flacon: <= 25ml
+ * - Medium flacon: 26ml – 79ml
+ * - Large flacon: >= 80ml
  */
 export function normalizeBottleSizeMl(
   rawSize?: BottleSize | number | string
@@ -72,198 +68,89 @@ export function formatCustomSizeLabel(
 }
 
 export function getBottleImageForSize(
-  rawSize?: BottleSize | number | string,
-  mainCategory: MainCategory = 'Perfume'
+  _rawSize?: BottleSize | number | string,
+  _mainCategory: MainCategory = 'Perfume'
 ): string {
-  if (mainCategory === 'Attar') {
-    return studioFlaconAttarAsset || '/images/studio-flacon-attar.jpg';
-  }
-  const silhouette = normalizeBottleSizeMl(rawSize);
-  if (silhouette === 20) {
-    return studioFlacon20mlAsset || '/images/studio-flacon-20ml.jpg';
-  }
-  if (silhouette === 100) {
-    return studioFlacon100mlAsset || '/images/studio-flacon-100ml.jpg';
-  }
-  return studioFlacon50mlAsset || '/images/studio-flacon-50ml.jpg';
+  return '';
 }
 
-function getPublicBackupImageForSize(
-  rawSize?: BottleSize | number | string,
-  mainCategory: MainCategory = 'Perfume'
-): string {
-  if (mainCategory === 'Attar') {
-    return '/images/studio-flacon-attar.jpg';
-  }
-  const silhouette = normalizeBottleSizeMl(rawSize);
-  if (silhouette === 20) return '/images/studio-flacon-20ml.jpg';
-  if (silhouette === 100) return '/images/studio-flacon-100ml.jpg';
-  return '/images/studio-flacon-50ml.jpg';
-}
-
-// Positioned directly over the glass flacon center for each studio photograph
-const LABEL_OVERLAY_CONFIG: Record<
-  'ATTAR' | 20 | 50 | 100,
-  {
-    top: string;
-    width: string;
-    aspectRatio: string;
-  }
-> = {
-  ATTAR: {
-    top: '56%',
-    width: '32%',
-    aspectRatio: '1 / 1.15'
-  },
-  20: {
-    top: '55%',
-    width: '28%',
-    aspectRatio: '1 / 1.32'
-  },
-  50: {
-    top: '53%',
-    width: '36%',
-    aspectRatio: '1 / 1.12'
-  },
-  100: {
-    top: '56%',
-    width: '34%',
-    aspectRatio: '1 / 1.16'
-  }
-};
-
+/**
+ * Clean typographic luxury fallback emblem shown ONLY when a product has no uploaded
+ * Supabase image yet or an uploaded image fails to load. Never renders hardcoded
+ * default/seed bottle photographs.
+ */
 export const PerfumeBottleDisplay: React.FC<PerfumeBottleDisplayProps> = ({
   perfumeName,
   sizeMl = 50,
   sizeLabel,
   mainCategory = 'Perfume',
+  subCategory,
   className = '',
-  priority = false,
   compact = false,
   showWatermark = true,
   hideBottomBadges = false
 }) => {
   const isAttar = mainCategory === 'Attar';
-  const normalizedSilhouette = normalizeBottleSizeMl(sizeMl);
   const displaySizeText = formatCustomSizeLabel(sizeMl, sizeLabel);
-
-  const primarySrc = getBottleImageForSize(sizeMl, mainCategory);
-  const backupPublicSrc = getPublicBackupImageForSize(sizeMl, mainCategory);
-
-  const [imgSrc, setImgSrc] = useState<string>(primarySrc);
-
-  useEffect(() => {
-    setImgSrc(getBottleImageForSize(sizeMl, mainCategory));
-  }, [sizeMl, mainCategory]);
-
-  const labelConfig = isAttar
-    ? LABEL_OVERLAY_CONFIG.ATTAR
-    : LABEL_OVERLAY_CONFIG[normalizedSilhouette];
-
-  // Cleanly format the perfume name for the luxury bottle plaque
-  const cleanName = perfumeName.trim();
-  const isLongName = cleanName.length > 16;
+  const cleanName = (perfumeName || 'AL AZHAR').trim();
+  const initials = cleanName
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() || '')
+    .join('');
 
   return (
     <div
-      className={`relative overflow-hidden select-none bg-[#1B1510] ${className}`}
+      className={`relative w-full h-full overflow-hidden select-none flex items-center justify-center bg-gradient-to-br from-[#FAF6EE] via-[#F3EBDC] to-[#EAE0CA] ${className}`}
       aria-label={`AL AZHAR PERFUMES - ${cleanName} (${displaySizeText})`}
     >
-      {/* Photorealistic Studio Flacon / Attar Photograph */}
-      <img
-        src={imgSrc}
-        alt={`AL AZHAR PERFUMES - ${cleanName} ${displaySizeText}`}
-        loading={priority ? 'eager' : 'lazy'}
-        fetchPriority={priority ? 'high' : 'auto'}
-        decoding="async"
-        onError={() => {
-          if (imgSrc !== backupPublicSrc) {
-            setImgSrc(backupPublicSrc);
-          }
-        }}
-        className="w-full h-full object-cover object-center transition-transform duration-700 ease-out group-hover:scale-105"
-      />
-
-      {/* Subtle Warm Studio Vignette to blend the custom plaque onto the crystal glass */}
+      {/* Subtle architectural gold frame */}
       <div
-        className="absolute inset-0 pointer-events-none"
-        style={{
-          background:
-            'radial-gradient(circle at 50% 50%, rgba(27,21,16,0.02) 45%, rgba(18,14,10,0.34) 100%)'
-        }}
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-2 border border-[#C5A059]/35 rounded-lg"
       />
 
-      {/* Centered Custom Luxury Brand & Perfume Name Plaque on Bottle Front */}
-      {!compact && (
-        <div
-          className="absolute left-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none flex flex-col items-center justify-between text-center rounded-[2px] transition-all duration-500"
-          style={{
-            top: labelConfig.top,
-            width: labelConfig.width,
-            aspectRatio: labelConfig.aspectRatio,
-            background:
-              'linear-gradient(155deg, rgba(16, 13, 11, 0.92) 0%, rgba(28, 23, 19, 0.95) 55%, rgba(12, 10, 8, 0.94) 100%)',
-            border: '1px solid rgba(197, 160, 89, 0.78)',
-            boxShadow:
-              '0 10px 24px -6px rgba(0, 0, 0, 0.65), inset 0 0 0 1.5px rgba(197, 160, 89, 0.22)',
-            padding: normalizedSilhouette === 20 || isAttar ? '5% 4%' : '6% 5%'
-          }}
-        >
-          {/* Inner Metallic Gold Hairline Frame */}
-          <div className="w-full h-full border border-[#C5A059]/40 flex flex-col items-center justify-between px-1 py-1">
-            {/* Top Brand Header */}
+      {/* Minimalist luxury typographic crest */}
+      {compact ? (
+        <div className="relative z-10 flex flex-col items-center justify-center text-center px-2">
+          <span className="font-serif-luxury text-base sm:text-lg font-bold tracking-[0.14em] text-[#9A752C]">
+            {initials || 'AA'}
+          </span>
+          <span className="mt-0.5 text-[8px] font-semibold uppercase tracking-[0.2em] text-[#7A591E]/80 line-clamp-1 max-w-[90%]">
+            {isAttar ? 'Attar' : 'Parfum'}
+          </span>
+        </div>
+      ) : (
+        <div className="relative z-10 w-[82%] max-w-[220px] px-3 py-4 rounded-md bg-[#1A1513]/[0.94] border border-[#C5A059]/75 shadow-[0_12px_28px_-10px_rgba(26,21,19,0.45)] flex flex-col items-center text-center">
+          <div className="w-full border border-[#C5A059]/35 rounded-xs px-2.5 py-3 flex flex-col items-center justify-between gap-2">
             <div className="w-full flex flex-col items-center">
-              <span
-                className="font-serif-luxury font-bold uppercase tracking-[0.16em] text-[#E6C77A] leading-none"
-                style={{
-                  fontSize: 'clamp(5.5px, 0.62vw, 8.5px)'
-                }}
-              >
+              <span className="font-serif-luxury text-[9px] sm:text-[10px] font-bold uppercase tracking-[0.22em] text-[#E6C77A] leading-none">
                 AL AZHAR
               </span>
-              <span
-                className="uppercase tracking-[0.24em] text-[#C5A059]/90 leading-none mt-[2px]"
-                style={{
-                  fontSize: 'clamp(4px, 0.45vw, 6.5px)'
-                }}
-              >
+              <span className="text-[7px] uppercase tracking-[0.28em] text-[#C5A059]/90 leading-none mt-1">
                 PERFUMES
               </span>
-              <div className="w-3/5 h-[0.5px] bg-gradient-to-r from-transparent via-[#C5A059]/70 to-transparent mt-1" />
+              <div className="w-10 h-px bg-gradient-to-r from-transparent via-[#C5A059]/75 to-transparent mt-2" />
             </div>
 
-            {/* Center Dynamic Perfume Title */}
-            <div className="my-auto px-0.5 flex items-center justify-center w-full">
-              <span
-                className="font-serif-luxury font-semibold text-[#FFFDF9] tracking-wide text-center break-words line-clamp-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
-                style={{
-                  fontSize: isLongName
-                    ? 'clamp(6.5px, 0.78vw, 11px)'
-                    : 'clamp(7.5px, 0.92vw, 13px)',
-                  lineHeight: 1.15
-                }}
-              >
+            <div className="py-1 w-full">
+              <p className="font-serif-luxury text-xs sm:text-sm font-semibold text-[#FFFDF9] tracking-wide leading-snug line-clamp-2">
                 {cleanName}
-              </span>
+              </p>
+              {subCategory && (
+                <p className="mt-1 text-[8px] uppercase tracking-[0.16em] text-[#D4B572]/85 truncate">
+                  {subCategory}
+                </p>
+              )}
             </div>
 
-            {/* Bottom Concentration & Size */}
             <div className="w-full flex flex-col items-center">
-              <div className="w-2/5 h-[0.5px] bg-[#C5A059]/45 mb-0.5" />
-              <span
-                className="uppercase tracking-[0.14em] text-[#D4B572] font-medium leading-none"
-                style={{
-                  fontSize: 'clamp(4px, 0.46vw, 6.5px)'
-                }}
-              >
+              <div className="w-8 h-px bg-[#C5A059]/45 mb-1.5" />
+              <span className="text-[7.5px] uppercase tracking-[0.16em] text-[#D4B572] font-medium leading-none">
                 {isAttar ? 'Pure Royal Attar' : 'Extrait De Parfum'}
               </span>
-              <span
-                className="font-mono-tabular uppercase tracking-[0.12em] text-[#F5EFE6]/75 leading-none mt-[2px]"
-                style={{
-                  fontSize: 'clamp(4px, 0.44vw, 6px)'
-                }}
-              >
+              <span className="font-mono-tabular text-[8px] uppercase tracking-[0.14em] text-[#F5EFE6]/80 leading-none mt-1">
                 {displaySizeText}
               </span>
             </div>
@@ -271,16 +158,15 @@ export const PerfumeBottleDisplay: React.FC<PerfumeBottleDisplayProps> = ({
         </div>
       )}
 
-      {/* Subtle Bottom-Left Size Pill & Bottom-Right Brand Mark (hidden when compact or hideBottomBadges) */}
       {showWatermark && !compact && !hideBottomBadges && (
         <>
           <div className="absolute bottom-2.5 left-2.5 pointer-events-none z-10">
-            <span className="inline-flex items-center px-2 py-0.5 rounded-[2px] text-[10px] font-mono-tabular font-semibold uppercase tracking-[0.14em] bg-[#14110E]/80 text-[#E6C77A] border border-[#C5A059]/45 backdrop-blur-xs shadow-xs">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-[2px] text-[10px] font-mono-tabular font-semibold uppercase tracking-[0.14em] bg-[#14110E]/80 text-[#E6C77A] border border-[#C5A059]/45">
               {displaySizeText} {isAttar ? 'Attar' : 'Flacon'}
             </span>
           </div>
           <div className="absolute bottom-2.5 right-2.5 pointer-events-none z-10">
-            <span className="inline-flex items-center px-2 py-0.5 rounded-[2px] text-[9px] font-semibold uppercase tracking-[0.18em] bg-[#14110E]/75 text-[#FAF7F2]/90 border border-[#C5A059]/35 backdrop-blur-xs">
+            <span className="inline-flex items-center px-2 py-0.5 rounded-[2px] text-[9px] font-semibold uppercase tracking-[0.18em] bg-[#14110E]/75 text-[#FAF7F2]/90 border border-[#C5A059]/35">
               AL AZHAR PERFUMES
             </span>
           </div>

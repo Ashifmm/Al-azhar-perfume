@@ -345,36 +345,19 @@ export const DEFAULT_HOMEPAGE_CATEGORIES: HomepageCategoryItem[] = [
   }
 ];
 
-export function resolvePerfumeImageUrl(rawUrl?: string, fallbackSeed = 0): string {
+export function resolvePerfumeImageUrl(rawUrl?: string, _fallbackSeed = 0): string {
   if (!rawUrl || typeof rawUrl !== 'string') {
-    return UNSPLASH_FALLBACK_LIST[Math.abs(fallbackSeed) % UNSPLASH_FALLBACK_LIST.length];
+    return '';
   }
   const trimmed = rawUrl.trim();
-  if (!trimmed) {
-    return UNSPLASH_FALLBACK_LIST[Math.abs(fallbackSeed) % UNSPLASH_FALLBACK_LIST.length];
+  if (!trimmed || isDefaultPlaceholderImageUrl(trimmed)) {
+    return '';
   }
-  if (LEGACY_ASSET_PATH_MAP[trimmed]) {
-    return LEGACY_ASSET_PATH_MAP[trimmed];
-  }
-  if (
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('data:image/') ||
-    trimmed.startsWith('blob:') ||
-    trimmed.startsWith('/')
-  ) {
-    return trimmed;
-  }
-  return UNSPLASH_FALLBACK_LIST[Math.abs(fallbackSeed) % UNSPLASH_FALLBACK_LIST.length];
+  return trimmed;
 }
 
-export function getUnsplashFallbackByUrl(rawUrl?: string): string {
-  if (!rawUrl) return UNSPLASH_PERFUME_FLACONS.sultan;
-  const lower = rawUrl.toLowerCase();
-  if (lower.includes('attar')) return studioFlaconAttarAsset;
-  if (lower.includes('20ml')) return studioFlacon20mlAsset;
-  if (lower.includes('100ml')) return studioFlacon100mlAsset;
-  return studioFlacon50mlAsset;
+export function getUnsplashFallbackByUrl(_rawUrl?: string): string {
+  return '';
 }
 
 export const TESTIMONIALS: CustomerTestimonial[] = [

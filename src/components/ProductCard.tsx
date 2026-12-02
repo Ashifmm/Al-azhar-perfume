@@ -31,10 +31,12 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
   const [selectedSize, setSelectedSize] = useState<BottleSize>(getInitialSize);
   const [justAdded, setJustAdded] = useState(false);
   const [customImgFailed, setCustomImgFailed] = useState(false);
+  const [customImgLoaded, setCustomImgLoaded] = useState(false);
   const { addToCart, formatINR } = useStore();
 
   useEffect(() => {
     setCustomImgFailed(false);
+    setCustomImgLoaded(false);
   }, [customImages[0]]);
 
   // Keep selectedSize synced if the admin updates this perfume's variants dynamically
@@ -114,7 +116,13 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
         className="block relative aspect-square w-full bg-[#F8F5EE] overflow-hidden border-b border-[#E6DCB8]/60 shrink-0"
       >
         {customImages.length > 0 && !customImgFailed ? (
-          <div className="relative w-full h-full overflow-hidden bg-[#FAF7F2]">
+          <div className="relative w-full h-full overflow-hidden bg-[#F5EFE2]">
+            {!customImgLoaded && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-[#EFE8D5] animate-pulse"
+              />
+            )}
             <img
               src={customImages[0]}
               alt={perfume.name}
@@ -122,8 +130,11 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
               height={400}
               loading="lazy"
               decoding="async"
+              onLoad={() => setCustomImgLoaded(true)}
               onError={() => setCustomImgFailed(true)}
-              className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-700 ease-out"
+              className={`w-full h-full object-cover group-hover:scale-[1.04] transition-all duration-500 ease-out ${
+                customImgLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
             />
             {customImages.length > 1 && (
               <span className="absolute bottom-2 right-2 z-20 px-1.5 py-0.5 rounded bg-[#1A1513]/80 text-[#F3E5AB] text-[9px] font-mono-tabular font-semibold border border-[#C5A059]/60">

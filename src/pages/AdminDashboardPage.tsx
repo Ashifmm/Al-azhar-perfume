@@ -1632,7 +1632,29 @@ export const AdminDashboardPage: React.FC = () => {
               </div>
             </div>
 
-            {allPerfumesAdmin.length === 0 && (
+            {isLoadingData && allPerfumesAdmin.length === 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {Array.from({ length: 6 }).map((_, idx) => (
+                  <div
+                    key={idx}
+                    className="bg-white border border-[#E6DCB8] rounded-lg p-5 flex gap-4 luxury-shadow"
+                  >
+                    <div className="w-24 h-24 rounded bg-[#EFE8D5] animate-pulse shrink-0" />
+                    <div className="flex-1 space-y-2.5">
+                      <div className="h-3.5 w-28 rounded bg-[#E6DCB8]/80 animate-pulse" />
+                      <div className="h-5 w-3/4 rounded bg-[#EFE8D5] animate-pulse" />
+                      <div className="h-3.5 w-1/2 rounded bg-[#F5EFE2] animate-pulse" />
+                      <div className="flex gap-2 pt-2">
+                        <div className="h-7 w-20 rounded bg-[#EFE8D5] animate-pulse" />
+                        <div className="h-7 w-20 rounded bg-[#F5EFE2] animate-pulse" />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {!isLoadingData && allPerfumesAdmin.length === 0 && (
               <div className="bg-white border border-[#C5A059] rounded-lg p-8 sm:p-10 text-center space-y-4 luxury-shadow">
                 <Sparkles className="w-8 h-8 text-[#9A752C] mx-auto" />
                 <div className="space-y-1">
@@ -1640,7 +1662,7 @@ export const AdminDashboardPage: React.FC = () => {
                     Your Supabase Product Catalog Is Empty
                   </h3>
                   <p className="text-xs text-[#524E48] max-w-lg mx-auto leading-relaxed">
-                    Add products manually or restore the full 83+ Luxury Perfumes &amp; 7 Royal Attars collection with studio bottle visuals and default categories directly into Supabase.
+                    Add products manually or restore the full 83+ Luxury Perfumes &amp; 7 Royal Attars collection into Supabase.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-1">

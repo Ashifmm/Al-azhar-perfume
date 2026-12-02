@@ -1,9 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import {
-  resolvePerfumeImageUrl,
-  getUnsplashFallbackByUrl,
-  UNSPLASH_PERFUME_FLACONS
-} from '../data/storeDefaults';
 import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
 interface LuxuryImageProps {
@@ -28,29 +23,14 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
     showBrandPlaque = false,
     plaquePosition = 'bottom-right'
   }) => {
-    const resolvedPrimary = resolvePerfumeImageUrl(src);
-    const unsplashBackup = getUnsplashFallbackByUrl(src);
-
-    const [activeSrc, setActiveSrc] = useState<string>(resolvedPrimary || unsplashBackup);
-    const [triedBackup, setTriedBackup] = useState<boolean>(false);
-    const [hasFinalError, setHasFinalError] = useState<boolean>(false);
-    const [isLoaded, setIsLoaded] = useState<boolean>(priority);
+    const cleanSrc = typeof src === 'string' ? src.trim() : '';
+    const [hasFinalError, setHasFinalError] = useState<boolean>(!cleanSrc);
+    const [isLoaded, setIsLoaded] = useState<boolean>(false);
 
     useEffect(() => {
-      const nextPrimary = resolvePerfumeImageUrl(src);
-      setActiveSrc(nextPrimary || getUnsplashFallbackByUrl(src));
-      setTriedBackup(false);
-      setHasFinalError(false);
-    }, [src]);
-
-    const handleImageError = () => {
-      if (!triedBackup) {
-        setTriedBackup(true);
-        setActiveSrc(unsplashBackup || UNSPLASH_PERFUME_FLACONS.sultan);
-      } else {
-        setHasFinalError(true);
-      }
-    };
+      setHasFinalError(!cleanSrc);
+      setIsLoaded(false);
+    }, [cleanSrc]);
 
     const plaquePositionClasses =
       plaquePosition === 'bottom-left'
@@ -60,22 +40,30 @@ export const LuxuryImage: React.FC<LuxuryImageProps> = React.memo(
         : 'bottom-2.5 right-2.5';
 
     return (
-      <div className="relative w-full h-full overflow-hidden bg-[#F8F5EE]">
-        {!hasFinalError ? (
-          <img
-            src={activeSrc}
-            alt={alt}
-            loading={priority ? 'eager' : 'lazy'}
-            decoding="async"
-            sizes={sizes}
-            fetchPriority={priority ? 'high' : 'auto'}
-            referrerPolicy="no-referrer"
-            onLoad={() => setIsLoaded(true)}
-            onError={handleImageError}
-            className={`${className} transition-opacity duration-300 ${
-              isLoaded ? 'opacity-100' : 'opacity-90'
-            }`}
-          />
+      <div className="relative w-full h-full overflow-hidden bg-[#F5EFE2]">
+        {!hasFinalError && cleanSrc ? (
+          <>
+            {!isLoaded && (
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-[#EFE8D5] animate-pulse"
+              />
+            )}
+            <img
+              src={cleanSrc}
+              alt={alt}
+              loading={priority ? 'eager' : 'lazy'}
+              decoding="async"
+              sizes={sizes}
+              fetchPriority={priority ? 'high' : 'auto'}
+              referrerPolicy="no-referrer"
+              onLoad={() => setIsLoaded(true)}
+              onError={() => setHasFinalError(true)}
+              className={`${className} transition-opacity duration-300 ${
+                isLoaded ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          </>
         ) : (
           <PerfumeBottleDisplay
             perfumeName={fallbackLabel || alt}

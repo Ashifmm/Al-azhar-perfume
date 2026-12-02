@@ -354,6 +354,11 @@ export const HomePage: React.FC = () => {
                       onError={() => setHeroImgFailed(true)}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                     />
+                  ) : isLoadingData ? (
+                    <div
+                      aria-label="Loading featured fragrance"
+                      className="w-full h-full bg-[#EFE8D5] animate-pulse"
+                    />
                   ) : (
                     <PerfumeBottleDisplay
                       perfumeName={heroSpotlight.headlineTitle}
@@ -436,7 +441,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* Section 2: SHOP BY CATEGORY — Horizontal Circular Luxury Category Row (Synced with Admin Categories Tab) */}
-      {homepageCategories.length > 0 && (
+      {(homepageCategories.length > 0 || isLoadingData) && (
         <section className="py-10 lg:py-14 border-b border-[#E6DCB8] bg-white">
           <div className="max-w-[1280px] mx-auto">
             <RevealOnScroll>
@@ -451,58 +456,68 @@ export const HomePage: React.FC = () => {
 
               {/* Horizontal scrollable row on mobile, centered showcase on desktop */}
               <div className="overflow-x-auto no-scrollbar flex items-start lg:justify-center gap-5 sm:gap-6 lg:gap-8 px-4 sm:px-8 pb-2">
-                {[...homepageCategories]
-                  .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
-                  .map((cat) => (
-                    <Link
-                      key={cat.id}
-                      to={cat.targetUrl || '/shop'}
-                      className="group flex flex-col items-center shrink-0 w-[92px] sm:w-[106px] lg:w-[134px] text-center focus:outline-none"
-                    >
-                      {/* Circular Avatar (88px-100px mobile, 130px desktop) with 1.5px solid #C5A059 & #FAF7F2 warm cream backdrop */}
+                {homepageCategories.length === 0 && isLoadingData
+                  ? Array.from({ length: 7 }).map((_, idx) => (
                       <div
-                        className="w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] lg:w-[130px] lg:h-[130px] rounded-full overflow-hidden bg-[#FAF7F2] p-1 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_12px_28px_-8px_rgba(197,160,89,0.45)]"
-                        style={{ border: '1.5px solid #C5A059' }}
+                        key={idx}
+                        className="flex flex-col items-center shrink-0 w-[92px] sm:w-[106px] lg:w-[134px]"
                       >
-                        <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
-                          {cat.imageUrl &&
-                          !isDefaultPlaceholderImageUrl(cat.imageUrl) &&
-                          !failedCatIds[cat.id] ? (
-                            <img
-                              src={cat.imageUrl}
-                              alt={cat.name}
-                              width={130}
-                              height={130}
-                              loading="lazy"
-                              decoding="async"
-                              onError={() =>
-                                setFailedCatIds((prev) => ({ ...prev, [cat.id]: true }))
-                              }
-                              className="w-full h-full object-cover rounded-full group-hover:scale-110 transition-transform duration-500 ease-out"
-                            />
-                          ) : (
-                            <PerfumeBottleDisplay
-                              perfumeName={cat.perfumeNameFallback || cat.name}
-                              sizeMl={cat.sizeMlFallback || 50}
-                              mainCategory={
-                                cat.mainCategoryFallback ||
-                                (cat.name.toLowerCase().includes('attar') ? 'Attar' : 'Perfume')
-                              }
-                              subCategory={cat.name}
-                              productId={cat.id}
-                              compact
-                              className="w-full h-full group-hover:scale-110 transition-transform duration-500 ease-out"
-                            />
-                          )}
-                        </div>
+                        <div className="w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] lg:w-[130px] lg:h-[130px] rounded-full bg-[#F5EFE2] border border-[#E6DCB8] animate-pulse" />
+                        <div className="mt-2.5 h-3.5 w-16 sm:w-20 rounded bg-[#EFE8D5] animate-pulse" />
                       </div>
+                    ))
+                  : [...homepageCategories]
+                      .sort((a, b) => (a.displayOrder ?? 99) - (b.displayOrder ?? 99))
+                      .map((cat) => (
+                        <Link
+                          key={cat.id}
+                          to={cat.targetUrl || '/shop'}
+                          className="group flex flex-col items-center shrink-0 w-[92px] sm:w-[106px] lg:w-[134px] text-center focus:outline-none"
+                        >
+                          {/* Circular Avatar (88px-100px mobile, 130px desktop) with 1.5px solid #C5A059 & #FAF7F2 warm cream backdrop */}
+                          <div
+                            className="w-[88px] h-[88px] sm:w-[100px] sm:h-[100px] lg:w-[130px] lg:h-[130px] rounded-full overflow-hidden bg-[#FAF7F2] p-1 transition-all duration-300 group-hover:-translate-y-1 group-hover:shadow-[0_12px_28px_-8px_rgba(197,160,89,0.45)]"
+                            style={{ border: '1.5px solid #C5A059' }}
+                          >
+                            <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
+                              {cat.imageUrl &&
+                              !isDefaultPlaceholderImageUrl(cat.imageUrl) &&
+                              !failedCatIds[cat.id] ? (
+                                <img
+                                  src={cat.imageUrl}
+                                  alt={cat.name}
+                                  width={130}
+                                  height={130}
+                                  loading="lazy"
+                                  decoding="async"
+                                  onError={() =>
+                                    setFailedCatIds((prev) => ({ ...prev, [cat.id]: true }))
+                                  }
+                                  className="w-full h-full object-cover rounded-full group-hover:scale-110 transition-transform duration-500 ease-out"
+                                />
+                              ) : (
+                                <PerfumeBottleDisplay
+                                  perfumeName={cat.perfumeNameFallback || cat.name}
+                                  sizeMl={cat.sizeMlFallback || 50}
+                                  mainCategory={
+                                    cat.mainCategoryFallback ||
+                                    (cat.name.toLowerCase().includes('attar') ? 'Attar' : 'Perfume')
+                                  }
+                                  subCategory={cat.name}
+                                  productId={cat.id}
+                                  compact
+                                  className="w-full h-full group-hover:scale-110 transition-transform duration-500 ease-out"
+                                />
+                              )}
+                            </div>
+                          </div>
 
-                      {/* Clean centered category title underneath */}
-                      <span className="mt-2.5 font-medium text-xs sm:text-sm text-[#1B1816] group-hover:text-[#9A752C] transition-colors leading-tight">
-                        {cat.name}
-                      </span>
-                    </Link>
-                  ))}
+                          {/* Clean centered category title underneath */}
+                          <span className="mt-2.5 font-medium text-xs sm:text-sm text-[#1B1816] group-hover:text-[#9A752C] transition-colors leading-tight">
+                            {cat.name}
+                          </span>
+                        </Link>
+                      ))}
               </div>
             </RevealOnScroll>
           </div>
