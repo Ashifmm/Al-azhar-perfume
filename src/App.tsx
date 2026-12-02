@@ -69,6 +69,10 @@ const ScrollAndSeoManager: React.FC = () => {
     const baseTitle = 'AL AZHAR PERFUMES | Luxury Extrait de Parfum, Oudh & Royal Attars';
     if (pathname === '/' || pathname === '') {
       document.title = baseTitle;
+    } else if (pathname.startsWith('/perfumes')) {
+      document.title = 'Luxury Perfumes — Extrait de Parfum | AL AZHAR PERFUMES';
+    } else if (pathname.startsWith('/attars')) {
+      document.title = 'Pure Royal Attars — 100% Non-Alcoholic | AL AZHAR PERFUMES';
     } else if (pathname.startsWith('/shop') || pathname.startsWith('/collections')) {
       document.title = '83 Luxury Fragrances (20ml, 50ml, 100ml) | AL AZHAR PERFUMES';
     } else if (pathname.startsWith('/product/')) {
@@ -185,6 +189,8 @@ export default function App() {
                 <Routes>
                   <Route path="/" element={<HomePage />} />
                   <Route path="/shop" element={<CatalogPage />} />
+                  <Route path="/perfumes" element={<CatalogPage forcedMainCategory="Perfume" />} />
+                  <Route path="/attars" element={<CatalogPage forcedMainCategory="Attar" />} />
                   <Route path="/collections" element={<CatalogPage />} />
                   <Route path="/product/:slug" element={<ProductDetailPage />} />
                   <Route path="/checkout" element={<CheckoutPage />} />

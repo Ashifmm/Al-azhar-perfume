@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   SlidersHorizontal,
   RotateCcw,
@@ -41,9 +41,13 @@ const GENDERS: GenderCategory[] = ['Unisex', 'Men', 'Women'];
 
 type SortOption = 'CATALOG_ORDER' | 'BESTSELLING' | 'NAME_ASC' | 'RATING_DESC';
 
-const ITEMS_PER_BATCH = 18;
+const ITEMS_PER_BATCH = 20;
 
-export const CatalogPage: React.FC = () => {
+interface CatalogPageProps {
+  forcedMainCategory?: 'ALL' | MainCategory;
+}
+
+export const CatalogPage: React.FC<CatalogPageProps> = ({ forcedMainCategory }) => {
   const {
     perfumes,
     storeSettings,
@@ -52,8 +56,12 @@ export const CatalogPage: React.FC = () => {
     refreshStoreData
   } = useStore();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
 
-  const [selectedMainCategory, setSelectedMainCategory] = useState<'ALL' | MainCategory>('ALL');
+  const [selectedMainCategory, setSelectedMainCategory] = useState<'ALL' | MainCategory>(
+    forcedMainCategory || 'ALL'
+  );
   const [selectedSubCategory, setSelectedSubCategory] = useState<'ALL' | SubCategory>('ALL');
   const [selectedNote, setSelectedNote] = useState<string>('ALL');
   const [selectedLongevity, setSelectedLongevity] = useState<string>('ALL');
@@ -73,6 +81,8 @@ export const CatalogPage: React.FC = () => {
 
     if (categoryParam === 'Perfume' || categoryParam === 'Attar') {
       setSelectedMainCategory(categoryParam);
+    } else if (forcedMainCategory) {
+      setSelectedMainCategory(forcedMainCategory);
     } else if (subCategoryParam) {
       // Infer mainCategory if user clicked a specific Attar sub-category
       const isAttarSub = ATTAR_SUBCATEGORIES.some(
@@ -118,7 +128,7 @@ export const CatalogPage: React.FC = () => {
     if (queryParam) {
       setSearchQuery(queryParam);
     }
-  }, [searchParams, perfumes]);
+  }, [searchParams, perfumes, forcedMainCategory]);
 
   // Reset visible count whenever filters change so user sees top results cleanly
   useEffect(() => {
@@ -137,6 +147,19 @@ export const CatalogPage: React.FC = () => {
   const handleMainCategorySwitch = (nextCat: 'ALL' | MainCategory) => {
     setSelectedMainCategory(nextCat);
     setSelectedSubCategory('ALL');
+
+    if (location.pathname === '/perfumes' || location.pathname === '/attars') {
+      const qSuffix = searchQuery.trim() ? `?q=${encodeURIComponent(searchQuery.trim())}` : '';
+      const targetPath =
+        nextCat === 'Perfume'
+          ? `/perfumes${qSuffix}`
+          : nextCat === 'Attar'
+          ? `/attars${qSuffix}`
+          : `/collections${qSuffix}`;
+      navigate(targetPath);
+      return;
+    }
+
     const nextParams: Record<string, string> = {};
     if (nextCat !== 'ALL') {
       nextParams.category = nextCat;
@@ -321,7 +344,7 @@ export const CatalogPage: React.FC = () => {
 
   return (
     <div className="bg-[#FAF9F6] min-h-screen text-[#1A1513] py-8 lg:py-12">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+      <div className="max-w-7xl mx-auto px-4">
         {/* Catalog Header */}
         <div className="pb-6 border-b border-[#E6DCB8] flex flex-col md:flex-row md:items-end justify-between gap-6">
           <div>
@@ -375,7 +398,7 @@ export const CatalogPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setMobileFiltersOpen(!mobileFiltersOpen)}
-              className="lg:hidden px-3.5 py-2 bg-[#F8F5EE] border border-[#C5A059] rounded text-xs font-semibold text-[#9A752C] flex items-center gap-2 cursor-pointer"
+              className="xl:hidden px-3.5 py-2 bg-[#F8F5EE] border border-[#C5A059] rounded text-xs font-semibold text-[#9A752C] flex items-center gap-2 cursor-pointer"
             >
               <SlidersHorizontal className="w-3.5 h-3.5" />
               <span>Filters ({activeFilterCount})</span>
@@ -475,11 +498,11 @@ export const CatalogPage: React.FC = () => {
         </div>
 
         {/* Main Layout: Sidebar + Product Grid */}
-        <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="mt-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           {/* Filter Sidebar */}
           <aside
-            className={`lg:col-span-3 bg-white border border-[#E6DCB8] rounded-lg p-5 space-y-6 luxury-shadow ${
-              mobileFiltersOpen ? 'block' : 'hidden lg:block'
+            className={`xl:col-span-3 bg-white border border-[#E6DCB8] rounded-lg p-5 space-y-6 luxury-shadow ${
+              mobileFiltersOpen ? 'block' : 'hidden xl:block'
             }`}
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#E6DCB8]">
@@ -698,7 +721,7 @@ export const CatalogPage: React.FC = () => {
           </aside>
 
           {/* Product Grid */}
-          <div className="lg:col-span-9">
+          <div className="xl:col-span-9">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#524E48]">
               <span>
                 Showing{' '}
@@ -715,21 +738,21 @@ export const CatalogPage: React.FC = () => {
             </div>
 
             {isLoadingData && perfumes.length === 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
-                {Array.from({ length: 6 }).map((_, idx) => (
+              <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-5">
+                {Array.from({ length: 8 }).map((_, idx) => (
                   <div
                     key={idx}
-                    className="bg-white border border-[#E6DCB8] rounded-xl overflow-hidden p-4 space-y-4 luxury-shadow"
+                    className="bg-white border border-[#E6DCB8] rounded-xl overflow-hidden p-3 sm:p-4 space-y-3 luxury-shadow"
                   >
-                    <div className="aspect-[4/3] w-full rounded-lg bg-[#F5EFE2] animate-pulse" />
+                    <div className="aspect-square w-full rounded-lg bg-[#F5EFE2] animate-pulse" />
                     <div className="space-y-2">
-                      <div className="h-3 w-24 rounded bg-[#E6DCB8]/80 animate-pulse" />
-                      <div className="h-6 w-3/4 rounded bg-[#EFE8D5] animate-pulse" />
+                      <div className="h-3 w-20 rounded bg-[#E6DCB8]/80 animate-pulse" />
+                      <div className="h-5 w-3/4 rounded bg-[#EFE8D5] animate-pulse" />
                       <div className="h-4 w-full rounded bg-[#F5EFE2] animate-pulse" />
                     </div>
-                    <div className="flex items-center justify-between pt-2 border-t border-[#E6DCB8]">
-                      <div className="h-6 w-20 rounded bg-[#EFE8D5] animate-pulse" />
-                      <div className="h-9 w-28 rounded-lg bg-[#E6DCB8]/75 animate-pulse" />
+                    <div className="pt-2 border-t border-[#E6DCB8] space-y-2">
+                      <div className="h-5 w-24 rounded bg-[#EFE8D5] animate-pulse" />
+                      <div className="h-9 w-full rounded-md bg-[#E6DCB8]/75 animate-pulse" />
                     </div>
                   </div>
                 ))}
@@ -771,7 +794,7 @@ export const CatalogPage: React.FC = () => {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
+                <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-5">
                   {displayedPerfumes.map((perfume) => (
                     <ProductCard key={perfume.id} perfume={perfume} />
                   ))}

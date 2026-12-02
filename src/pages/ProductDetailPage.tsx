@@ -275,7 +275,7 @@ export const ProductDetailPage: React.FC = () => {
           p.subCategory === perfume.subCategory ||
           p.family === perfume.family)
     )
-    .slice(0, 3);
+    .slice(0, 4);
 
   const longevityFillPct =
     perfume.longevity === '18+ Hours'
@@ -1369,7 +1369,7 @@ export const ProductDetailPage: React.FC = () => {
             </Link>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-5">
             {relatedPerfumes.map((rel) => (
               <ProductCard key={rel.id} perfume={rel} />
             ))}

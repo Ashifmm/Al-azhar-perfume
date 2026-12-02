@@ -117,7 +117,7 @@ export const HomePage: React.FC = () => {
 
   const displayedPerfumes = useMemo(() => {
     if (activeCollection === 'All') {
-      return homepagePinnedPerfumes.slice(0, 9);
+      return homepagePinnedPerfumes.slice(0, 8);
     }
     return homepagePinnedPerfumes
       .filter((p) => {
@@ -132,16 +132,16 @@ export const HomePage: React.FC = () => {
         }
         return p.collectionTier === activeCollection;
       })
-      .slice(0, 9);
+      .slice(0, 8);
   }, [homepagePinnedPerfumes, activeCollection]);
 
   const displayedAttars = useMemo(() => {
     if (activeAttarSubCat === 'All') {
-      return homepagePinnedAttars.slice(0, 6);
+      return homepagePinnedAttars.slice(0, 8);
     }
     return homepagePinnedAttars
       .filter((a) => (a.subCategory || a.family) === activeAttarSubCat)
-      .slice(0, 6);
+      .slice(0, 8);
   }, [homepagePinnedAttars, activeAttarSubCat]);
 
   const heroWhatsAppUrl = useMemo(
@@ -534,8 +534,8 @@ export const HomePage: React.FC = () => {
 
       {/* Lightweight Skeleton Grid while first uncached storefront sync completes */}
       {isLoadingData && perfumes.length === 0 && (
-        <section className="py-14 lg:py-22 border-b border-[#E6DCB8] bg-[#FAF9F6]">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+        <section className="py-14 lg:py-20 border-b border-[#E6DCB8] bg-[#FAF9F6]">
+          <div className="max-w-7xl mx-auto px-4">
             <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-9">
               <div className="space-y-2">
                 <div className="h-3 w-44 rounded bg-[#E6DCB8] animate-pulse" />
@@ -543,21 +543,21 @@ export const HomePage: React.FC = () => {
               </div>
               <div className="h-10 w-64 rounded-lg bg-[#EFE8D5] animate-pulse" />
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
-              {Array.from({ length: 3 }).map((_, idx) => (
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-5">
+              {Array.from({ length: 4 }).map((_, idx) => (
                 <div
                   key={idx}
-                  className="bg-white border border-[#E6DCB8] rounded-xl overflow-hidden p-4 space-y-4 luxury-shadow"
+                  className="bg-white border border-[#E6DCB8] rounded-xl overflow-hidden p-3 sm:p-4 space-y-3 luxury-shadow"
                 >
-                  <div className="aspect-[4/3] w-full rounded-lg bg-[#F5EFE2] animate-pulse" />
+                  <div className="aspect-square w-full rounded-lg bg-[#F5EFE2] animate-pulse" />
                   <div className="space-y-2">
-                    <div className="h-3 w-28 rounded bg-[#E6DCB8]/80 animate-pulse" />
-                    <div className="h-6 w-3/4 rounded bg-[#EFE8D5] animate-pulse" />
+                    <div className="h-3 w-24 rounded bg-[#E6DCB8]/80 animate-pulse" />
+                    <div className="h-5 w-3/4 rounded bg-[#EFE8D5] animate-pulse" />
                     <div className="h-4 w-full rounded bg-[#F5EFE2] animate-pulse" />
                   </div>
-                  <div className="flex items-center justify-between pt-2 border-t border-[#E6DCB8]">
-                    <div className="h-6 w-20 rounded bg-[#EFE8D5] animate-pulse" />
-                    <div className="h-9 w-28 rounded-lg bg-[#E6DCB8]/75 animate-pulse" />
+                  <div className="pt-2 border-t border-[#E6DCB8] space-y-2">
+                    <div className="h-5 w-24 rounded bg-[#EFE8D5] animate-pulse" />
+                    <div className="h-9 w-full rounded-md bg-[#E6DCB8]/75 animate-pulse" />
                   </div>
                 </div>
               ))}
@@ -568,8 +568,8 @@ export const HomePage: React.FC = () => {
 
       {/* Section 3: Bestsellers & Royal Editions (Perfumes Showcase — strictly shown only when >= 1 Perfume is pinned to Homepage) */}
       {homepagePinnedPerfumes.length > 0 && (
-        <section className="py-14 lg:py-22 border-b border-[#E6DCB8] bg-[#FAF9F6]">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+        <section className="py-14 lg:py-20 border-b border-[#E6DCB8] bg-[#FAF9F6]">
+          <div className="max-w-7xl mx-auto px-4">
             <RevealOnScroll>
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-9">
                 <div>
@@ -601,8 +601,8 @@ export const HomePage: React.FC = () => {
               </div>
             </RevealOnScroll>
 
-            {/* 3-Column Interactive Product Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
+            {/* 4-Column Desktop/Tablet & 2-Column Mobile Product Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-5">
               {displayedPerfumes.map((perfume) => (
                 <ProductCard key={perfume.id} perfume={perfume} />
               ))}
@@ -623,8 +623,8 @@ export const HomePage: React.FC = () => {
 
       {/* Section 4: Dedicated "Pure Royal Attars" Showcase Section (strictly shown only when >= 1 Attar is pinned to Homepage) */}
       {homepagePinnedAttars.length > 0 && (
-        <section className="py-14 lg:py-22 border-b border-[#E6DCB8] bg-gradient-to-b from-white via-[#FAF9F6] to-[#F5EFE2]">
-          <div className="max-w-[1280px] mx-auto px-4 sm:px-8">
+        <section className="py-14 lg:py-20 border-b border-[#E6DCB8] bg-gradient-to-b from-white via-[#FAF9F6] to-[#F5EFE2]">
+          <div className="max-w-7xl mx-auto px-4">
             <RevealOnScroll>
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-9">
                 <div>
@@ -660,8 +660,8 @@ export const HomePage: React.FC = () => {
               </div>
             </RevealOnScroll>
 
-            {/* Attars Product Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-7">
+            {/* 4-Column Desktop/Tablet & 2-Column Mobile Attars Product Grid */}
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-4 gap-4 md:gap-5">
               {displayedAttars.map((attar) => (
                 <ProductCard key={attar.id} perfume={attar} />
               ))}
