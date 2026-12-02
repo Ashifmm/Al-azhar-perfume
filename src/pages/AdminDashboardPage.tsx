@@ -197,27 +197,29 @@ async function uploadCompressedImageAsset(
   quality = 0.78
 ): Promise<string> {
   const compressedDataUrl = await compressImageFileToDataUrl(file, maxDimension, quality);
-  try {
-    const blob = dataUrlToBlob(compressedDataUrl);
-    const ts = Date.now();
-    const filePath = `${folder}/${ts}-${Math.random().toString(36).slice(2)}.jpg`;
-    const { error: uploadError } = await supabase.storage
-      .from('product-images')
-      .upload(filePath, blob || file, {
-        upsert: true,
-        contentType: 'image/jpeg'
-      });
+  const blob = dataUrlToBlob(compressedDataUrl);
+  const ts = Date.now();
+  const filePath = `${folder}/${ts}-${Math.random().toString(36).slice(2)}.jpg`;
+  const { error: uploadError } = await supabase.storage
+    .from('product-images')
+    .upload(filePath, blob || file, {
+      upsert: true,
+      contentType: 'image/jpeg',
+      cacheControl: '31536000'
+    });
 
-    if (!uploadError) {
-      const { data: pubUrl } = supabase.storage.from('product-images').getPublicUrl(filePath);
-      if (pubUrl?.publicUrl) {
-        return appendImageCacheBuster(pubUrl.publicUrl, ts);
-      }
-    }
-  } catch {
-    // Fallback to <150KB compressed Data URL
+  if (uploadError) {
+    throw new Error(
+      `Supabase Storage upload failed (${uploadError.message}). Ensure the "product-images" bucket allows uploads.`
+    );
   }
-  return compressedDataUrl;
+
+  const { data: pubUrl } = supabase.storage.from('product-images').getPublicUrl(filePath);
+  if (!pubUrl?.publicUrl || !pubUrl.publicUrl.startsWith('http')) {
+    throw new Error('Supabase Storage did not return a public HTTPS URL for the uploaded image.');
+  }
+
+  return appendImageCacheBuster(pubUrl.publicUrl, ts);
 }
 
 export const AdminDashboardPage: React.FC = () => {
@@ -731,6 +733,10 @@ export const AdminDashboardPage: React.FC = () => {
           } uploaded to Supabase Storage & ready to save.`
         );
       }
+    } catch (err: any) {
+      const msg = err?.message || 'Image upload to Supabase Storage failed. Please try again.';
+      setDbSyncErrorBanner(msg);
+      showToast(msg);
     } finally {
       setUploadingImage(false);
       e.target.value = '';
@@ -766,8 +772,13 @@ export const AdminDashboardPage: React.FC = () => {
   };
 
   const handleAddImageUrl = () => {
-    if (!newImageUrl.trim()) return;
-    const formattedUrl = appendImageCacheBuster(newImageUrl.trim());
+    const trimmed = newImageUrl.trim();
+    if (!trimmed) return;
+    if (!/^https?:\/\//i.test(trimmed)) {
+      showToast('Please enter a valid public https:// image URL (base64 data URIs are not allowed).');
+      return;
+    }
+    const formattedUrl = appendImageCacheBuster(trimmed);
     setPImages((prev) => [
       ...prev.filter((img) => !isDefaultPlaceholderImageUrl(img)),
       formattedUrl
@@ -803,7 +814,11 @@ export const AdminDashboardPage: React.FC = () => {
     try {
       const uploadedUrl = await uploadCompressedImageAsset(file, 'categories', 600, 0.8);
       setCatImageUrl(uploadedUrl);
-      showToast('Category circular image compressed & ready.');
+      showToast('Category image uploaded to Supabase Storage & ready to save.');
+    } catch (err: any) {
+      const msg = err?.message || 'Category image upload failed. Please try again.';
+      setDbSyncErrorBanner(msg);
+      showToast(msg);
     } finally {
       setUploadingCategoryImage(false);
       e.target.value = '';
@@ -1133,7 +1148,11 @@ export const AdminDashboardPage: React.FC = () => {
     try {
       const uploadedUrl = await uploadCompressedImageAsset(file, 'hero', 850, 0.8);
       setHeroForm((prev) => ({ ...prev, customImageUrl: uploadedUrl }));
-      showToast('Custom Hero Spotlight image compressed & ready.');
+      showToast('Hero Spotlight image uploaded to Supabase Storage & ready to save.');
+    } catch (err: any) {
+      const msg = err?.message || 'Hero image upload failed. Please try again.';
+      setDbSyncErrorBanner(msg);
+      showToast(msg);
     } finally {
       setUploadingHeroImage(false);
       e.target.value = '';

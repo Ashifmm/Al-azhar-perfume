@@ -349,6 +349,7 @@ export const HomePage: React.FC = () => {
                       alt={heroSpotlight.headlineTitle}
                       width={340}
                       height={255}
+                      loading="eager"
                       fetchPriority="high"
                       decoding="async"
                       onError={() => setHeroImgFailed(true)}

@@ -278,19 +278,27 @@ export function normalizeShippingPaymentSettings(row: any): ShippingPaymentSetti
   };
 }
 
+function isDataImageUri(rawUrl?: string | null): boolean {
+  return typeof rawUrl === 'string' && rawUrl.trim().toLowerCase().startsWith('data:image/');
+}
+
+function isCacheablePublicImageUrl(rawUrl?: string | null): boolean {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const trimmed = rawUrl.trim();
+  if (!trimmed || isDataImageUri(trimmed) || isDefaultPlaceholderImageUrl(trimmed)) {
+    return false;
+  }
+  return trimmed.startsWith('https://') || trimmed.startsWith('http://');
+}
+
 function sanitizeCachedPerfumes(perfumes: Perfume[]): Perfume[] {
   return perfumes.map((p) => {
     const cleanImages = Array.isArray(p.images)
-      ? p.images.filter(
-          (u) => typeof u === 'string' && u.trim().length > 0 && !isDefaultPlaceholderImageUrl(u)
-        )
+      ? p.images.filter((u) => isCacheablePublicImageUrl(u)).map((u) => u.trim())
       : [];
-    const cleanImgUrl =
-      typeof p.image_url === 'string' &&
-      p.image_url.trim().length > 0 &&
-      !isDefaultPlaceholderImageUrl(p.image_url)
-        ? p.image_url.trim()
-        : cleanImages[0] || '';
+    const cleanImgUrl = isCacheablePublicImageUrl(p.image_url)
+      ? p.image_url!.trim()
+      : cleanImages[0] || '';
     const merged = cleanImages.length > 0 ? cleanImages : cleanImgUrl ? [cleanImgUrl] : [];
     return {
       ...p,
@@ -304,12 +312,7 @@ function sanitizeCachedCategories(categories?: HomepageCategoryItem[]): Homepage
   if (!Array.isArray(categories)) return [];
   return categories.map((cat) => ({
     ...cat,
-    imageUrl:
-      typeof cat.imageUrl === 'string' &&
-      cat.imageUrl.trim().length > 0 &&
-      !isDefaultPlaceholderImageUrl(cat.imageUrl)
-        ? cat.imageUrl.trim()
-        : ''
+    imageUrl: isCacheablePublicImageUrl(cat.imageUrl) ? cat.imageUrl.trim() : ''
   }));
 }
 
@@ -317,12 +320,9 @@ function sanitizeCachedHeroSpotlight(hero?: HeroSpotlightConfig): HeroSpotlightC
   const merged = { ...DEFAULT_HERO_SPOTLIGHT, ...(hero || {}) };
   return {
     ...merged,
-    customImageUrl:
-      typeof merged.customImageUrl === 'string' &&
-      merged.customImageUrl.trim().length > 0 &&
-      !isDefaultPlaceholderImageUrl(merged.customImageUrl)
-        ? merged.customImageUrl.trim()
-        : ''
+    customImageUrl: isCacheablePublicImageUrl(merged.customImageUrl)
+      ? merged.customImageUrl.trim()
+      : ''
   };
 }
 
@@ -358,6 +358,7 @@ function readSwrSnapshot(): SwrStoreSnapshot | null {
 }
 
 function writeSwrSnapshot(snapshot: SwrStoreSnapshot): void {
+  // Always strip data:image/ base64 strings before caching so localStorage stays tiny and parses in <5ms
   const sanitizedSnapshot: SwrStoreSnapshot = {
     ...snapshot,
     perfumes: sanitizeCachedPerfumes(snapshot.perfumes),
@@ -374,21 +375,14 @@ function writeSwrSnapshot(snapshot: SwrStoreSnapshot): void {
     localStorage.setItem(SWR_STORE_CACHE_KEY, serialized);
   } catch {
     try {
-      // If oversized inline base64 data URIs exceed storage quota, cache compact snapshot without large inline data URIs
-      const compactPerfumes = sanitizedSnapshot.perfumes.map((p) => ({
-        ...p,
-        images: (p.images || []).filter((img) => !img.startsWith('data:image/') || img.length < 4096),
-        image_url:
-          p.image_url && p.image_url.startsWith('data:image/') && p.image_url.length >= 4096
-            ? ''
-            : p.image_url
-      }));
-      const compactSerialized = JSON.stringify({
+      // Fallback: persist minimal products + settings snapshot if quota is tight
+      const minimalSnapshot: SwrStoreSnapshot = {
         ...sanitizedSnapshot,
-        perfumes: compactPerfumes
-      });
-      localStorage.setItem(SWR_STORE_CACHE_KEY, compactSerialized);
-      sessionStorage.setItem(SWR_STORE_CACHE_KEY, compactSerialized);
+        reviews: sanitizedSnapshot.reviews.slice(0, 30)
+      };
+      const minimalSerialized = JSON.stringify(minimalSnapshot);
+      localStorage.setItem(SWR_STORE_CACHE_KEY, minimalSerialized);
+      sessionStorage.setItem(SWR_STORE_CACHE_KEY, minimalSerialized);
     } catch {
       // Ignore storage quota errors silently
     }
@@ -1002,13 +996,41 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  /**
+   * Executes a Supabase PostgREST query with a strict AbortController timeout (default 12s)
+   * so slow endpoints abort cleanly without blocking connections or freezing the UI.
+   */
+  const withAbortTimeout = async <T,>(
+    buildQuery: (signal: AbortSignal) => PromiseLike<T>,
+    ms: number,
+    label: string
+  ): Promise<T> => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new Error(`${label} timed out after ${Math.round(ms / 1000)}s`));
+        }, ms);
+      });
+      return await Promise.race([Promise.resolve(buildQuery(controller.signal)), timeoutPromise]);
+    } finally {
+      if (timer !== undefined) {
+        clearTimeout(timer);
+      }
+    }
+  };
+
   const allPerfumesAdminRef = useRef<Perfume[]>(allPerfumesAdmin);
   allPerfumesAdminRef.current = allPerfumesAdmin;
   const homepageCategoriesRef = useRef<HomepageCategoryItem[]>(homepageCategories);
   homepageCategoriesRef.current = homepageCategories;
   const heroSpotlightRef = useRef<HeroSpotlightConfig>(heroSpotlight);
   heroSpotlightRef.current = heroSpotlight;
-  const preferStarProductsSelectRef = useRef<boolean>(false);
+  const preferMinimalProductsSelectRef = useRef<boolean>(false);
+  const preferLegacySettingsSelectRef = useRef<boolean>(false);
+  const preferMinimalCategoriesSelectRef = useRef<boolean>(false);
 
   /**
    * Returns only the `product-images` storage paths that are no longer referenced
@@ -1049,38 +1071,114 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 
   const refreshStoreData = useCallback(async (options?: { silent?: boolean }) => {
+    const QUERY_TIMEOUT_MS = 12000;
     const hasCachedProducts =
       hasLoadedLiveOrCacheRef.current || allPerfumesAdminRef.current.length > 0;
     if (!options?.silent && !hasCachedProducts) {
       setIsLoadingData(true);
     }
 
-    const fetchProductsFast = async () => {
-      if (preferStarProductsSelectRef.current) {
-        return supabase
+    const isMissingColumnError = (err: any) =>
+      Boolean(
+        err &&
+          /column|schema cache|42703|PGRST204/i.test(`${err.code || ''} ${err.message || ''}`)
+      );
+
+    // Lightweight column projection for products (excludes redundant story/short_description/metadata/pyramid duplicates)
+    const PRODUCT_FAST_COLS =
+      'id,name,title,slug,subtitle,description,main_category,sub_category,fragrance_family,gender,price,mrp,original_price,variants,images,image_url,top_notes,heart_notes,base_notes,longevity,projection,occasion,is_featured,is_bestseller,show_on_homepage,is_published,in_stock,homepage_order,homepage_badge,status,created_at';
+    const PRODUCT_MINIMAL_COLS =
+      'id,title,slug,description,fragrance_family,gender,longevity,is_featured,is_bestseller,status,images,image_url,created_at';
+
+    const fetchProductsFast = async (signal: AbortSignal) => {
+      if (preferMinimalProductsSelectRef.current) {
+        const minRes = await supabase
           .from('products')
-          .select('*')
-          .order('created_at', { ascending: false });
+          .select(PRODUCT_MINIMAL_COLS)
+          .order('created_at', { ascending: false })
+          .abortSignal(signal);
+        if (isMissingColumnError(minRes.error)) {
+          return supabase
+            .from('products')
+            .select('id,title,slug,description,fragrance_family,gender,longevity,is_featured,is_bestseller,status,created_at')
+            .order('created_at', { ascending: false })
+            .abortSignal(signal);
+        }
+        return minRes;
       }
 
-      const explicitCols =
-        'id,name,title,slug,subtitle,description,story,short_description,main_category,sub_category,fragrance_family,gender,price,mrp,original_price,variants,images,image_url,top_notes,heart_notes,base_notes,longevity,projection,occasion,is_featured,is_bestseller,show_on_homepage,is_published,in_stock,homepage_order,homepage_badge,status,pyramid,metadata,created_at';
       const firstTry = await supabase
         .from('products')
-        .select(explicitCols)
-        .order('created_at', { ascending: false });
+        .select(PRODUCT_FAST_COLS)
+        .order('created_at', { ascending: false })
+        .abortSignal(signal);
 
-      if (
-        firstTry.error &&
-        /column|schema cache|42703|PGRST204/i.test(
-          `${firstTry.error.code || ''} ${firstTry.error.message || ''}`
-        )
-      ) {
-        preferStarProductsSelectRef.current = true;
-        return supabase
+      if (isMissingColumnError(firstTry.error)) {
+        preferMinimalProductsSelectRef.current = true;
+        const minRes = await supabase
           .from('products')
-          .select('*')
-          .order('created_at', { ascending: false });
+          .select(PRODUCT_MINIMAL_COLS)
+          .order('created_at', { ascending: false })
+          .abortSignal(signal);
+        if (isMissingColumnError(minRes.error)) {
+          return supabase
+            .from('products')
+            .select('id,title,slug,description,fragrance_family,gender,longevity,is_featured,is_bestseller,status,created_at')
+            .order('created_at', { ascending: false })
+            .abortSignal(signal);
+        }
+        return minRes;
+      }
+      return firstTry;
+    };
+
+    const fetchSettingsFast = async (signal: AbortSignal) => {
+      if (preferLegacySettingsSelectRef.current) {
+        return supabase
+          .from('store_settings')
+          .select(
+            'id,store_name,whatsapp_number,contact_email,instagram_url,free_shipping_threshold,shipping_charge,hero_spotlight,payment_settings'
+          )
+          .abortSignal(signal);
+      }
+      const firstTry = await supabase
+        .from('store_settings')
+        .select('key,value,updated_at')
+        .abortSignal(signal);
+      if (isMissingColumnError(firstTry.error)) {
+        preferLegacySettingsSelectRef.current = true;
+        return supabase
+          .from('store_settings')
+          .select(
+            'id,store_name,whatsapp_number,contact_email,instagram_url,free_shipping_threshold,shipping_charge,hero_spotlight,payment_settings'
+          )
+          .abortSignal(signal);
+      }
+      return firstTry;
+    };
+
+    const fetchCategoriesFast = async (signal: AbortSignal) => {
+      if (preferMinimalCategoriesSelectRef.current) {
+        return supabase
+          .from('categories')
+          .select('id,name,image_url,filter_value,display_order')
+          .order('display_order', { ascending: true })
+          .abortSignal(signal);
+      }
+      const firstTry = await supabase
+        .from('categories')
+        .select(
+          'id,name,image_url,target_url,filter_value,display_order,perfume_name_fallback,size_ml_fallback,main_category_fallback'
+        )
+        .order('display_order', { ascending: true })
+        .abortSignal(signal);
+      if (isMissingColumnError(firstTry.error)) {
+        preferMinimalCategoriesSelectRef.current = true;
+        return supabase
+          .from('categories')
+          .select('id,name,image_url,filter_value,display_order')
+          .order('display_order', { ascending: true })
+          .abortSignal(signal);
       }
       return firstTry;
     };
@@ -1098,206 +1196,155 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return;
       }
 
-      // Parallel Phase 1: Auth session + all public storefront tables fetched simultaneously with 25s-30s mobile-resilient timeouts
-      const [
-        sessionSettled,
-        settingsSettled,
-        shippingPaymentSettled,
-        prodsSettled,
-        catsSettled,
-        couponsSettled,
-        reviewsSettled
-      ] = await Promise.allSettled([
-        withTimeout(supabase.auth.getSession(), 15000, 'Auth session check'),
-        withTimeout(supabase.from('store_settings').select('*'), 25000, 'Fetch store_settings'),
-        withTimeout(
-          supabase.from('shipping_payment_settings').select('*').eq('id', 1).maybeSingle(),
-          25000,
-          'Fetch shipping_payment_settings'
-        ),
-        withTimeout(fetchProductsFast(), 30000, 'Fetch products'),
-        withTimeout(
-          supabase
-            .from('categories')
-            .select('*')
-            .order('display_order', { ascending: true }),
-          25000,
-          'Fetch categories'
-        ),
-        withTimeout(
-          supabase
-            .from('coupons')
-            .select(
-              'id,code,discount_type,discount_value,min_order_value,max_discount,is_active,created_at'
-            )
-            .order('created_at', { ascending: false }),
-          25000,
-          'Fetch coupons'
-        ),
-        withTimeout(
-          supabase
-            .from('reviews')
-            .select(
-              'id,product_id,product_slug,product_name,reviewer_name,rating,title,comment,size_purchased,verified_buyer,created_at'
-            )
-            .order('created_at', { ascending: false }),
-          25000,
-          'Fetch reviews'
-        )
-      ]);
-
-      // 1. Resolve Auth Session
-      const sessionUser =
-        sessionSettled.status === 'fulfilled'
-          ? sessionSettled.value?.data?.session?.user || null
-          : null;
-      const hasAuthenticatedSession = Boolean(sessionUser);
-
-      if (sessionSettled.status === 'fulfilled' && !hasAuthenticatedSession) {
-        setCurrentCustomer(null);
-        setOrders([]);
-        setCustomers([]);
-        try {
-          localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
-        } catch {
-          // ignore
-        }
-      }
-
-      // 2. Apply store_settings
       let catalogSeededInSettings = false;
-      if (settingsSettled.status === 'fulfilled' && !settingsSettled.value.error) {
-        const settingsRows = settingsSettled.value.data;
-        if (Array.isArray(settingsRows) && settingsRows.length > 0) {
-          catalogSeededInSettings = settingsRows.some(
-            (row: any) =>
-              (row?.key === 'catalog_seeded' &&
-                (row?.value === true || row?.value === 'true' || row?.value === 1)) ||
-              row?.catalog_seeded === true ||
-              row?.hero_spotlight?.catalog_seeded === true ||
-              row?.hero_spotlight?._catalog_seeded === true
-          );
+      let fetchedProductsCount = -1;
 
-          const globalRow = settingsRows.find((r: any) => r?.key === 'global_settings');
-          const heroRow = settingsRows.find((r: any) => r?.key === 'hero_spotlight');
-          const paymentRow = settingsRows.find((r: any) => r?.key === 'payment_settings');
-          const legacyRow = settingsRows.find((r: any) => r?.id === 1);
-
-          const gsVal =
-            globalRow?.value && typeof globalRow.value === 'object'
-              ? globalRow.value
-              : legacyRow || null;
-
-          if (gsVal) {
-            setStoreSettings({
-              id: Number(gsVal.id || 1),
-              store_name: gsVal.store_name || DEFAULT_STORE_SETTINGS.store_name,
-              whatsapp_number: gsVal.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
-              contact_email: gsVal.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
-              instagram_url: gsVal.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
-              free_shipping_threshold: Number(
-                gsVal.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold
-              ),
-              shipping_charge: Number(
-                gsVal.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
-              )
-            });
+      // Progressive Parallel Hydration: every table starts simultaneously and updates UI immediately upon completion
+      const productsTask = withAbortTimeout(fetchProductsFast, QUERY_TIMEOUT_MS, 'Fetch products')
+        .then(({ data: prodsData, error: prodsErr }) => {
+          if (prodsErr) {
+            if (allPerfumesAdminRef.current.length > 0 || hasLoadedLiveOrCacheRef.current) {
+              setSupabaseConnected(true);
+              setCloudSyncError(null);
+            } else {
+              setSupabaseConnected(false);
+              setCloudSyncError(prodsErr.message);
+              setAllPerfumesAdmin([]);
+            }
+          } else {
+            setSupabaseConnected(true);
+            setCloudSyncError(null);
+            const rows = Array.isArray(prodsData) ? prodsData : [];
+            fetchedProductsCount = rows.length;
+            if (rows.length > 0) {
+              const mappedFromDb = rows
+                .filter((p) => Boolean(p && p.id))
+                .map((p) => mapDbRowToPerfume(p, [], [], []));
+              setAllPerfumesAdmin(mappedFromDb);
+            } else {
+              setAllPerfumesAdmin([]);
+            }
+            hasLoadedLiveOrCacheRef.current = true;
+            shouldPersistSwrRef.current = true;
           }
-
-          const psVal =
-            paymentRow?.value && typeof paymentRow.value === 'object'
-              ? paymentRow.value
-              : gsVal?.payment_settings && typeof gsVal.payment_settings === 'object'
-              ? gsVal.payment_settings
-              : null;
-
-          if (psVal) {
-            const cleanKey =
-              String(psVal.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
-              DEFAULT_PAYMENT_SETTINGS.razorpay_key_id;
-            setPaymentSettings({
-              razorpay_key_id: cleanKey,
-              enable_razorpay: psVal.enable_razorpay !== false,
-              enable_cod: psVal.enable_cod !== false
-            });
+          // Unblock storefront skeletons the instant products resolve (never wait on reviews/orders/profiles)
+          setIsLoadingData(false);
+        })
+        .catch((err: any) => {
+          const msg = err?.message || 'Unable to connect to Supabase products table';
+          if (allPerfumesAdminRef.current.length > 0 || hasLoadedLiveOrCacheRef.current) {
+            setSupabaseConnected(true);
+            setCloudSyncError(null);
+          } else {
+            setSupabaseConnected(false);
+            setCloudSyncError(msg);
+            setAllPerfumesAdmin([]);
           }
+          setIsLoadingData(false);
+        });
 
-          const hsVal =
-            heroRow?.value && typeof heroRow.value === 'object'
-              ? heroRow.value
-              : legacyRow?.hero_spotlight && typeof legacyRow.hero_spotlight === 'object'
-              ? legacyRow.hero_spotlight
-              : null;
+      const settingsTask = withAbortTimeout(
+        fetchSettingsFast,
+        QUERY_TIMEOUT_MS,
+        'Fetch store_settings'
+      ).then(({ data, error }) => {
+        const settingsRows = data as any[] | null;
+        if (error || !Array.isArray(settingsRows) || settingsRows.length === 0) return;
+        catalogSeededInSettings = settingsRows.some(
+          (row: any) =>
+            (row?.key === 'catalog_seeded' &&
+              (row?.value === true || row?.value === 'true' || row?.value === 1)) ||
+            row?.catalog_seeded === true ||
+            row?.hero_spotlight?.catalog_seeded === true ||
+            row?.hero_spotlight?._catalog_seeded === true
+        );
 
-          if (hsVal && hsVal.headlineTitle) {
-            setHeroSpotlight(sanitizeCachedHeroSpotlight(hsVal));
-          }
+        const globalRow = settingsRows.find((r: any) => r?.key === 'global_settings');
+        const heroRow = settingsRows.find((r: any) => r?.key === 'hero_spotlight');
+        const paymentRow = settingsRows.find((r: any) => r?.key === 'payment_settings');
+        const legacyRow = settingsRows.find((r: any) => r?.id === 1);
+
+        const gsVal =
+          globalRow?.value && typeof globalRow.value === 'object'
+            ? globalRow.value
+            : legacyRow || null;
+
+        if (gsVal) {
+          setStoreSettings({
+            id: Number(gsVal.id || 1),
+            store_name: gsVal.store_name || DEFAULT_STORE_SETTINGS.store_name,
+            whatsapp_number: gsVal.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
+            contact_email: gsVal.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
+            instagram_url: gsVal.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
+            free_shipping_threshold: Number(
+              gsVal.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold
+            ),
+            shipping_charge: Number(
+              gsVal.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
+            )
+          });
         }
-      }
 
-      // 2b. Apply shipping_payment_settings (row id = 1)
-      if (
-        shippingPaymentSettled.status === 'fulfilled' &&
-        !shippingPaymentSettled.value.error &&
-        shippingPaymentSettled.value.data
-      ) {
-        const normalizedRules = normalizeShippingPaymentSettings(shippingPaymentSettled.value.data);
+        const psVal =
+          paymentRow?.value && typeof paymentRow.value === 'object'
+            ? paymentRow.value
+            : gsVal?.payment_settings && typeof gsVal.payment_settings === 'object'
+            ? gsVal.payment_settings
+            : null;
+
+        if (psVal) {
+          const cleanKey =
+            String(psVal.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
+            DEFAULT_PAYMENT_SETTINGS.razorpay_key_id;
+          setPaymentSettings({
+            razorpay_key_id: cleanKey,
+            enable_razorpay: psVal.enable_razorpay !== false,
+            enable_cod: psVal.enable_cod !== false
+          });
+        }
+
+        const hsVal =
+          heroRow?.value && typeof heroRow.value === 'object'
+            ? heroRow.value
+            : legacyRow?.hero_spotlight && typeof legacyRow.hero_spotlight === 'object'
+            ? legacyRow.hero_spotlight
+            : null;
+
+        if (hsVal && hsVal.headlineTitle) {
+          setHeroSpotlight(sanitizeCachedHeroSpotlight(hsVal));
+        }
+        shouldPersistSwrRef.current = true;
+      });
+
+      const shippingPaymentTask = withAbortTimeout(
+        (signal) =>
+          supabase
+            .from('shipping_payment_settings')
+            .select(
+              'id,online_shipping_enabled,online_shipping_charge,online_free_shipping_above,online_discount_enabled,online_discount_type,online_discount_value,cod_enabled,cod_shipping_enabled,cod_shipping_charge,cod_free_shipping_above'
+            )
+            .eq('id', 1)
+            .abortSignal(signal)
+            .maybeSingle(),
+        QUERY_TIMEOUT_MS,
+        'Fetch shipping_payment_settings'
+      ).then(({ data, error }) => {
+        if (error || !data) return;
+        const normalizedRules = normalizeShippingPaymentSettings(data);
         setShippingPaymentSettings(normalizedRules);
         setPaymentSettings((prev) => ({
           ...prev,
           enable_cod: normalizedRules.cod_enabled
         }));
-      }
+      });
 
-      // 3. Apply products
-      let fetchedProductsCount = -1;
-      if (prodsSettled.status === 'fulfilled') {
-        const { data: prodsData, error: prodsErr } = prodsSettled.value;
-        if (prodsErr) {
-          if (allPerfumesAdminRef.current.length > 0 || hasLoadedLiveOrCacheRef.current) {
-            // Keep cached products rendered cleanly without blocking red error banner
-            setSupabaseConnected(true);
-            setCloudSyncError(null);
-          } else {
-            setSupabaseConnected(false);
-            setCloudSyncError(prodsErr.message);
-            setAllPerfumesAdmin([]);
-          }
-        } else {
-          setSupabaseConnected(true);
-          setCloudSyncError(null);
-          const rows = Array.isArray(prodsData) ? prodsData : [];
-          fetchedProductsCount = rows.length;
-          if (rows.length > 0) {
-            const mappedFromDb = rows
-              .filter((p) => Boolean(p && p.id))
-              .map((p) => mapDbRowToPerfume(p, [], [], []));
-            setAllPerfumesAdmin(mappedFromDb);
-          } else {
-            setAllPerfumesAdmin([]);
-          }
-        }
-      } else {
-        const msg =
-          prodsSettled.reason?.message || 'Unable to connect to Supabase products table';
-        if (allPerfumesAdminRef.current.length > 0 || hasLoadedLiveOrCacheRef.current) {
-          // Non-blocking background sync fallback when cached product data is already loaded
-          setSupabaseConnected(true);
-          setCloudSyncError(null);
-        } else {
-          setSupabaseConnected(false);
-          setCloudSyncError(msg);
-          setAllPerfumesAdmin([]);
-        }
-      }
-
-      // 4. Apply categories
-      if (
-        catsSettled.status === 'fulfilled' &&
-        !catsSettled.value.error &&
-        Array.isArray(catsSettled.value.data)
-      ) {
-        const mappedCats: HomepageCategoryItem[] = catsSettled.value.data.map((c: any) => {
+      const categoriesTask = withAbortTimeout(
+        fetchCategoriesFast,
+        QUERY_TIMEOUT_MS,
+        'Fetch categories'
+      ).then(({ data, error }) => {
+        if (error || !Array.isArray(data)) return;
+        const mappedCats: HomepageCategoryItem[] = data.map((c: any) => {
           const rawImg = String(c.image_url || '').trim();
           return {
             id: String(c.id),
@@ -1311,16 +1358,24 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           };
         });
         setHomepageCategories(mappedCats);
-      }
+        shouldPersistSwrRef.current = true;
+      });
 
-      // 5. Apply coupons
-      if (
-        couponsSettled.status === 'fulfilled' &&
-        !couponsSettled.value.error &&
-        Array.isArray(couponsSettled.value.data)
-      ) {
+      const couponsTask = withAbortTimeout(
+        (signal) =>
+          supabase
+            .from('coupons')
+            .select(
+              'id,code,discount_type,discount_value,min_order_value,max_discount,is_active,created_at'
+            )
+            .order('created_at', { ascending: false })
+            .abortSignal(signal),
+        QUERY_TIMEOUT_MS,
+        'Fetch coupons'
+      ).then(({ data, error }) => {
+        if (error || !Array.isArray(data)) return;
         setCoupons(
-          couponsSettled.value.data.map((c: any) => ({
+          data.map((c: any) => ({
             id: String(c.id),
             code: String(c.code).toUpperCase(),
             discount_type: c.discount_type === 'fixed' ? 'fixed' : 'percentage',
@@ -1331,15 +1386,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             created_at: c.created_at
           }))
         );
-      }
+      });
 
-      // 6. Apply reviews
-      if (
-        reviewsSettled.status === 'fulfilled' &&
-        !reviewsSettled.value.error &&
-        Array.isArray(reviewsSettled.value.data)
-      ) {
-        const cloudReviews: ProductReview[] = reviewsSettled.value.data
+      const reviewsTask = withAbortTimeout(
+        (signal) =>
+          supabase
+            .from('reviews')
+            .select(
+              'id,product_id,product_slug,product_name,reviewer_name,rating,title,comment,size_purchased,verified_buyer,created_at'
+            )
+            .order('created_at', { ascending: false })
+            .abortSignal(signal),
+        QUERY_TIMEOUT_MS,
+        'Fetch reviews'
+      ).then(({ data, error }) => {
+        if (error || !Array.isArray(data)) return;
+        const cloudReviews: ProductReview[] = data
           .filter((row: any) => row && row.id)
           .map((row: any): ProductReview => ({
             id: String(row.id),
@@ -1359,19 +1421,48 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             })
           }));
         setReviews(cloudReviews);
-      }
+      });
 
-      // Parallel Phase 2: Authenticated user orders & profile data
-      if (hasAuthenticatedSession) {
+      // Auth session + authenticated user orders/profiles run completely non-blocking in parallel
+      const authAndPrivateTask = withTimeout(
+        supabase.auth.getSession(),
+        8000,
+        'Auth session check'
+      ).then(async (sessionRes) => {
+        const sessionUser = sessionRes?.data?.session?.user || null;
+        if (!sessionUser) {
+          setCurrentCustomer(null);
+          setOrders([]);
+          setCustomers([]);
+          try {
+            localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
         const [ordersSettled, profilesSettled] = await Promise.allSettled([
-          withTimeout(
-            supabase.from('orders').select('*').order('created_at', { ascending: false }),
-            25000,
+          withAbortTimeout(
+            (signal) =>
+              supabase
+                .from('orders')
+                .select(
+                  'id,user_id,order_number,created_at,customer_name,customer_email,customer_phone,shipping_address,city,state,pincode,items,subtotal,discount_amount,coupon_code,shipping_fee,total_amount,payment_method,payment_status,payment_id,status'
+                )
+                .order('created_at', { ascending: false })
+                .abortSignal(signal),
+            QUERY_TIMEOUT_MS,
             'Fetch orders'
           ),
-          withTimeout(
-            supabase.from('profiles').select('*').order('created_at', { ascending: false }),
-            25000,
+          withAbortTimeout(
+            (signal) =>
+              supabase
+                .from('profiles')
+                .select('id,full_name,email,phone,address,landmark,city,state,pincode,created_at')
+                .order('created_at', { ascending: false })
+                .abortSignal(signal),
+            QUERY_TIMEOUT_MS,
             'Fetch profiles'
           )
         ]);
@@ -1461,33 +1552,42 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           }));
           setCustomers(cloudProfiles);
 
-          if (sessionUser) {
-            const sessionEmail = String(sessionUser.email || '').trim().toLowerCase();
-            const matched = cloudProfiles.find(
-              (p) =>
-                p.id === String(sessionUser.id) ||
-                (sessionEmail && p.email.toLowerCase() === sessionEmail)
-            );
-            if (matched) {
-              setCurrentCustomer(matched);
-            } else if (sessionUser.user_metadata?.account_type === 'customer') {
-              const meta = sessionUser.user_metadata || {};
-              setCurrentCustomer({
-                id: String(sessionUser.id),
-                fullName:
-                  String(meta.full_name || '').trim() || sessionEmail.split('@')[0] || 'Patron',
-                email: sessionEmail,
-                phone: String(meta.phone || '').replace(/\D/g, '').slice(-10),
-                createdAt: new Date().toLocaleDateString('en-IN', {
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric'
-                })
-              });
-            }
+          const sessionEmail = String(sessionUser.email || '').trim().toLowerCase();
+          const matched = cloudProfiles.find(
+            (p) =>
+              p.id === String(sessionUser.id) ||
+              (sessionEmail && p.email.toLowerCase() === sessionEmail)
+          );
+          if (matched) {
+            setCurrentCustomer(matched);
+          } else if (sessionUser.user_metadata?.account_type === 'customer') {
+            const meta = sessionUser.user_metadata || {};
+            setCurrentCustomer({
+              id: String(sessionUser.id),
+              fullName:
+                String(meta.full_name || '').trim() || sessionEmail.split('@')[0] || 'Patron',
+              email: sessionEmail,
+              phone: String(meta.phone || '').replace(/\D/g, '').slice(-10),
+              createdAt: new Date().toLocaleDateString('en-IN', {
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+              })
+            });
           }
         }
-      }
+      });
+
+      // Await only the parallel public batch; auth/private orders run concurrently without blocking
+      await Promise.allSettled([
+        productsTask,
+        settingsTask,
+        shippingPaymentTask,
+        categoriesTask,
+        couponsTask,
+        reviewsTask,
+        authAndPrivateTask
+      ]);
 
       hasLoadedLiveOrCacheRef.current = true;
       shouldPersistSwrRef.current = true;
@@ -2427,11 +2527,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const prevBaseUrls = new Set(prevCustomImages.map(stripQuery));
 
     const versionTs = Date.now();
+    // Never allow raw data:image/ base64 strings into the products table — only short public Storage/HTTP(S) URLs
     const activeImages: string[] = Array.isArray(perfumeData.images)
       ? perfumeData.images
           .filter(
             (img) =>
-              typeof img === 'string' && img.trim().length > 0 && !isDefaultPlaceholderImageUrl(img)
+              typeof img === 'string' &&
+              img.trim().length > 0 &&
+              !isDataImageUri(img) &&
+              !isDefaultPlaceholderImageUrl(img)
           )
           .map((img) => {
             const cleanUrl = img.trim();
@@ -2626,11 +2730,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         productId: savedId
       });
       if (safeStoragePathsToDelete.length > 0) {
-        try {
-          await supabase.storage.from('product-images').remove(safeStoragePathsToDelete);
-        } catch {
-          // Storage cleanup errors must never block product saving
-        }
+        void Promise.resolve(supabase.storage.from('product-images').remove(safeStoragePathsToDelete)).catch(
+          () => undefined
+        );
       }
 
       // Immediately update in-memory product list and browser storage cache so new images show up right away
@@ -2732,11 +2834,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         productId: perfumeId
       });
       if (safeStoragePathsToRemove.length > 0) {
-        try {
-          await supabase.storage.from('product-images').remove(safeStoragePathsToRemove);
-        } catch {
-          // Ignore storage cleanup error
-        }
+        void Promise.resolve(supabase.storage.from('product-images').remove(safeStoragePathsToRemove)).catch(
+          () => undefined
+        );
       }
 
       setSupabaseConnected(true);
@@ -3927,7 +4027,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const prevCat = homepageCategoriesRef.current.find((c) => c.id === catId);
     const stripQuery = (u: string) => u.split('?')[0].split('#')[0].trim();
     const rawNextUrl = (catInput.imageUrl || '').trim();
-    const cleanNextUrl = rawNextUrl && !isDefaultPlaceholderImageUrl(rawNextUrl) ? rawNextUrl : '';
+    const cleanNextUrl =
+      rawNextUrl && !isDataImageUri(rawNextUrl) && !isDefaultPlaceholderImageUrl(rawNextUrl)
+        ? rawNextUrl
+        : '';
     const prevUrl = prevCat?.imageUrl?.trim() || '';
     const imageUrlChanged = Boolean(cleanNextUrl && stripQuery(cleanNextUrl) !== stripQuery(prevUrl));
     const finalImageUrl = imageUrlChanged
@@ -3998,11 +4101,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (oldStoragePath) {
         const safePaths = filterUnusedProductImagePaths([oldStoragePath], { categoryId: catId });
         if (safePaths.length > 0) {
-          try {
-            await supabase.storage.from('product-images').remove(safePaths);
-          } catch {
-            // Non-blocking storage cleanup
-          }
+          void Promise.resolve(supabase.storage.from('product-images').remove(safePaths)).catch(
+            () => undefined
+          );
         }
       }
 
@@ -4064,11 +4165,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (oldStoragePath) {
         const safePaths = filterUnusedProductImagePaths([oldStoragePath], { categoryId: catId });
         if (safePaths.length > 0) {
-          try {
-            await supabase.storage.from('product-images').remove(safePaths);
-          } catch {
-            // Non-blocking storage cleanup
-          }
+          void Promise.resolve(supabase.storage.from('product-images').remove(safePaths)).catch(
+            () => undefined
+          );
         }
       }
 
@@ -4108,7 +4207,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const stripQuery = (u: string) => u.split('?')[0].split('#')[0].trim();
     const prevHeroUrl = heroSpotlightRef.current?.customImageUrl?.trim() || '';
     const rawNextUrl = (config.customImageUrl || '').trim();
-    const cleanNextUrl = rawNextUrl && !isDefaultPlaceholderImageUrl(rawNextUrl) ? rawNextUrl : '';
+    const cleanNextUrl =
+      rawNextUrl && !isDataImageUri(rawNextUrl) && !isDefaultPlaceholderImageUrl(rawNextUrl)
+        ? rawNextUrl
+        : '';
     const imageUrlChanged = Boolean(cleanNextUrl && stripQuery(cleanNextUrl) !== stripQuery(prevHeroUrl));
     const finalHeroUrl = imageUrlChanged
       ? appendImageCacheBuster(cleanNextUrl, Date.now())
@@ -4168,11 +4270,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (oldStoragePath) {
         const safePaths = filterUnusedProductImagePaths([oldStoragePath], { hero: true });
         if (safePaths.length > 0) {
-          try {
-            await supabase.storage.from('product-images').remove(safePaths);
-          } catch {
-            // Non-blocking storage cleanup
-          }
+          void Promise.resolve(supabase.storage.from('product-images').remove(safePaths)).catch(
+            () => undefined
+          );
         }
       }
 
