@@ -44,10 +44,11 @@ export const ProductDetailPage: React.FC = () => {
     refreshStoreData
   } = useStore();
 
-  const perfume = perfumes.find((p) => p.slug === slug) || perfumes[0];
+  const perfume = perfumes.find((p) => p.slug === slug);
   const isAttar = perfume?.mainCategory === 'Attar';
   const subCatLabel = perfume?.subCategory || perfume?.family || 'Woody & Oudh';
   const customImages = getCustomUploadedImages(perfume);
+  const customImagesKey = customImages.join('|');
 
   const getDefaultSizeForPerfume = (): BottleSize => {
     if (!perfume || !perfume.variants || perfume.variants.length === 0) {
@@ -104,7 +105,8 @@ export const ProductDetailPage: React.FC = () => {
 
   useEffect(() => {
     setCustomImgError(false);
-  }, [customImages[0], activeImageIndex]);
+    setActiveImageIndex((prev) => (customImages.length > 0 && prev >= customImages.length ? 0 : prev));
+  }, [perfume?.id, customImagesKey, customImages.length, activeImageIndex]);
 
   useEffect(() => {
     if (currentCustomer?.fullName && !reviewerName) {
@@ -372,6 +374,7 @@ export const ProductDetailPage: React.FC = () => {
               <div className="w-full h-full overflow-hidden">
                 {customImages.length > 0 && !customImgError ? (
                   <img
+                    key={customImages[activeImageIndex] || customImages[0]}
                     src={customImages[activeImageIndex] || customImages[0]}
                     alt={`${perfume.name} — Photo ${activeImageIndex + 1}`}
                     loading="eager"
@@ -411,7 +414,7 @@ export const ProductDetailPage: React.FC = () => {
                     const isActive = activeImageIndex === idx;
                     return (
                       <button
-                        key={idx}
+                        key={imgUrl}
                         type="button"
                         onClick={() => setActiveImageIndex(idx)}
                         className={`relative w-20 h-20 rounded-lg overflow-hidden border-2 shrink-0 transition-all cursor-pointer bg-white ${
@@ -421,6 +424,7 @@ export const ProductDetailPage: React.FC = () => {
                         }`}
                       >
                         <img
+                          key={imgUrl}
                           src={imgUrl}
                           alt={`${perfume.name} thumbnail ${idx + 1}`}
                           width={80}

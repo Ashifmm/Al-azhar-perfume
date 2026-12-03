@@ -33,9 +33,11 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
   const [customImgFailed, setCustomImgFailed] = useState(false);
   const { addToCart, formatINR } = useStore();
 
+  const customImagesKey = customImages.join('|');
+
   useEffect(() => {
     setCustomImgFailed(false);
-  }, [customImages[0]]);
+  }, [perfume.id, customImagesKey]);
 
   // Keep selectedSize synced if the admin updates this perfume's variants dynamically
   useEffect(() => {
@@ -116,6 +118,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
         {customImages.length > 0 && !customImgFailed ? (
           <div className="relative w-full h-full overflow-hidden bg-[#FAF7F2]">
             <img
+              key={customImages[0]}
               src={customImages[0]}
               alt={perfume.name}
               width={400}

@@ -687,12 +687,13 @@ export const Navbar: React.FC = React.memo(() => {
                       <div className="w-14 h-14 rounded overflow-hidden shrink-0 bg-white border border-[#E6DCB8]">
                         {showImg ? (
                           <img
+                            key={primaryImg}
                             src={primaryImg}
                             alt={item.name}
                             width={56}
                             height={56}
-                            loading="lazy"
-                            decoding="async"
+                            loading="eager"
+                            decoding="sync"
                             onError={() =>
                               setFailedSearchImgUrls((prev) => ({
                                 ...prev,

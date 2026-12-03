@@ -156,12 +156,13 @@ export const CartDrawer: React.FC = () => {
                   >
                     {showCustomImg ? (
                       <img
+                        key={primaryCustomImg}
                         src={primaryCustomImg}
                         alt={item.perfume.name}
                         width={80}
                         height={96}
-                        loading="lazy"
-                        decoding="async"
+                        loading="eager"
+                        decoding="sync"
                         onError={() =>
                           setFailedImageUrls((prev) => ({
                             ...prev,

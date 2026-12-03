@@ -741,6 +741,11 @@ export const AdminDashboardPage: React.FC = () => {
 
       if (uploadedUrls.length > 0) {
         setUnsavedUploadedUrls((prev) => [...prev, ...uploadedUrls]);
+        setBrokenImageUrls((prev) => {
+          const next = { ...prev };
+          for (const url of uploadedUrls) delete next[url];
+          return next;
+        });
         setPImages((prev) => {
           const cleanPrev = prev.filter((img) => !isDefaultPlaceholderImageUrl(img));
           return [...cleanPrev, ...uploadedUrls];
@@ -770,6 +775,11 @@ export const AdminDashboardPage: React.FC = () => {
       const uploadedUrl = await uploadCompressedImageAsset(file, 'perfumes', 700, 0.75);
       const previousPrimary = pImages[0];
       setUnsavedUploadedUrls((prev) => [...prev, uploadedUrl]);
+      setBrokenImageUrls((prev) => {
+        const next = { ...prev };
+        delete next[uploadedUrl];
+        return next;
+      });
       setPImages((prev) => {
         const cleanPrev = prev.filter((img) => !isDefaultPlaceholderImageUrl(img));
         if (cleanPrev.length === 0) return [uploadedUrl];
@@ -834,11 +844,34 @@ export const AdminDashboardPage: React.FC = () => {
       return;
     }
     const formattedUrl = appendImageCacheBuster(trimmed);
+    setBrokenImageUrls((prev) => {
+      const next = { ...prev };
+      delete next[formattedUrl];
+      return next;
+    });
     setPImages((prev) => [
       ...prev.filter((img) => !isDefaultPlaceholderImageUrl(img)),
       formattedUrl
     ]);
     setNewImageUrl('');
+  };
+
+  const handleClosePerfumeModal = () => {
+    if (isSavingPerfume) return;
+    const abandonedPaths = Array.from(
+      new Set(
+        unsavedUploadedUrls
+          .map((u) => extractProductImagesStoragePath(u))
+          .filter((p): p is string => Boolean(p))
+      )
+    );
+    if (abandonedPaths.length > 0) {
+      void Promise.resolve(supabase.storage.from('product-images').remove(abandonedPaths)).catch(
+        () => undefined
+      );
+    }
+    setUnsavedUploadedUrls([]);
+    setIsPerfumeModalOpen(false);
   };
 
   // Homepage Category Modal Handlers (Add / Edit / Delete)
@@ -1816,10 +1849,11 @@ export const AdminDashboardPage: React.FC = () => {
                           {showCustomImg ? (
                             <>
                               <img
+                                key={primaryCustomImg}
                                 src={primaryCustomImg}
                                 alt={perfume.name}
-                                loading="lazy"
-                                decoding="async"
+                                loading="eager"
+                                decoding="sync"
                                 onError={() =>
                                   setBrokenImageUrls((prev) => ({
                                     ...prev,
@@ -3916,7 +3950,7 @@ export const AdminDashboardPage: React.FC = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
           <div
             className="fixed inset-0 bg-[#1A1513]/50 backdrop-blur-xs"
-            onClick={() => setIsPerfumeModalOpen(false)}
+            onClick={handleClosePerfumeModal}
           />
           <div className="relative w-full max-w-3xl bg-white border border-[#C5A059] rounded-lg p-6 sm:p-8 max-h-[90vh] overflow-y-auto z-10 space-y-6 luxury-shadow-lg">
             <div className="flex items-center justify-between pb-3 border-b border-[#E6DCB8]">
@@ -3927,8 +3961,8 @@ export const AdminDashboardPage: React.FC = () => {
               </h2>
               <button
                 type="button"
-                onClick={() => setIsPerfumeModalOpen(false)}
-                className="p-1.5 text-[#524E48] hover:text-[#1A1513]"
+                onClick={handleClosePerfumeModal}
+                className="p-1.5 text-[#524E48] hover:text-[#1A1513] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -4401,7 +4435,7 @@ export const AdminDashboardPage: React.FC = () => {
                       const isPrimary = i === 0;
                       return (
                         <div
-                          key={i}
+                          key={img}
                           className={`relative w-28 h-28 rounded-lg overflow-hidden bg-white shrink-0 border-2 transition-all ${
                             isPrimary
                               ? 'border-[#C5A059] ring-2 ring-[#C5A059]/35 shadow-sm'
@@ -4418,10 +4452,11 @@ export const AdminDashboardPage: React.FC = () => {
                             />
                           ) : (
                             <img
+                              key={img}
                               src={img}
                               alt={`Product gallery ${i + 1}`}
-                              loading="lazy"
-                              decoding="async"
+                              loading="eager"
+                              decoding="sync"
                               onError={() =>
                                 setBrokenImageUrls((prev) => ({
                                   ...prev,
@@ -4555,23 +4590,7 @@ export const AdminDashboardPage: React.FC = () => {
                 <button
                   type="button"
                   disabled={isSavingPerfume}
-                  onClick={() => {
-                    const abandonedPaths = Array.from(
-                      new Set(
-                        unsavedUploadedUrls
-                          .map((u) => extractProductImagesStoragePath(u))
-                          .filter((p): p is string => Boolean(p))
-                      )
-                    );
-                    if (abandonedPaths.length > 0) {
-                      void supabase.storage
-                        .from('product-images')
-                        .remove(abandonedPaths)
-                        .catch(() => undefined);
-                    }
-                    setUnsavedUploadedUrls([]);
-                    setIsPerfumeModalOpen(false);
-                  }}
+                  onClick={handleClosePerfumeModal}
                   className="px-5 py-2.5 bg-[#FAF9F6] border border-[#E6DCB8] text-xs font-semibold rounded cursor-pointer disabled:opacity-50"
                 >
                   Cancel
@@ -4782,10 +4801,11 @@ export const AdminDashboardPage: React.FC = () => {
                         <div className="w-14 h-14 rounded-full overflow-hidden border border-[#C5A059] bg-[#FAF7F2] shrink-0">
                           {showDrawerCustomImg ? (
                             <img
+                              key={drawerPrimaryImg}
                               src={drawerPrimaryImg}
                               alt={perfume.name}
-                              loading="lazy"
-                              decoding="async"
+                              loading="eager"
+                              decoding="sync"
                               onError={() =>
                                 setBrokenImageUrls((prev) => ({
                                   ...prev,

@@ -828,11 +828,33 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .filter((u) => Boolean(u && !isDefaultPlaceholderImageUrl(u)));
 
     const rawImagesColumn: string[] = Array.isArray(prod.images)
-      ? prod.images.filter((u: any) => typeof u === 'string' && u.trim() && !isDefaultPlaceholderImageUrl(u))
+      ? Array.from(
+          new Set(
+            prod.images
+              .filter(
+                (u: any) =>
+                  typeof u === 'string' &&
+                  u.trim() &&
+                  !isDefaultPlaceholderImageUrl(u)
+              )
+              .map((u: string) => u.trim())
+          )
+        )
       : [];
 
     const rawMetaImages: string[] = Array.isArray(meta.images)
-      ? meta.images.filter((u: any) => typeof u === 'string' && u.trim() && !isDefaultPlaceholderImageUrl(u))
+      ? Array.from(
+          new Set(
+            meta.images
+              .filter(
+                (u: any) =>
+                  typeof u === 'string' &&
+                  u.trim() &&
+                  !isDefaultPlaceholderImageUrl(u)
+              )
+              .map((u: string) => u.trim())
+          )
+        )
       : [];
 
     const rawPrimaryUrl =
@@ -846,12 +868,17 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? prod.image.trim()
         : '';
 
+    const hasExplicitImagesColumn = Array.isArray(prod.images);
+    const hasExplicitImageUrlColumn = typeof prod.image_url === 'string';
+
     const inlineJsonImages: string[] =
       rawImagesColumn.length > 0
         ? rawImagesColumn
         : rawPrimaryUrl
         ? [rawPrimaryUrl]
-        : rawMetaImages;
+        : !hasExplicitImagesColumn && !hasExplicitImageUrlColumn
+        ? rawMetaImages
+        : [];
 
     const detectedKeyNotes: string[] = [
       topArr[0] || 'Saffron',
@@ -2518,28 +2545,72 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const savedId = perfumeData.id?.trim() || `prod-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
-    // Find previous product record to detect replaced/deleted images and apply cache-busting on newly updated URLs
+    // 1. Read the product's previous image URL(s) from both local state and live Supabase row before overwriting
     const existingPerfume = allPerfumesAdminRef.current.find(
       (p) => p.id === savedId || (slug && p.slug === slug)
     );
-    const prevCustomImages: string[] = existingPerfume
-      ? Array.from(
-          new Set(
-            [
-              ...(Array.isArray(existingPerfume.images) ? existingPerfume.images : []),
-              existingPerfume.image_url || ''
-            ].filter(
-              (u) => typeof u === 'string' && u.trim().length > 0 && !isDefaultPlaceholderImageUrl(u)
-            )
-          )
+    const collectedPrevUrls: string[] = [];
+    if (existingPerfume) {
+      if (Array.isArray(existingPerfume.images)) {
+        collectedPrevUrls.push(...existingPerfume.images);
+      }
+      if (existingPerfume.image_url) {
+        collectedPrevUrls.push(existingPerfume.image_url);
+      }
+    }
+
+    if (perfumeData.id?.trim() || existingPerfume?.id) {
+      try {
+        const lookupId = perfumeData.id?.trim() || existingPerfume?.id || savedId;
+        const { data: livePrevRow } = await supabase
+          .from('products')
+          .select('id,images,image_url,description,metadata')
+          .eq('id', lookupId)
+          .maybeSingle();
+        if (livePrevRow) {
+          if (Array.isArray(livePrevRow.images)) {
+            for (const u of livePrevRow.images) {
+              if (typeof u === 'string') collectedPrevUrls.push(u);
+            }
+          }
+          if (typeof livePrevRow.image_url === 'string') {
+            collectedPrevUrls.push(livePrevRow.image_url);
+          }
+          const { meta: liveMeta } = unpackDescriptionAndMeta(
+            livePrevRow.description,
+            livePrevRow.metadata
+          );
+          if (Array.isArray(liveMeta?.images)) {
+            for (const u of liveMeta.images) {
+              if (typeof u === 'string') collectedPrevUrls.push(u);
+            }
+          }
+          if (typeof liveMeta?.image_url === 'string') {
+            collectedPrevUrls.push(liveMeta.image_url);
+          }
+        }
+      } catch {
+        // Proceed with cached previous URLs if pre-fetch lookup fails
+      }
+    }
+
+    const prevCustomImages: string[] = Array.from(
+      new Set(
+        collectedPrevUrls.filter(
+          (u) =>
+            typeof u === 'string' &&
+            u.trim().length > 0 &&
+            !isDefaultPlaceholderImageUrl(u)
         )
-      : [];
+      )
+    );
 
     const stripQuery = (u: string) => u.split('?')[0].split('#')[0].trim();
     const prevBaseUrls = new Set(prevCustomImages.map(stripQuery));
 
     const versionTs = Date.now();
     // Never allow raw data:image/ base64 strings into the products table — only short public Storage/HTTP(S) URLs
+    const seenActiveBaseUrls = new Set<string>();
     const activeImages: string[] = Array.isArray(perfumeData.images)
       ? perfumeData.images
           .filter(
@@ -2549,15 +2620,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               !isDataImageUri(img) &&
               !isDefaultPlaceholderImageUrl(img)
           )
-          .map((img) => {
+          .reduce<string[]>((acc, img) => {
             const cleanUrl = img.trim();
             const base = stripQuery(cleanUrl);
+            if (!base || seenActiveBaseUrls.has(base)) return acc;
+            seenActiveBaseUrls.add(base);
             // Apply cache-busting query only when an image URL is freshly uploaded or changed
-            if (!prevBaseUrls.has(base)) {
-              return appendImageCacheBuster(cleanUrl, versionTs);
-            }
-            return cleanUrl;
-          })
+            acc.push(!prevBaseUrls.has(base) ? appendImageCacheBuster(cleanUrl, versionTs) : cleanUrl);
+            return acc;
+          }, [])
       : [];
 
     const nextBaseUrls = new Set(activeImages.map(stripQuery));
@@ -2742,9 +2813,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         productId: savedId
       });
       if (safeStoragePathsToDelete.length > 0) {
-        void Promise.resolve(supabase.storage.from('product-images').remove(safeStoragePathsToDelete)).catch(
-          () => undefined
-        );
+        try {
+          await supabase.storage.from('product-images').remove(safeStoragePathsToDelete);
+        } catch {
+          // Non-blocking storage cleanup
+        }
       }
 
       // Immediately update in-memory product list and browser storage cache so new images show up right away
@@ -2823,15 +2896,44 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     try {
       const targetToDelete = allPerfumesAdminRef.current.find((p) => p.id === perfumeId);
-      const storagePathsToRemove = targetToDelete
-        ? Array.from(
-            new Set(
-              [...(targetToDelete.images || []), targetToDelete.image_url || '']
-                .map((u) => extractProductImagesStoragePath(u))
-                .filter((p): p is string => Boolean(p))
-            )
-          )
+      const deleteUrlPool: string[] = targetToDelete
+        ? [...(targetToDelete.images || []), targetToDelete.image_url || '']
         : [];
+      try {
+        const { data: liveRow } = await supabase
+          .from('products')
+          .select('images,image_url,description,metadata')
+          .eq('id', perfumeId)
+          .maybeSingle();
+        if (liveRow) {
+          if (Array.isArray(liveRow.images)) {
+            for (const u of liveRow.images) {
+              if (typeof u === 'string') deleteUrlPool.push(u);
+            }
+          }
+          if (typeof liveRow.image_url === 'string') {
+            deleteUrlPool.push(liveRow.image_url);
+          }
+          const { meta: liveMeta } = unpackDescriptionAndMeta(
+            liveRow.description,
+            liveRow.metadata
+          );
+          if (Array.isArray(liveMeta?.images)) {
+            for (const u of liveMeta.images) {
+              if (typeof u === 'string') deleteUrlPool.push(u);
+            }
+          }
+        }
+      } catch {
+        // Proceed with cached URLs
+      }
+      const storagePathsToRemove = Array.from(
+        new Set(
+          deleteUrlPool
+            .map((u) => extractProductImagesStoragePath(u))
+            .filter((p): p is string => Boolean(p))
+        )
+      );
 
       const { error } = await supabase.from('products').delete().eq('id', perfumeId);
       if (error) {
@@ -2846,9 +2948,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         productId: perfumeId
       });
       if (safeStoragePathsToRemove.length > 0) {
-        void Promise.resolve(supabase.storage.from('product-images').remove(safeStoragePathsToRemove)).catch(
-          () => undefined
-        );
+        try {
+          await supabase.storage.from('product-images').remove(safeStoragePathsToRemove);
+        } catch {
+          // Non-blocking storage cleanup
+        }
       }
 
       setSupabaseConnected(true);
