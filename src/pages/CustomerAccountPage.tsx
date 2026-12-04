@@ -14,10 +14,15 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { INDIAN_STATES } from '../data/storeDefaults';
+import {
+  INDIAN_STATES,
+  getCustomUploadedImages,
+  isDefaultPlaceholderImageUrl
+} from '../data/storeDefaults';
 import { ConfirmedOrder } from '../types/perfume';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
 import { CustomerAuthCard } from '../components/CustomerAuthCard';
+import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 
 export const CustomerAuthPage: React.FC = () => {
   const navigate = useNavigate();
@@ -48,6 +53,9 @@ export const CustomerAuthPage: React.FC = () => {
 export const CustomerAccountPage: React.FC = () => {
   const navigate = useNavigate();
   const {
+    perfumes,
+    allPerfumesAdmin,
+    isLoadingData,
     currentCustomer,
     logoutCustomer,
     saveCustomerAddress,
@@ -57,6 +65,8 @@ export const CustomerAccountPage: React.FC = () => {
   } = useStore();
 
   const [selectedReceiptOrder, setSelectedReceiptOrder] = useState<ConfirmedOrder | null>(null);
+  const [failedOrderImgUrls, setFailedOrderImgUrls] = useState<Record<string, boolean>>({});
+  const catalogPool = allPerfumesAdmin.length > 0 ? allPerfumesAdmin : perfumes;
   const [isEditingAddress, setIsEditingAddress] = useState(false);
   const [addressForm, setAddressForm] = useState({
     fullName: '',
@@ -471,24 +481,77 @@ export const CustomerAccountPage: React.FC = () => {
                           Ordered Perfumes
                         </p>
                         <div className="divide-y divide-[#E6DCB8] border border-[#E6DCB8] rounded bg-[#FAF9F6] px-4">
-                          {order.orderItems.map((item, idx) => (
-                            <div
-                              key={idx}
-                              className="py-2.5 flex items-center justify-between gap-4"
-                            >
-                              <div>
-                                <p className="font-serif-luxury text-base font-bold text-[#1A1513]">
-                                  {item.productTitle}
-                                </p>
-                                <p className="text-[#524E48]">
-                                  Size: <strong className="font-mono-tabular">{item.sizeMl}ml</strong> · Qty: {item.quantity}
-                                </p>
+                          {order.orderItems.map((item, idx) => {
+                            const liveProduct = catalogPool.find(
+                              (p) =>
+                                (item.productId &&
+                                  (p.id === item.productId || p.slug === item.productId)) ||
+                                (item.sku && p.variants.some((v) => v.sku === item.sku)) ||
+                                p.name.trim().toLowerCase() ===
+                                  item.productTitle.trim().toLowerCase()
+                            );
+                            const liveImgs = getCustomUploadedImages(liveProduct);
+                            const savedFallback =
+                              item.imageUrl && !isDefaultPlaceholderImageUrl(item.imageUrl)
+                                ? item.imageUrl
+                                : '';
+                            const orderItemImg = liveImgs[0] || savedFallback;
+                            const canShowOrderImg =
+                              Boolean(orderItemImg) && !failedOrderImgUrls[orderItemImg];
+
+                            return (
+                              <div
+                                key={idx}
+                                className="py-2.5 flex items-center justify-between gap-4"
+                              >
+                                <div className="flex items-center gap-3 min-w-0">
+                                  <div className="w-12 h-12 rounded overflow-hidden bg-[#F8F5EE] shrink-0 border border-[#E6DCB8]">
+                                    {canShowOrderImg ? (
+                                      <img
+                                        key={orderItemImg}
+                                        src={orderItemImg}
+                                        alt={item.productTitle}
+                                        width={48}
+                                        height={48}
+                                        loading="eager"
+                                        decoding="sync"
+                                        onError={() =>
+                                          setFailedOrderImgUrls((prev) => ({
+                                            ...prev,
+                                            [orderItemImg]: true
+                                          }))
+                                        }
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : isLoadingData && !orderItemImg ? (
+                                      <div className="w-full h-full bg-[#EFE8D5] animate-pulse" />
+                                    ) : (
+                                      <PerfumeBottleDisplay
+                                        perfumeName={item.productTitle}
+                                        sizeMl={item.sizeMl}
+                                        mainCategory={liveProduct?.mainCategory || 'Perfume'}
+                                        subCategory={liveProduct?.subCategory || liveProduct?.family}
+                                        productId={liveProduct?.id || item.productId}
+                                        keyNotes={liveProduct?.keyNotes}
+                                        compact
+                                      />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-serif-luxury text-base font-bold text-[#1A1513] truncate">
+                                      {item.productTitle}
+                                    </p>
+                                    <p className="text-[#524E48]">
+                                      Size: <strong className="font-mono-tabular">{item.sizeMl}ml</strong> · Qty: {item.quantity}
+                                    </p>
+                                  </div>
+                                </div>
+                                <span className="font-mono-tabular font-bold text-[#1A1513] shrink-0">
+                                  {formatINR(item.price * item.quantity)}
+                                </span>
                               </div>
-                              <span className="font-mono-tabular font-bold text-[#1A1513]">
-                                {formatINR(item.price * item.quantity)}
-                              </span>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
 

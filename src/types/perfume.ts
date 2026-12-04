@@ -176,6 +176,7 @@ export interface ConfirmedOrderItem {
   price: number;
   quantity: number;
   sku?: string;
+  imageUrl?: string;
 }
 
 export interface ConfirmedOrder {

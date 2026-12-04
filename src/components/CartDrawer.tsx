@@ -7,6 +7,9 @@ import { PerfumeBottleDisplay } from './PerfumeBottleDisplay';
 
 export const CartDrawer: React.FC = () => {
   const {
+    perfumes,
+    allPerfumesAdmin,
+    isLoadingData,
     cart,
     storeSettings,
     paymentSettings,
@@ -33,6 +36,8 @@ export const CartDrawer: React.FC = () => {
   const navigate = useNavigate();
 
   if (!isCartOpen) return null;
+
+  const catalogPool = allPerfumesAdmin.length > 0 ? allPerfumesAdmin : perfumes;
 
   const isOnlineDefault = paymentSettings?.enable_razorpay !== false;
   const shippingDisabledForDefault = isOnlineDefault
@@ -140,8 +145,15 @@ export const CartDrawer: React.FC = () => {
           <>
             <div className="flex-1 overflow-y-auto p-6 space-y-4">
               {cart.map((item) => {
-                const customImgs = getCustomUploadedImages(item.perfume);
-                const primaryCustomImg = customImgs[0];
+                const liveProduct = catalogPool.find(
+                  (p) =>
+                    p.id === item.perfume.id ||
+                    p.slug === item.perfume.slug ||
+                    (item.variant?.sku && p.variants.some((v) => v.sku === item.variant.sku))
+                );
+                const resolvedProduct = liveProduct || item.perfume;
+                const customImgs = getCustomUploadedImages(resolvedProduct);
+                const primaryCustomImg = customImgs[0] || '';
                 const showCustomImg =
                   Boolean(primaryCustomImg) && !failedImageUrls[primaryCustomImg];
                 return (
@@ -150,7 +162,7 @@ export const CartDrawer: React.FC = () => {
                   className="flex gap-4 p-3.5 rounded bg-white border border-[#E6DCB8] hover:border-[#C5A059] transition-colors luxury-shadow"
                 >
                   <Link
-                    to={`/product/${item.perfume.slug}`}
+                    to={`/product/${resolvedProduct.slug}`}
                     onClick={() => setIsCartOpen(false)}
                     className="w-20 h-24 rounded overflow-hidden shrink-0 bg-[#F8F5EE] border border-[#E6DCB8]"
                   >
@@ -158,7 +170,7 @@ export const CartDrawer: React.FC = () => {
                       <img
                         key={primaryCustomImg}
                         src={primaryCustomImg}
-                        alt={item.perfume.name}
+                        alt={resolvedProduct.name}
                         width={80}
                         height={96}
                         loading="eager"
@@ -171,14 +183,16 @@ export const CartDrawer: React.FC = () => {
                         }
                         className="w-full h-full object-cover"
                       />
+                    ) : isLoadingData && !primaryCustomImg ? (
+                      <div className="w-full h-full bg-[#EFE8D5] animate-pulse" />
                     ) : (
                       <PerfumeBottleDisplay
-                        perfumeName={item.perfume.name}
+                        perfumeName={resolvedProduct.name}
                         sizeMl={item.selectedSize}
-                        mainCategory={item.perfume.mainCategory}
-                        subCategory={item.perfume.subCategory || item.perfume.family}
-                        productId={item.perfume.id}
-                        keyNotes={item.perfume.keyNotes}
+                        mainCategory={resolvedProduct.mainCategory}
+                        subCategory={resolvedProduct.subCategory || resolvedProduct.family}
+                        productId={resolvedProduct.id}
+                        keyNotes={resolvedProduct.keyNotes}
                         compact
                       />
                     )}
@@ -188,11 +202,11 @@ export const CartDrawer: React.FC = () => {
                     <div>
                       <div className="flex items-start justify-between gap-2">
                         <Link
-                          to={`/product/${item.perfume.slug}`}
+                          to={`/product/${resolvedProduct.slug}`}
                           onClick={() => setIsCartOpen(false)}
                           className="font-serif-luxury text-lg font-bold text-[#1A1513] hover:text-[#9A752C] truncate transition-colors"
                         >
-                          {item.perfume.name}
+                          {resolvedProduct.name}
                         </Link>
                         <button
                           onClick={() => removeFromCart(item.perfume.id, item.selectedSize)}

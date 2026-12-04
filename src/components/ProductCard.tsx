@@ -31,7 +31,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
   const [selectedSize, setSelectedSize] = useState<BottleSize>(getInitialSize);
   const [justAdded, setJustAdded] = useState(false);
   const [customImgFailed, setCustomImgFailed] = useState(false);
-  const { addToCart, formatINR } = useStore();
+  const { addToCart, formatINR, isLoadingData } = useStore();
 
   const customImagesKey = customImages.join('|');
 
@@ -134,6 +134,8 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
               </span>
             )}
           </div>
+        ) : isLoadingData ? (
+          <div className="w-full h-full bg-[#EFE8D5] animate-pulse" />
         ) : (
           <PerfumeBottleDisplay
             perfumeName={perfume.name}

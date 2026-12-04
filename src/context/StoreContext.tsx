@@ -33,7 +33,8 @@ import {
   resolvePerfumeImageUrl,
   isDefaultPlaceholderImageUrl,
   extractProductImagesStoragePath,
-  appendImageCacheBuster
+  appendImageCacheBuster,
+  getCustomUploadedImages
 } from '../data/storeDefaults';
 import {
   supabase,
@@ -46,6 +47,7 @@ interface StoreContextType {
   perfumes: Perfume[];
   allPerfumesAdmin: Perfume[];
   isLoadingData: boolean;
+  isHeroReady: boolean;
   supabaseConnected: boolean;
   cloudSyncError: string | null;
   dbHealth: InitDatabaseResult | null;
@@ -103,7 +105,7 @@ interface StoreContextType {
   buildWhatsAppCartUrl: () => string;
   buildWhatsAppOrderConfirmUrl: (order: ConfirmedOrder) => string;
   // Admin CRUD & Auto-Init operations
-  refreshStoreData: () => Promise<void>;
+  refreshStoreData: (options?: { silent?: boolean; force?: boolean }) => Promise<void>;
   runDatabaseInitialization: (forceSeed?: boolean) => Promise<InitDatabaseResult>;
   savePerfumeAdmin: (
     perfumeData: Partial<Perfume> & { title?: string }
@@ -509,6 +511,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   });
 
   const [isLoadingData, setIsLoadingData] = useState<boolean>(!hasInitialCache);
+  const [isHeroReady, setIsHeroReady] = useState<boolean>(() =>
+    Boolean(initialSwr?.heroSpotlight?.headlineTitle)
+  );
   const [supabaseConnected, setSupabaseConnected] = useState<boolean>(hasInitialCache);
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
   const [dbHealth, setDbHealth] = useState<InitDatabaseResult | null>(null);
@@ -561,22 +566,38 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       let changed = false;
       const nextCart = prevCart.map((item) => {
         const live = allPerfumesAdmin.find(
-          (p) => p.id === item.perfume.id || p.slug === item.perfume.slug
+          (p) =>
+            p.id === item.perfume.id ||
+            p.slug === item.perfume.slug ||
+            (item.variant?.sku && p.variants.some((v) => v.sku === item.variant.sku))
         );
         if (!live) return item;
         const prevPrimary = item.perfume.images?.[0] || item.perfume.image_url || '';
         const livePrimary = live.images?.[0] || live.image_url || '';
-        const prevCount = item.perfume.images?.length || 0;
-        const liveCount = live.images?.length || 0;
-        if (prevPrimary !== livePrimary || prevCount !== liveCount || item.perfume.name !== live.name) {
+        const prevImagesKey = (item.perfume.images || []).join('|');
+        const liveImagesKey = (live.images || []).join('|');
+        const nextVariant =
+          live.variants.find((v) => v.size === item.selectedSize) ||
+          (item.variant?.sku ? live.variants.find((v) => v.sku === item.variant.sku) : undefined) ||
+          live.variants[0] ||
+          item.variant;
+        const variantChanged =
+          Boolean(nextVariant) &&
+          (nextVariant.price !== item.variant?.price ||
+            nextVariant.originalPrice !== item.variant?.originalPrice ||
+            nextVariant.stockQuantity !== item.variant?.stockQuantity);
+        if (
+          prevPrimary !== livePrimary ||
+          prevImagesKey !== liveImagesKey ||
+          item.perfume.name !== live.name ||
+          item.perfume.slug !== live.slug ||
+          variantChanged
+        ) {
           changed = true;
           return {
             ...item,
             perfume: live,
-            variant:
-              live.variants.find((v) => v.size === item.selectedSize) ||
-              live.variants[0] ||
-              item.variant
+            variant: nextVariant
           };
         }
         return item;
@@ -1059,6 +1080,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const preferMinimalProductsSelectRef = useRef<boolean>(false);
   const preferLegacySettingsSelectRef = useRef<boolean>(false);
   const preferMinimalCategoriesSelectRef = useRef<boolean>(false);
+  const inFlightRefreshRef = useRef<Promise<void> | null>(null);
 
   /**
    * Returns only the `product-images` storage paths that are no longer referenced
@@ -1098,7 +1120,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     []
   );
 
-  const refreshStoreData = useCallback(async (options?: { silent?: boolean }) => {
+  const refreshStoreData = useCallback(async (options?: { silent?: boolean; force?: boolean }) => {
+    if (!options?.force && inFlightRefreshRef.current) {
+      return inFlightRefreshRef.current;
+    }
+
+    const runRefresh = (async () => {
     const QUERY_TIMEOUT_MS = 12000;
     const hasCachedProducts =
       hasLoadedLiveOrCacheRef.current || allPerfumesAdminRef.current.length > 0;
@@ -1221,6 +1248,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!hasCachedProducts) {
           setAllPerfumesAdmin([]);
         }
+        setIsHeroReady(true);
         return;
       }
 
@@ -1275,74 +1303,79 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         fetchSettingsFast,
         QUERY_TIMEOUT_MS,
         'Fetch store_settings'
-      ).then(({ data, error }) => {
-        const settingsRows = data as any[] | null;
-        if (error || !Array.isArray(settingsRows) || settingsRows.length === 0) return;
-        catalogSeededInSettings = settingsRows.some(
-          (row: any) =>
-            (row?.key === 'catalog_seeded' &&
-              (row?.value === true || row?.value === 'true' || row?.value === 1)) ||
-            row?.catalog_seeded === true ||
-            row?.hero_spotlight?.catalog_seeded === true ||
-            row?.hero_spotlight?._catalog_seeded === true
-        );
+      )
+        .then(({ data, error }) => {
+          const settingsRows = data as any[] | null;
+          if (error || !Array.isArray(settingsRows) || settingsRows.length === 0) return;
+          catalogSeededInSettings = settingsRows.some(
+            (row: any) =>
+              (row?.key === 'catalog_seeded' &&
+                (row?.value === true || row?.value === 'true' || row?.value === 1)) ||
+              row?.catalog_seeded === true ||
+              row?.hero_spotlight?.catalog_seeded === true ||
+              row?.hero_spotlight?._catalog_seeded === true
+          );
 
-        const globalRow = settingsRows.find((r: any) => r?.key === 'global_settings');
-        const heroRow = settingsRows.find((r: any) => r?.key === 'hero_spotlight');
-        const paymentRow = settingsRows.find((r: any) => r?.key === 'payment_settings');
-        const legacyRow = settingsRows.find((r: any) => r?.id === 1);
+          const globalRow = settingsRows.find((r: any) => r?.key === 'global_settings');
+          const heroRow = settingsRows.find((r: any) => r?.key === 'hero_spotlight');
+          const paymentRow = settingsRows.find((r: any) => r?.key === 'payment_settings');
+          const legacyRow = settingsRows.find((r: any) => r?.id === 1);
 
-        const gsVal =
-          globalRow?.value && typeof globalRow.value === 'object'
-            ? globalRow.value
-            : legacyRow || null;
+          const gsVal =
+            globalRow?.value && typeof globalRow.value === 'object'
+              ? globalRow.value
+              : legacyRow || null;
 
-        if (gsVal) {
-          setStoreSettings({
-            id: Number(gsVal.id || 1),
-            store_name: gsVal.store_name || DEFAULT_STORE_SETTINGS.store_name,
-            whatsapp_number: gsVal.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
-            contact_email: gsVal.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
-            instagram_url: gsVal.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
-            free_shipping_threshold: Number(
-              gsVal.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold
-            ),
-            shipping_charge: Number(
-              gsVal.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
-            )
-          });
-        }
+          if (gsVal) {
+            setStoreSettings({
+              id: Number(gsVal.id || 1),
+              store_name: gsVal.store_name || DEFAULT_STORE_SETTINGS.store_name,
+              whatsapp_number: gsVal.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
+              contact_email: gsVal.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
+              instagram_url: gsVal.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
+              free_shipping_threshold: Number(
+                gsVal.free_shipping_threshold ?? DEFAULT_STORE_SETTINGS.free_shipping_threshold
+              ),
+              shipping_charge: Number(
+                gsVal.shipping_charge ?? DEFAULT_STORE_SETTINGS.shipping_charge
+              )
+            });
+          }
 
-        const psVal =
-          paymentRow?.value && typeof paymentRow.value === 'object'
-            ? paymentRow.value
-            : gsVal?.payment_settings && typeof gsVal.payment_settings === 'object'
-            ? gsVal.payment_settings
-            : null;
+          const psVal =
+            paymentRow?.value && typeof paymentRow.value === 'object'
+              ? paymentRow.value
+              : gsVal?.payment_settings && typeof gsVal.payment_settings === 'object'
+              ? gsVal.payment_settings
+              : null;
 
-        if (psVal) {
-          const cleanKey =
-            String(psVal.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
-            DEFAULT_PAYMENT_SETTINGS.razorpay_key_id;
-          setPaymentSettings({
-            razorpay_key_id: cleanKey,
-            enable_razorpay: psVal.enable_razorpay !== false,
-            enable_cod: psVal.enable_cod !== false
-          });
-        }
+          if (psVal) {
+            const cleanKey =
+              String(psVal.razorpay_key_id || '').replace(/\s+/g, '').trim() ||
+              DEFAULT_PAYMENT_SETTINGS.razorpay_key_id;
+            setPaymentSettings({
+              razorpay_key_id: cleanKey,
+              enable_razorpay: psVal.enable_razorpay !== false,
+              enable_cod: psVal.enable_cod !== false
+            });
+          }
 
-        const hsVal =
-          heroRow?.value && typeof heroRow.value === 'object'
-            ? heroRow.value
-            : legacyRow?.hero_spotlight && typeof legacyRow.hero_spotlight === 'object'
-            ? legacyRow.hero_spotlight
-            : null;
+          const hsVal =
+            heroRow?.value && typeof heroRow.value === 'object'
+              ? heroRow.value
+              : legacyRow?.hero_spotlight && typeof legacyRow.hero_spotlight === 'object'
+              ? legacyRow.hero_spotlight
+              : null;
 
-        if (hsVal && hsVal.headlineTitle) {
-          setHeroSpotlight(sanitizeCachedHeroSpotlight(hsVal));
-        }
-        shouldPersistSwrRef.current = true;
-      });
+          if (hsVal && hsVal.headlineTitle) {
+            setHeroSpotlight(sanitizeCachedHeroSpotlight(hsVal));
+          }
+          shouldPersistSwrRef.current = true;
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          setIsHeroReady(true);
+        });
 
       const shippingPaymentTask = withAbortTimeout(
         (signal) =>
@@ -1514,16 +1547,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           const mappedCloudOrders: ConfirmedOrder[] = ordersSettled.value.data.map(
             (o: any): ConfirmedOrder => {
               const rawItems = Array.isArray(o.items) ? o.items : [];
-              const mappedItems = rawItems.map((item: any) => ({
-                id: item.id,
-                productId: item.productId || item.product_id || '',
-                variantId: item.variantId || item.variant_id || '',
-                productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
-                sizeMl: Number(item.sizeMl || item.size_ml || 50),
-                price: Number(item.price || 0),
-                quantity: Number(item.quantity || 1),
-                sku: item.sku || ''
-              }));
+              const mappedItems = rawItems.map((item: any) => {
+                const rawItemImg = typeof (item.imageUrl || item.image_url || item.image) === 'string'
+                  ? String(item.imageUrl || item.image_url || item.image).trim()
+                  : '';
+                const cleanItemImg =
+                  rawItemImg && !isDataImageUri(rawItemImg) && !isDefaultPlaceholderImageUrl(rawItemImg)
+                    ? rawItemImg
+                    : '';
+                return {
+                  id: item.id,
+                  productId: item.productId || item.product_id || '',
+                  variantId: item.variantId || item.variant_id || '',
+                  productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
+                  sizeMl: Number(item.sizeMl || item.size_ml || 50),
+                  price: Number(item.price || 0),
+                  quantity: Number(item.quantity || 1),
+                  sku: item.sku || '',
+                  imageUrl: cleanItemImg || undefined
+                };
+              });
 
               return {
                 id: String(o.id),
@@ -1658,7 +1701,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setCloudSyncError(msg);
       }
     } finally {
+      setIsHeroReady(true);
       setIsLoadingData(false);
+    }
+    })();
+
+    inFlightRefreshRef.current = runRefresh;
+    try {
+      await runRefresh;
+    } finally {
+      if (inFlightRefreshRef.current === runRefresh) {
+        inFlightRefreshRef.current = null;
+      }
     }
   }, []);
 
@@ -1967,15 +2021,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const insertedOrderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const orderNumber = `AZ-${Math.floor(100000 + Math.random() * 900000)}`;
 
-    const orderItemsPayload = cart.map((item) => ({
-      productId: item.perfume.id,
-      variantId: item.variant.id,
-      productTitle: item.perfume.name,
-      sizeMl: item.variant.sizeMl || parseInt(item.selectedSize, 10) || 50,
-      price: item.variant.price,
-      quantity: item.quantity,
-      sku: item.variant.sku
-    }));
+    const orderItemsPayload = cart.map((item) => {
+      const liveProduct = allPerfumesAdminRef.current.find(
+        (p) =>
+          p.id === item.perfume.id ||
+          p.slug === item.perfume.slug ||
+          (item.variant?.sku && p.variants.some((v) => v.sku === item.variant.sku))
+      );
+      const liveCustomImgs = getCustomUploadedImages(liveProduct || item.perfume);
+      const itemImg = liveCustomImgs[0] || '';
+      return {
+        productId: item.perfume.id,
+        variantId: item.variant.id,
+        productTitle: item.perfume.name,
+        sizeMl: item.variant.sizeMl || parseInt(item.selectedSize, 10) || 50,
+        price: item.variant.price,
+        quantity: item.quantity,
+        sku: item.variant.sku,
+        imageUrl: itemImg && !isDataImageUri(itemImg) ? itemImg : undefined
+      };
+    });
 
     const cleanEmail = (
       address.email ||
@@ -2171,16 +2236,26 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     overridePaymentId?: string
   ): ConfirmedOrder => {
     const rawItems = Array.isArray(orderRow.items) ? orderRow.items : [];
-    const mappedItems = rawItems.map((item: any) => ({
-      id: item.id,
-      productId: item.productId || item.product_id || '',
-      variantId: item.variantId || item.variant_id || '',
-      productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
-      sizeMl: Number(item.sizeMl || item.size_ml || 50),
-      price: Number(item.price || 0),
-      quantity: Number(item.quantity || 1),
-      sku: item.sku || ''
-    }));
+    const mappedItems = rawItems.map((item: any) => {
+      const rawItemImg = typeof (item.imageUrl || item.image_url || item.image) === 'string'
+        ? String(item.imageUrl || item.image_url || item.image).trim()
+        : '';
+      const cleanItemImg =
+        rawItemImg && !isDataImageUri(rawItemImg) && !isDefaultPlaceholderImageUrl(rawItemImg)
+          ? rawItemImg
+          : '';
+      return {
+        id: item.id,
+        productId: item.productId || item.product_id || '',
+        variantId: item.variantId || item.variant_id || '',
+        productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
+        sizeMl: Number(item.sizeMl || item.size_ml || 50),
+        price: Number(item.price || 0),
+        quantity: Number(item.quantity || 1),
+        sku: item.sku || '',
+        imageUrl: cleanItemImg || undefined
+      };
+    });
 
     return {
       id: String(orderRow.id),
@@ -4142,21 +4217,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       `cat-${cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
     const prevCat = homepageCategoriesRef.current.find((c) => c.id === catId);
     const stripQuery = (u: string) => u.split('?')[0].split('#')[0].trim();
+
+    let liveDbOldCatUrl = '';
+    try {
+      const { data: existingCatRow } = await supabase
+        .from('categories')
+        .select('id,image_url')
+        .eq('id', catId)
+        .maybeSingle();
+      if (existingCatRow && typeof existingCatRow.image_url === 'string') {
+        liveDbOldCatUrl = existingCatRow.image_url.trim();
+      }
+    } catch {
+      // Fallback to in-memory ref
+    }
+
     const rawNextUrl = (catInput.imageUrl || '').trim();
     const cleanNextUrl =
       rawNextUrl && !isDataImageUri(rawNextUrl) && !isDefaultPlaceholderImageUrl(rawNextUrl)
         ? rawNextUrl
         : '';
-    const prevUrl = prevCat?.imageUrl?.trim() || '';
+    const prevUrl = prevCat?.imageUrl?.trim() || liveDbOldCatUrl || '';
     const imageUrlChanged = Boolean(cleanNextUrl && stripQuery(cleanNextUrl) !== stripQuery(prevUrl));
     const finalImageUrl = imageUrlChanged
       ? appendImageCacheBuster(cleanNextUrl, Date.now())
       : cleanNextUrl;
 
-    const oldStoragePath =
-      prevUrl && stripQuery(prevUrl) !== stripQuery(finalImageUrl)
-        ? extractProductImagesStoragePath(prevUrl)
-        : null;
+    const candidateOldUrls = Array.from(
+      new Set([prevCat?.imageUrl?.trim() || '', liveDbOldCatUrl].filter(Boolean))
+    );
+    const candidateOldStoragePaths = candidateOldUrls
+      .filter((u) => !finalImageUrl || stripQuery(u) !== stripQuery(finalImageUrl))
+      .map((u) => extractProductImagesStoragePath(u))
+      .filter((p): p is string => Boolean(p));
 
     const newCat: HomepageCategoryItem = {
       id: catId,
@@ -4214,12 +4307,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
-      if (oldStoragePath) {
-        const safePaths = filterUnusedProductImagePaths([oldStoragePath], { categoryId: catId });
+      if (candidateOldStoragePaths.length > 0) {
+        const safePaths = filterUnusedProductImagePaths(candidateOldStoragePaths, {
+          categoryId: catId
+        });
         if (safePaths.length > 0) {
-          void Promise.resolve(supabase.storage.from('product-images').remove(safePaths)).catch(
-            () => undefined
-          );
+          try {
+            await supabase.storage.from('product-images').remove(safePaths);
+          } catch {
+            // Non-blocking storage cleanup
+          }
         }
       }
 
@@ -4263,9 +4360,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     try {
       const targetCat = homepageCategoriesRef.current.find((c) => c.id === catId);
-      const oldStoragePath = targetCat?.imageUrl
-        ? extractProductImagesStoragePath(targetCat.imageUrl)
-        : null;
+      let liveDbCatUrl = '';
+      try {
+        const { data: existingCatRow } = await supabase
+          .from('categories')
+          .select('id,image_url')
+          .eq('id', catId)
+          .maybeSingle();
+        if (existingCatRow && typeof existingCatRow.image_url === 'string') {
+          liveDbCatUrl = existingCatRow.image_url.trim();
+        }
+      } catch {
+        // Fallback to in-memory ref
+      }
+
+      const candidateOldStoragePaths = Array.from(
+        new Set(
+          [targetCat?.imageUrl || '', liveDbCatUrl]
+            .map((u) => extractProductImagesStoragePath(u))
+            .filter((p): p is string => Boolean(p))
+        )
+      );
 
       const { error } = await supabase.from('categories').delete().eq('id', catId);
       if (error) {
@@ -4278,12 +4393,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
-      if (oldStoragePath) {
-        const safePaths = filterUnusedProductImagePaths([oldStoragePath], { categoryId: catId });
+      if (candidateOldStoragePaths.length > 0) {
+        const safePaths = filterUnusedProductImagePaths(candidateOldStoragePaths, {
+          categoryId: catId
+        });
         if (safePaths.length > 0) {
-          void Promise.resolve(supabase.storage.from('product-images').remove(safePaths)).catch(
-            () => undefined
-          );
+          try {
+            await supabase.storage.from('product-images').remove(safePaths);
+          } catch {
+            // Non-blocking storage cleanup
+          }
         }
       }
 
@@ -4321,7 +4440,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     config: HeroSpotlightConfig
   ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
     const stripQuery = (u: string) => u.split('?')[0].split('#')[0].trim();
-    const prevHeroUrl = heroSpotlightRef.current?.customImageUrl?.trim() || '';
+    let liveDbHeroUrl = '';
+    try {
+      const { data: existingHeroRow } = await supabase
+        .from('store_settings')
+        .select('key,value')
+        .eq('key', 'hero_spotlight')
+        .maybeSingle();
+      if (
+        existingHeroRow?.value &&
+        typeof existingHeroRow.value === 'object' &&
+        typeof existingHeroRow.value.customImageUrl === 'string'
+      ) {
+        liveDbHeroUrl = existingHeroRow.value.customImageUrl.trim();
+      }
+    } catch {
+      // Fallback to in-memory ref
+    }
+
+    const prevHeroUrl = heroSpotlightRef.current?.customImageUrl?.trim() || liveDbHeroUrl || '';
     const rawNextUrl = (config.customImageUrl || '').trim();
     const cleanNextUrl =
       rawNextUrl && !isDataImageUri(rawNextUrl) && !isDefaultPlaceholderImageUrl(rawNextUrl)
@@ -4332,10 +4469,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       ? appendImageCacheBuster(cleanNextUrl, Date.now())
       : cleanNextUrl;
 
-    const oldStoragePath =
-      prevHeroUrl && stripQuery(prevHeroUrl) !== stripQuery(finalHeroUrl)
-        ? extractProductImagesStoragePath(prevHeroUrl)
-        : null;
+    const candidateOldStoragePaths = Array.from(
+      new Set([heroSpotlightRef.current?.customImageUrl?.trim() || '', liveDbHeroUrl].filter(Boolean))
+    )
+      .filter((u) => !finalHeroUrl || stripQuery(u) !== stripQuery(finalHeroUrl))
+      .map((u) => extractProductImagesStoragePath(u))
+      .filter((p): p is string => Boolean(p));
 
     const normalized: HeroSpotlightConfig = {
       productId: config.productId || 'azhar-39',
@@ -4383,12 +4522,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         };
       }
 
-      if (oldStoragePath) {
-        const safePaths = filterUnusedProductImagePaths([oldStoragePath], { hero: true });
+      if (candidateOldStoragePaths.length > 0) {
+        const safePaths = filterUnusedProductImagePaths(candidateOldStoragePaths, { hero: true });
         if (safePaths.length > 0) {
-          void Promise.resolve(supabase.storage.from('product-images').remove(safePaths)).catch(
-            () => undefined
-          );
+          try {
+            await supabase.storage.from('product-images').remove(safePaths);
+          } catch {
+            // Non-blocking storage cleanup
+          }
         }
       }
 
@@ -4543,6 +4684,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         perfumes,
         allPerfumesAdmin,
         isLoadingData,
+        isHeroReady,
         supabaseConnected,
         cloudSyncError,
         dbHealth,

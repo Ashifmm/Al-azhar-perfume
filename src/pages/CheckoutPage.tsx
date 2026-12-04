@@ -15,7 +15,11 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
-import { INDIAN_STATES } from '../data/storeDefaults';
+import {
+  INDIAN_STATES,
+  getCustomUploadedImages,
+  isDefaultPlaceholderImageUrl
+} from '../data/storeDefaults';
 import { ShippingAddress, ConfirmedOrder, PaymentMethodType } from '../types/perfume';
 import { PerfumeBottleDisplay } from '../components/PerfumeBottleDisplay';
 import { OrderReceiptModal } from '../components/OrderReceiptModal';
@@ -28,6 +32,9 @@ export const CheckoutPage: React.FC = () => {
   const submitLockRef = useRef<boolean>(false);
 
   const {
+    perfumes,
+    allPerfumesAdmin,
+    isLoadingData,
     cart,
     subtotal,
     discountAmount,
@@ -84,6 +91,9 @@ export const CheckoutPage: React.FC = () => {
   const [retryCounter, setRetryCounter] = useState(0);
   const [confirmedOrderState, setConfirmedOrderState] = useState<ConfirmedOrder | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [failedSummaryImgUrls, setFailedSummaryImgUrls] = useState<Record<string, boolean>>({});
+
+  const catalogPool = allPerfumesAdmin.length > 0 ? allPerfumesAdmin : perfumes;
 
   // Keep latest callbacks in refs so StoreContext background refreshes never abort in-flight payment verification
   const confirmPaymentRef = useRef(confirmRazorpayOrderPayment);
@@ -740,26 +750,77 @@ export const CheckoutPage: React.FC = () => {
               Itemized Vault Receipt
             </h2>
             <div className="divide-y divide-[#E6DCB8] border-t border-b border-[#E6DCB8]">
-              {confirmedOrderState.orderItems.map((item, idx) => (
-                <div
-                  key={idx}
-                  className="py-3 flex items-center justify-between text-xs"
-                >
-                  <div>
-                    <p className="text-sm font-semibold text-[#1A1513]">
-                      {item.productTitle} ({item.sizeMl}ml) × {item.quantity}
-                    </p>
-                    {item.sku && (
-                      <p className="text-[#524E48] font-mono-tabular">
-                        SKU: {item.sku}
-                      </p>
-                    )}
+              {confirmedOrderState.orderItems.map((item, idx) => {
+                const liveProduct = catalogPool.find(
+                  (p) =>
+                    (item.productId && (p.id === item.productId || p.slug === item.productId)) ||
+                    (item.sku && p.variants.some((v) => v.sku === item.sku)) ||
+                    p.name.trim().toLowerCase() === item.productTitle.trim().toLowerCase()
+                );
+                const liveImgs = getCustomUploadedImages(liveProduct);
+                const savedFallback =
+                  item.imageUrl && !isDefaultPlaceholderImageUrl(item.imageUrl)
+                    ? item.imageUrl
+                    : '';
+                const receiptImg = liveImgs[0] || savedFallback;
+                const canShowReceiptImg =
+                  Boolean(receiptImg) && !failedSummaryImgUrls[receiptImg];
+
+                return (
+                  <div
+                    key={idx}
+                    className="py-3 flex items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-12 h-12 rounded overflow-hidden bg-[#F8F5EE] shrink-0 border border-[#E6DCB8]">
+                        {canShowReceiptImg ? (
+                          <img
+                            key={receiptImg}
+                            src={receiptImg}
+                            alt={item.productTitle}
+                            width={48}
+                            height={48}
+                            loading="eager"
+                            decoding="sync"
+                            onError={() =>
+                              setFailedSummaryImgUrls((prev) => ({
+                                ...prev,
+                                [receiptImg]: true
+                              }))
+                            }
+                            className="w-full h-full object-cover"
+                          />
+                        ) : isLoadingData && !receiptImg ? (
+                          <div className="w-full h-full bg-[#EFE8D5] animate-pulse" />
+                        ) : (
+                          <PerfumeBottleDisplay
+                            perfumeName={item.productTitle}
+                            sizeMl={item.sizeMl}
+                            mainCategory={liveProduct?.mainCategory || 'Perfume'}
+                            subCategory={liveProduct?.subCategory || liveProduct?.family}
+                            productId={liveProduct?.id || item.productId}
+                            keyNotes={liveProduct?.keyNotes}
+                            compact
+                          />
+                        )}
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#1A1513] truncate">
+                          {item.productTitle} ({item.sizeMl}ml) × {item.quantity}
+                        </p>
+                        {item.sku && (
+                          <p className="text-[#524E48] font-mono-tabular">
+                            SKU: {item.sku}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <span className="font-mono-tabular text-[#9A752C] font-bold shrink-0">
+                      {formatINR(item.price * item.quantity)}
+                    </span>
                   </div>
-                  <span className="font-mono-tabular text-[#9A752C] font-bold">
-                    {formatINR(item.price * item.quantity)}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -1179,36 +1240,70 @@ export const CheckoutPage: React.FC = () => {
             </h2>
 
             <div className="space-y-4 max-h-80 overflow-y-auto pr-1">
-              {cart.map((item) => (
-                <div
-                  key={`${item.perfume.id}-${item.selectedSize}`}
-                  className="flex items-center gap-3.5"
-                >
-                  <div className="w-16 h-16 rounded overflow-hidden bg-[#F8F5EE] shrink-0 border border-[#E6DCB8]">
-                    <PerfumeBottleDisplay
-                      perfumeName={item.perfume.name}
-                      sizeMl={item.selectedSize}
-                      mainCategory={item.perfume.mainCategory}
-                      subCategory={item.perfume.subCategory || item.perfume.family}
-                      productId={item.perfume.id}
-                      keyNotes={item.perfume.keyNotes}
-                      compact
-                    />
+              {cart.map((item) => {
+                const liveProduct = catalogPool.find(
+                  (p) =>
+                    p.id === item.perfume.id ||
+                    p.slug === item.perfume.slug ||
+                    (item.variant?.sku && p.variants.some((v) => v.sku === item.variant.sku))
+                );
+                const resolvedProduct = liveProduct || item.perfume;
+                const customImgs = getCustomUploadedImages(resolvedProduct);
+                const primaryImg = customImgs[0] || '';
+                const canShowImg = Boolean(primaryImg) && !failedSummaryImgUrls[primaryImg];
+
+                return (
+                  <div
+                    key={`${item.perfume.id}-${item.selectedSize}`}
+                    className="flex items-center gap-3.5"
+                  >
+                    <div className="w-16 h-16 rounded overflow-hidden bg-[#F8F5EE] shrink-0 border border-[#E6DCB8]">
+                      {canShowImg ? (
+                        <img
+                          key={primaryImg}
+                          src={primaryImg}
+                          alt={resolvedProduct.name}
+                          width={64}
+                          height={64}
+                          loading="eager"
+                          decoding="sync"
+                          onError={() =>
+                            setFailedSummaryImgUrls((prev) => ({
+                              ...prev,
+                              [primaryImg]: true
+                            }))
+                          }
+                          className="w-full h-full object-cover"
+                        />
+                      ) : isLoadingData && !primaryImg ? (
+                        <div className="w-full h-full bg-[#EFE8D5] animate-pulse" />
+                      ) : (
+                        <PerfumeBottleDisplay
+                          perfumeName={resolvedProduct.name}
+                          sizeMl={item.selectedSize}
+                          mainCategory={resolvedProduct.mainCategory}
+                          subCategory={resolvedProduct.subCategory || resolvedProduct.family}
+                          productId={resolvedProduct.id}
+                          keyNotes={resolvedProduct.keyNotes}
+                          compact
+                        />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-serif-luxury text-base font-bold text-[#1A1513] truncate">
+                        {resolvedProduct.name}
+                      </p>
+                      <p className="text-xs text-[#524E48]">
+                        {item.selectedSize} · Qty: {item.quantity} ·{' '}
+                        <span className="font-mono-tabular">{item.variant.sku}</span>
+                      </p>
+                    </div>
+                    <span className="font-mono-tabular text-sm text-[#1A1513] font-bold">
+                      {formatINR(item.variant.price * item.quantity)}
+                    </span>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-serif-luxury text-base font-bold text-[#1A1513] truncate">
-                      {item.perfume.name}
-                    </p>
-                    <p className="text-xs text-[#524E48]">
-                      {item.selectedSize} · Qty: {item.quantity} ·{' '}
-                      <span className="font-mono-tabular">{item.variant.sku}</span>
-                    </p>
-                  </div>
-                  <span className="font-mono-tabular text-sm text-[#1A1513] font-bold">
-                    {formatINR(item.variant.price * item.quantity)}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
 
             {/* Coupon Code Box */}

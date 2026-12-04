@@ -57,6 +57,7 @@ export const HomePage: React.FC = () => {
     heroSpotlight,
     storeSettings,
     isLoadingData,
+    isHeroReady,
     cloudSyncError,
     refreshStoreData,
     getFormattedWhatsAppNumber,
@@ -414,6 +415,7 @@ export const HomePage: React.FC = () => {
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF7F2]">
                   {heroResolvedImage && !heroImgFailed ? (
                     <img
+                      key={heroResolvedImage}
                       src={heroResolvedImage}
                       alt={heroSpotlight.headlineTitle}
                       width={340}
@@ -424,7 +426,7 @@ export const HomePage: React.FC = () => {
                       onError={() => setHeroImgFailed(true)}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                     />
-                  ) : isLoadingData ? (
+                  ) : isLoadingData || !isHeroReady ? (
                     <div
                       aria-label="Loading featured fragrance"
                       className="w-full h-full bg-[#EFE8D5] animate-pulse"
@@ -557,6 +559,7 @@ export const HomePage: React.FC = () => {
                               <div className="w-full h-full rounded-full overflow-hidden bg-[#FAF7F2]">
                                 {canShowCatImg ? (
                                   <img
+                                    key={resolvedCatImg}
                                     src={resolvedCatImg}
                                     alt={cat.name}
                                     width={130}
