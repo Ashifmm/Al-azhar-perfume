@@ -9,7 +9,6 @@ import {
   Sparkles,
   ShieldCheck
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import {
   HERITAGE_IMAGE,
   TESTIMONIALS,
@@ -58,6 +57,7 @@ export const HomePage: React.FC = () => {
     storeSettings,
     isLoadingData,
     isHeroReady,
+    isCategoriesReady,
     cloudSyncError,
     refreshStoreData,
     getFormattedWhatsAppNumber,
@@ -156,16 +156,19 @@ export const HomePage: React.FC = () => {
   const [heroImgFailed, setHeroImgFailed] = useState(false);
   const [failedCatUrls, setFailedCatUrls] = useState<Record<string, boolean>>({});
 
-  // Resolve custom uploaded photo for the Hero Spotlight product (if admin uploaded one or set customImageUrl)
+  // Resolve custom uploaded photo for the Hero Spotlight product ONLY after hero settings are ready
   const heroLinkedProduct = useMemo(
     () =>
-      perfumes.find(
-        (p) => p.id === heroSpotlight.productId || p.slug === heroSpotlight.productSlug
-      ),
-    [perfumes, heroSpotlight.productId, heroSpotlight.productSlug]
+      isHeroReady && (heroSpotlight.productId || heroSpotlight.productSlug)
+        ? perfumes.find(
+            (p) => p.id === heroSpotlight.productId || p.slug === heroSpotlight.productSlug
+          )
+        : undefined,
+    [isHeroReady, perfumes, heroSpotlight.productId, heroSpotlight.productSlug]
   );
 
   const heroResolvedImage = useMemo(() => {
+    if (!isHeroReady) return '';
     if (
       heroSpotlight.customImageUrl &&
       heroSpotlight.customImageUrl.trim() &&
@@ -175,7 +178,7 @@ export const HomePage: React.FC = () => {
     }
     const customProdImgs = getCustomUploadedImages(heroLinkedProduct);
     return customProdImgs.length > 0 ? customProdImgs[0] : '';
-  }, [heroSpotlight.customImageUrl, heroLinkedProduct]);
+  }, [isHeroReady, heroSpotlight.customImageUrl, heroLinkedProduct]);
 
   React.useEffect(() => {
     setHeroImgFailed(false);
@@ -351,12 +354,7 @@ export const HomePage: React.FC = () => {
           </div>
 
           {/* MIDDLE: Metallic Shimmer Gold Title + Filigree "Haute Parfumerie & Pure Royal Attars" Tag */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-            className="space-y-2.5 sm:space-y-3.5 px-2"
-          >
+          <div className="space-y-2.5 sm:space-y-3.5 px-2">
             <h1
               className="font-serif-luxury font-bold uppercase tracking-[0.2em] sm:tracking-[0.25em] leading-[1.12] gold-shimmer-title pl-[0.2em] sm:pl-[0.25em]"
               style={{ fontSize: 'clamp(1.75rem, 5.2vw, 3.85rem)' }}
@@ -378,13 +376,10 @@ export const HomePage: React.FC = () => {
               </span>
               <span className="h-px w-6 sm:w-20 bg-gradient-to-l from-transparent via-[#C5A059] to-[#D4AF37] shrink-0" />
             </div>
-          </motion.div>
+          </div>
 
           {/* INTERACTIVE 3D-STYLED FLOATING CRYSTAL FLACON SHOWCASE CARD (2 Non-Overlapping Flex Blocks) */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: 14 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+          <div
             className="my-6 sm:my-8 w-full flex flex-col items-center"
             style={{ perspective: '1100px' }}
           >
@@ -408,16 +403,16 @@ export const HomePage: React.FC = () => {
 
               {/* Two-Block Vertical Flex Structure: 1. Bottle Image Area + 2. Product Info Footer */}
               <Link
-                to={heroSpotlight.targetLink || '/product/imperial-oud'}
+                to={isHeroReady && heroSpotlight.targetLink ? heroSpotlight.targetLink : '/shop'}
                 className="flex flex-col w-full rounded-xl overflow-hidden border border-[#E6DCB8] bg-white"
               >
                 {/* Block 1: Bottle Image Stage with Single Top Pill */}
                 <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#FAF7F2]">
-                  {heroResolvedImage && !heroImgFailed ? (
+                  {isHeroReady && heroResolvedImage && !heroImgFailed ? (
                     <img
                       key={heroResolvedImage}
                       src={heroResolvedImage}
-                      alt={heroSpotlight.headlineTitle}
+                      alt={heroSpotlight.headlineTitle || 'Featured Fragrance'}
                       width={340}
                       height={255}
                       loading="eager"
@@ -426,14 +421,14 @@ export const HomePage: React.FC = () => {
                       onError={() => setHeroImgFailed(true)}
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                     />
-                  ) : isLoadingData || !isHeroReady ? (
+                  ) : !isHeroReady || (!heroSpotlight.customImageUrl && isLoadingData) ? (
                     <div
                       aria-label="Loading featured fragrance"
                       className="w-full h-full bg-[#EFE8D5] animate-pulse"
                     />
                   ) : (
                     <PerfumeBottleDisplay
-                      perfumeName={heroSpotlight.headlineTitle}
+                      perfumeName={heroSpotlight.headlineTitle || 'AL AZHAR'}
                       sizeMl={heroSpotlight.sizeMl || 50}
                       mainCategory={heroSpotlight.mainCategory}
                       subCategory={heroLinkedProduct?.subCategory || heroSpotlight.subtitleNotes}
@@ -445,7 +440,7 @@ export const HomePage: React.FC = () => {
                     />
                   )}
 
-                  {heroSpotlight.topBadgeText && (
+                  {isHeroReady && heroSpotlight.topBadgeText && (
                     <span className="absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#D4AF37] via-[#FFF2C2] to-[#C5A059] text-[#1A1513] text-[9.5px] font-bold uppercase tracking-widest shadow-xs border border-[#C5A059]/60">
                       {heroSpotlight.topBadgeText}
                     </span>
@@ -453,25 +448,35 @@ export const HomePage: React.FC = () => {
                 </div>
 
                 {/* Block 2: Solid/Frosted Warm Ivory Product Info Footer Bar (Zero Collision) */}
-                <div className="p-4 bg-[#FAF9F6]/95 backdrop-blur-xs border-t border-[#E6DCB8] flex items-center justify-between gap-3 text-left">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-serif-luxury text-lg sm:text-xl font-bold text-[#1A1513] leading-snug truncate group-hover:text-[#9A752C] transition-colors">
-                      {heroSpotlight.headlineTitle}
-                    </p>
-                    <p className="text-[10.5px] sm:text-[11px] font-semibold text-[#7A591E] tracking-wider uppercase leading-snug mt-0.5 truncate">
-                      {heroSpotlight.subtitleNotes}
-                    </p>
+                {!isHeroReady || !heroSpotlight.headlineTitle ? (
+                  <div className="p-4 bg-[#FAF9F6]/95 backdrop-blur-xs border-t border-[#E6DCB8] flex items-center justify-between gap-3 text-left">
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="h-5 w-36 rounded bg-[#EFE8D5] animate-pulse" />
+                      <div className="h-3 w-28 rounded bg-[#F5EFE2] animate-pulse" />
+                    </div>
+                    <div className="shrink-0 w-20 h-11 rounded-lg bg-[#EFE8D5] animate-pulse" />
                   </div>
+                ) : (
+                  <div className="p-4 bg-[#FAF9F6]/95 backdrop-blur-xs border-t border-[#E6DCB8] flex items-center justify-between gap-3 text-left">
+                    <div className="min-w-0 flex-1">
+                      <p className="font-serif-luxury text-lg sm:text-xl font-bold text-[#1A1513] leading-snug truncate group-hover:text-[#9A752C] transition-colors">
+                        {heroSpotlight.headlineTitle}
+                      </p>
+                      <p className="text-[10.5px] sm:text-[11px] font-semibold text-[#7A591E] tracking-wider uppercase leading-snug mt-0.5 truncate">
+                        {heroSpotlight.subtitleNotes}
+                      </p>
+                    </div>
 
-                  <div className="shrink-0 text-right bg-white border border-[#C5A059]/75 rounded-lg px-2.5 py-1.5 shadow-2xs">
-                    <span className="block text-[9px] font-semibold uppercase tracking-widest text-[#9A752C] leading-none">
-                      {heroSpotlight.sizePillLabel}
-                    </span>
-                    <span className="font-mono-tabular text-sm sm:text-base font-bold text-[#1A1513] leading-tight mt-0.5 block">
-                      {formatINR(heroSpotlight.priceDisplay)}
-                    </span>
+                    <div className="shrink-0 text-right bg-white border border-[#C5A059]/75 rounded-lg px-2.5 py-1.5 shadow-2xs">
+                      <span className="block text-[9px] font-semibold uppercase tracking-widest text-[#9A752C] leading-none">
+                        {heroSpotlight.sizePillLabel}
+                      </span>
+                      <span className="font-mono-tabular text-sm sm:text-base font-bold text-[#1A1513] leading-tight mt-0.5 block">
+                        {formatINR(heroSpotlight.priceDisplay)}
+                      </span>
+                    </div>
                   </div>
-                </div>
+                )}
               </Link>
             </div>
 
@@ -480,15 +485,10 @@ export const HomePage: React.FC = () => {
               aria-hidden="true"
               className="mt-2.5 w-44 sm:w-56 h-3 rounded-full bg-[#C5A059]/25 blur-md"
             />
-          </motion.div>
+          </div>
 
           {/* BOTTOM CTAs: Two Refined Executive Buttons */}
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 sm:gap-4"
-          >
+          <div className="w-full sm:w-auto flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3.5 sm:gap-4">
             {/* 1. Primary: Polished Royal Gold Pill Button with Subtle Gold Glow Pulse */}
             <Link
               to="/shop"
@@ -508,12 +508,12 @@ export const HomePage: React.FC = () => {
               <MessageCircle className="w-4 h-4 text-[#9A752C]" />
               <span>Bespoke Concierge / WhatsApp</span>
             </a>
-          </motion.div>
+          </div>
         </div>
       </section>
 
       {/* Section 2: SHOP BY CATEGORY — Horizontal Circular Luxury Category Row (Synced with Admin Categories Tab) */}
-      {(homepageCategories.length > 0 || isLoadingData) && (
+      {(homepageCategories.length > 0 || !isCategoriesReady) && (
         <section className="py-10 lg:py-14 border-b border-[#E6DCB8] bg-white">
           <div className="max-w-[1280px] mx-auto">
             <RevealOnScroll>
@@ -528,7 +528,7 @@ export const HomePage: React.FC = () => {
 
               {/* Horizontal scrollable row on mobile, centered showcase on desktop */}
               <div className="overflow-x-auto no-scrollbar flex items-start lg:justify-center gap-5 sm:gap-6 lg:gap-8 px-4 sm:px-8 pb-2">
-                {homepageCategories.length === 0 && isLoadingData
+                {homepageCategories.length === 0 && !isCategoriesReady
                   ? Array.from({ length: 7 }).map((_, idx) => (
                       <div
                         key={idx}
@@ -574,6 +574,8 @@ export const HomePage: React.FC = () => {
                                     }
                                     className="w-full h-full object-cover rounded-full group-hover:scale-110 transition-transform duration-500 ease-out"
                                   />
+                                ) : isLoadingData || !isCategoriesReady ? (
+                                  <div className="w-full h-full rounded-full bg-[#EFE8D5] animate-pulse" />
                                 ) : (
                                   <PerfumeBottleDisplay
                                     perfumeName={cat.perfumeNameFallback || cat.name}

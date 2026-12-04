@@ -3113,7 +3113,9 @@ export const AdminDashboardPage: React.FC = () => {
                   <span>Homepage Hero Featured Card</span>
                 </span>
                 <h3 className="font-serif-luxury text-xl font-bold text-[#1A1513] mt-0.5">
-                  Currently Featuring: {heroSpotlight.headlineTitle} ({heroSpotlight.sizePillLabel} · {formatINR(heroSpotlight.priceDisplay)})
+                  {heroSpotlight.headlineTitle
+                    ? `Currently Featuring: ${heroSpotlight.headlineTitle} (${heroSpotlight.sizePillLabel} · ${formatINR(heroSpotlight.priceDisplay)})`
+                    : 'Loading Hero Spotlight...'}
                 </h3>
                 <p className="text-xs text-[#524E48] mt-0.5">
                   Change the featured Perfume or Attar, custom photo, badge text, scent notes, or price on the Homepage Hero showcase card.

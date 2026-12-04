@@ -25,6 +25,7 @@ export const Navbar: React.FC = React.memo(() => {
   const {
     perfumes,
     storeSettings,
+    isLoadingData,
     totalItems,
     setIsCartOpen,
     isSearchOpen,
@@ -702,6 +703,8 @@ export const Navbar: React.FC = React.memo(() => {
                             }
                             className="w-full h-full object-cover"
                           />
+                        ) : isLoadingData && !primaryImg ? (
+                          <div className="w-full h-full bg-[#EFE8D5] animate-pulse" />
                         ) : (
                           <PerfumeBottleDisplay
                             perfumeName={item.name}

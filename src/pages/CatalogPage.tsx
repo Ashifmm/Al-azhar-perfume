@@ -59,16 +59,43 @@ export const CatalogPage: React.FC<CatalogPageProps> = ({ forcedMainCategory }) 
   const location = useLocation();
   const navigate = useNavigate();
 
-  const [selectedMainCategory, setSelectedMainCategory] = useState<'ALL' | MainCategory>(
-    forcedMainCategory || 'ALL'
+  const [selectedMainCategory, setSelectedMainCategory] = useState<'ALL' | MainCategory>(() => {
+    const categoryParam = searchParams.get('category');
+    const subCategoryParam = searchParams.get('subCategory') || searchParams.get('family');
+    if (categoryParam === 'Perfume' || categoryParam === 'Attar') return categoryParam;
+    if (forcedMainCategory) return forcedMainCategory;
+    if (
+      subCategoryParam &&
+      ATTAR_SUBCATEGORIES.some((s) => s.toLowerCase() === subCategoryParam.toLowerCase())
+    ) {
+      return 'Attar';
+    }
+    return 'ALL';
+  });
+  const [selectedSubCategory, setSelectedSubCategory] = useState<'ALL' | SubCategory>(() => {
+    const subCategoryParam = searchParams.get('subCategory') || searchParams.get('family');
+    if (!subCategoryParam) return 'ALL';
+    const allKnownSubs = [...PERFUME_SUBCATEGORIES, ...ATTAR_SUBCATEGORIES];
+    const matchedSub = allKnownSubs.find(
+      (s) =>
+        s.toLowerCase() === subCategoryParam.toLowerCase() ||
+        s.toLowerCase().includes(subCategoryParam.toLowerCase().split(' ')[0])
+    );
+    return matchedSub || subCategoryParam;
+  });
+  const [selectedNote, setSelectedNote] = useState<string>(
+    () => searchParams.get('note') || 'ALL'
   );
-  const [selectedSubCategory, setSelectedSubCategory] = useState<'ALL' | SubCategory>('ALL');
-  const [selectedNote, setSelectedNote] = useState<string>('ALL');
   const [selectedLongevity, setSelectedLongevity] = useState<string>('ALL');
   const [selectedGender, setSelectedGender] = useState<GenderCategory | 'ALL'>('ALL');
-  const [selectedTier, setSelectedTier] = useState<CollectionTier | 'ALL'>('ALL');
+  const [selectedTier, setSelectedTier] = useState<CollectionTier | 'ALL'>(() => {
+    const tierParam = searchParams.get('tier') as CollectionTier | null;
+    return tierParam && ['Bestsellers', 'Royal Editions', 'New Arrivals'].includes(tierParam)
+      ? tierParam
+      : 'ALL';
+  });
   const [sortBy, setSortBy] = useState<SortOption>('CATALOG_ORDER');
-  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>(() => searchParams.get('q') || '');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState<number>(ITEMS_PER_BATCH);
 

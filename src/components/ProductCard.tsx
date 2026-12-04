@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { ShoppingBag, Check, Star } from 'lucide-react';
-import { motion } from 'motion/react';
 import { Perfume, BottleSize } from '../types/perfume';
 import { getCustomUploadedImages } from '../data/storeDefaults';
 import { useStore } from '../context/StoreContext';
@@ -103,11 +102,7 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
       : 'Extrait';
 
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 12, scale: 0.99 }}
-      whileInView={{ opacity: 1, y: 0, scale: 1 }}
-      viewport={{ once: true, margin: '-20px' }}
-      transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+    <article
       className="group h-full bg-white border border-[#E6DCB8] hover:border-[#C5A059] rounded-xl overflow-hidden flex flex-col transition-all duration-300 hover:-translate-y-0.5 luxury-shadow"
     >
       {/* Product Image Stage */}
@@ -247,6 +242,6 @@ export const ProductCard: React.FC<ProductCardProps> = React.memo(({ perfume }) 
           </button>
         </div>
       </div>
-    </motion.article>
+    </article>
   );
 });

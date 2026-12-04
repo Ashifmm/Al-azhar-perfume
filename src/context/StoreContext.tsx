@@ -30,6 +30,7 @@ import {
   DEFAULT_SHIPPING_PAYMENT_SETTINGS,
   DEFAULT_HOMEPAGE_CATEGORIES,
   DEFAULT_HERO_SPOTLIGHT,
+  EMPTY_HERO_SPOTLIGHT,
   resolvePerfumeImageUrl,
   isDefaultPlaceholderImageUrl,
   extractProductImagesStoragePath,
@@ -48,6 +49,7 @@ interface StoreContextType {
   allPerfumesAdmin: Perfume[];
   isLoadingData: boolean;
   isHeroReady: boolean;
+  isCategoriesReady: boolean;
   supabaseConnected: boolean;
   cloudSyncError: string | null;
   dbHealth: InitDatabaseResult | null;
@@ -319,14 +321,35 @@ function sanitizeCachedCategories(categories?: HomepageCategoryItem[]): Homepage
   }));
 }
 
-function sanitizeCachedHeroSpotlight(hero?: HeroSpotlightConfig): HeroSpotlightConfig {
-  const merged = { ...DEFAULT_HERO_SPOTLIGHT, ...(hero || {}) };
+function sanitizeCachedHeroSpotlight(hero?: Partial<HeroSpotlightConfig> | null): HeroSpotlightConfig {
+  if (!hero || typeof hero !== 'object' || !hero.headlineTitle || !hero.headlineTitle.trim()) {
+    return { ...EMPTY_HERO_SPOTLIGHT };
+  }
+  const merged = { ...DEFAULT_HERO_SPOTLIGHT, ...hero };
   return {
     ...merged,
     customImageUrl: isCacheablePublicImageUrl(merged.customImageUrl)
       ? merged.customImageUrl.trim()
       : ''
   };
+}
+
+function parseSwrCandidate(raw: string | null): SwrStoreSnapshot | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.perfumes)) {
+      return null;
+    }
+    return {
+      ...(parsed as SwrStoreSnapshot),
+      perfumes: sanitizeCachedPerfumes(parsed.perfumes),
+      homepageCategories: sanitizeCachedCategories(parsed.homepageCategories),
+      heroSpotlight: sanitizeCachedHeroSpotlight(parsed.heroSpotlight)
+    };
+  } catch {
+    return null;
+  }
 }
 
 function readSwrSnapshot(): SwrStoreSnapshot | null {
@@ -341,20 +364,12 @@ function readSwrSnapshot(): SwrStoreSnapshot | null {
   }
 
   try {
-    const raw =
-      sessionStorage.getItem(SWR_STORE_CACHE_KEY) ||
-      localStorage.getItem(SWR_STORE_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.perfumes)) {
-      return null;
+    const sessSnap = parseSwrCandidate(sessionStorage.getItem(SWR_STORE_CACHE_KEY));
+    const localSnap = parseSwrCandidate(localStorage.getItem(SWR_STORE_CACHE_KEY));
+    if (sessSnap && localSnap) {
+      return Number(localSnap.ts || 0) >= Number(sessSnap.ts || 0) ? localSnap : sessSnap;
     }
-    return {
-      ...(parsed as SwrStoreSnapshot),
-      perfumes: sanitizeCachedPerfumes(parsed.perfumes),
-      homepageCategories: sanitizeCachedCategories(parsed.homepageCategories),
-      heroSpotlight: sanitizeCachedHeroSpotlight(parsed.heroSpotlight)
-    };
+    return localSnap || sessSnap || null;
   } catch {
     return null;
   }
@@ -479,7 +494,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [heroSpotlight, setHeroSpotlight] = useState<HeroSpotlightConfig>(() =>
     initialSwr?.heroSpotlight?.headlineTitle
       ? sanitizeCachedHeroSpotlight(initialSwr.heroSpotlight)
-      : DEFAULT_HERO_SPOTLIGHT
+      : EMPTY_HERO_SPOTLIGHT
   );
   const [coupons, setCoupons] = useState<CouponRecord[]>(() =>
     Array.isArray(initialSwr?.coupons) && initialSwr.coupons.length > 0
@@ -513,6 +528,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [isLoadingData, setIsLoadingData] = useState<boolean>(!hasInitialCache);
   const [isHeroReady, setIsHeroReady] = useState<boolean>(() =>
     Boolean(initialSwr?.heroSpotlight?.headlineTitle)
+  );
+  const [isCategoriesReady, setIsCategoriesReady] = useState<boolean>(() =>
+    Boolean(initialSwr?.homepageCategories && initialSwr.homepageCategories.length > 0)
   );
   const [supabaseConnected, setSupabaseConnected] = useState<boolean>(hasInitialCache);
   const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
@@ -1248,7 +1266,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (!hasCachedProducts) {
           setAllPerfumesAdmin([]);
         }
+        if (heroSpotlightRef.current.headlineTitle === '') {
+          setHeroSpotlight(DEFAULT_HERO_SPOTLIGHT);
+        }
         setIsHeroReady(true);
+        setIsCategoriesReady(true);
         return;
       }
 
@@ -1299,6 +1321,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setIsLoadingData(false);
         });
 
+      let heroAppliedFromDb = false;
       const settingsTask = withAbortTimeout(
         fetchSettingsFast,
         QUERY_TIMEOUT_MS,
@@ -1368,12 +1391,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
               : null;
 
           if (hsVal && hsVal.headlineTitle) {
+            heroAppliedFromDb = true;
             setHeroSpotlight(sanitizeCachedHeroSpotlight(hsVal));
           }
           shouldPersistSwrRef.current = true;
         })
         .catch(() => undefined)
         .finally(() => {
+          if (!heroAppliedFromDb && heroSpotlightRef.current.headlineTitle === '') {
+            setHeroSpotlight(DEFAULT_HERO_SPOTLIGHT);
+          }
           setIsHeroReady(true);
         });
 
@@ -1431,6 +1458,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           if (homepageCategoriesRef.current.length === 0) {
             setHomepageCategories(DEFAULT_HOMEPAGE_CATEGORIES);
           }
+        })
+        .finally(() => {
+          setIsCategoriesReady(true);
         });
 
       const couponsTask = withAbortTimeout(
@@ -1702,6 +1732,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     } finally {
       setIsHeroReady(true);
+      setIsCategoriesReady(true);
       setIsLoadingData(false);
     }
     })();
@@ -4685,6 +4716,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         allPerfumesAdmin,
         isLoadingData,
         isHeroReady,
+        isCategoriesReady,
         supabaseConnected,
         cloudSyncError,
         dbHealth,

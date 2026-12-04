@@ -383,6 +383,8 @@ export const ProductDetailPage: React.FC = () => {
                     onError={() => setCustomImgError(true)}
                     className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-105"
                   />
+                ) : isLoadingData ? (
+                  <div className="w-full h-full bg-[#EFE8D5] animate-pulse" />
                 ) : (
                   <div className="w-full h-full transition-transform duration-700 ease-out group-hover:scale-105">
                     <PerfumeBottleDisplay
@@ -447,7 +449,9 @@ export const ProductDetailPage: React.FC = () => {
             )}
 
             {/* Studio Bottle Size Thumbnail Switcher (when using studio bottle renders) */}
-            {(customImages.length === 0 || customImgError) && perfume.variants.length > 0 && (
+            {(customImages.length === 0 || customImgError) &&
+              !isLoadingData &&
+              perfume.variants.length > 0 && (
               <div className="space-y-1.5">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#9A752C]">
                   Interactive Flacon Presentation ({perfume.variants.map((v) => v.size).join(' • ')})

@@ -41,6 +41,20 @@ export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   payment_settings: DEFAULT_PAYMENT_SETTINGS
 };
 
+export const EMPTY_HERO_SPOTLIGHT: HeroSpotlightConfig = {
+  productId: '',
+  productSlug: '',
+  mainCategory: 'Perfume',
+  customImageUrl: '',
+  topBadgeText: '',
+  headlineTitle: '',
+  subtitleNotes: '',
+  sizePillLabel: '',
+  sizeMl: 50,
+  priceDisplay: 0,
+  targetLink: '/shop'
+};
+
 export const DEFAULT_HERO_SPOTLIGHT: HeroSpotlightConfig = {
   productId: 'azhar-39',
   productSlug: 'imperial-oud',
