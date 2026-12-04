@@ -523,8 +523,16 @@ export const CheckoutPage: React.FC = () => {
         url?: string;
         payment_link?: string;
         paymentLinkId?: string;
+        key_id?: string;
+        razorpay_error?: string;
         error?: string;
       };
+
+      const activeRazorpayKeyId = (
+        linkData?.key_id ||
+        import.meta.env?.VITE_RAZORPAY_KEY_ID ||
+        ''
+      ).trim();
 
       const resolvedPaymentUrl =
         linkData?.paymentUrl ||
@@ -536,15 +544,23 @@ export const CheckoutPage: React.FC = () => {
       if (!linkResponse.ok || !resolvedPaymentUrl) {
         submitLockRef.current = false;
         setIsSubmitting(false);
-        setFormError(
+        const detailedError =
           linkData?.error ||
-            `Unable to create Razorpay payment link (HTTP ${linkResponse.status}). Please try again or choose Cash on Delivery.`
+          linkData?.razorpay_error ||
+          `Unable to create Razorpay payment link (HTTP ${linkResponse.status}). Please try again or choose Cash on Delivery.`;
+        setFormError(
+          activeRazorpayKeyId && !detailedError.includes(activeRazorpayKeyId)
+            ? `${detailedError} (Key: ${activeRazorpayKeyId})`
+            : detailedError
         );
         return;
       }
 
       const parsedPaymentUrl = new URL(resolvedPaymentUrl);
-      if (parsedPaymentUrl.protocol !== 'https:') {
+      const isTrustedRazorpayHost =
+        parsedPaymentUrl.hostname === 'rzp.io' ||
+        parsedPaymentUrl.hostname.endsWith('.razorpay.com');
+      if (parsedPaymentUrl.protocol !== 'https:' || !isTrustedRazorpayHost) {
         submitLockRef.current = false;
         setIsSubmitting(false);
         setFormError('Invalid payment URL returned by Razorpay. Please try again.');

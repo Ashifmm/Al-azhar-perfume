@@ -143,18 +143,31 @@ function resolveRazorpayCredentials(
   env: WorkerEnv,
   corsOrigin: string | null
 ):
-  | { ok: true; keyId: string; keySecret: string; authHeader: string }
+  | {
+      ok: true;
+      keyId: string;
+      keySecret: string;
+      keyIdSource: 'RAZORPAY_KEY_ID' | 'VITE_RAZORPAY_KEY_ID';
+      authHeader: string;
+    }
   | { ok: false; response: Response } {
-  const keyId = sanitizeEnvValue(env?.RAZORPAY_KEY_ID || env?.VITE_RAZORPAY_KEY_ID);
-  const keySecret = sanitizeEnvValue(env?.RAZORPAY_KEY_SECRET);
+  const rawServerKeyId = sanitizeEnvValue(env?.RAZORPAY_KEY_ID).trim();
+  const rawViteKeyId = sanitizeEnvValue(env?.VITE_RAZORPAY_KEY_ID).trim();
+  const keyId = (rawServerKeyId || rawViteKeyId).trim();
+  const keyIdSource: 'RAZORPAY_KEY_ID' | 'VITE_RAZORPAY_KEY_ID' = rawServerKeyId
+    ? 'RAZORPAY_KEY_ID'
+    : 'VITE_RAZORPAY_KEY_ID';
+  const keySecret = sanitizeEnvValue(env?.RAZORPAY_KEY_SECRET).trim();
 
   if (!keyId || !keySecret) {
+    const missingParts: string[] = [];
+    if (!keyId) missingParts.push('RAZORPAY_KEY_ID (or VITE_RAZORPAY_KEY_ID)');
+    if (!keySecret) missingParts.push('RAZORPAY_KEY_SECRET');
     return {
       ok: false,
       response: jsonResponse(
         {
-          error:
-            'Razorpay server credentials are missing. Configure RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Cloudflare Worker Variables and Secrets.'
+          error: `Razorpay server credentials are missing (${missingParts.join(' and ')}). Configure them in Cloudflare Worker Variables and Secrets.`
         },
         500,
         corsOrigin
@@ -167,7 +180,7 @@ function resolveRazorpayCredentials(
       ok: false,
       response: jsonResponse(
         {
-          error: 'Invalid RAZORPAY_KEY_ID format. Expected rzp_live_... or rzp_test_...'
+          error: `Invalid ${keyIdSource} format ("${keyId.slice(0, 12)}..."). Expected rzp_live_... or rzp_test_...`
         },
         500,
         corsOrigin
@@ -192,7 +205,52 @@ function resolveRazorpayCredentials(
     ok: true,
     keyId,
     keySecret,
+    keyIdSource,
     authHeader: `Basic ${btoa(`${keyId}:${keySecret}`)}`
+  };
+}
+
+interface RazorpayApiErrorData {
+  error?: {
+    description?: string;
+    reason?: string;
+    code?: string;
+    source?: string;
+    step?: string;
+  };
+  message?: string;
+}
+
+function buildRazorpayErrorPayload(
+  data: RazorpayApiErrorData,
+  httpStatus: number,
+  creds: { keyId: string; keyIdSource: 'RAZORPAY_KEY_ID' | 'VITE_RAZORPAY_KEY_ID' },
+  apiName: string,
+  extraFields: Record<string, unknown> = {}
+): Record<string, unknown> {
+  const exactDescription =
+    data?.error?.description ||
+    data?.error?.reason ||
+    data?.message ||
+    `Razorpay ${apiName} rejected the request (HTTP ${httpStatus}).`;
+
+  const isAuthFailure =
+    httpStatus === 401 ||
+    /authentication failed|unauthorized|invalid api key/i.test(exactDescription);
+
+  const errorMessage = isAuthFailure
+    ? `Razorpay ${exactDescription} (HTTP ${httpStatus}). Active ${creds.keyIdSource} (${creds.keyId}) did not authenticate with RAZORPAY_KEY_SECRET — please update ${creds.keyIdSource} or RAZORPAY_KEY_SECRET in Cloudflare Worker Variables & Secrets.`
+    : exactDescription;
+
+  return {
+    ...extraFields,
+    error: errorMessage,
+    razorpay_error: exactDescription,
+    razorpay_code: data?.error?.code,
+    razorpay_reason: data?.error?.reason,
+    key_id_source: creds.keyIdSource,
+    active_key_id: creds.keyId,
+    http_status: httpStatus
   };
 }
 
@@ -438,14 +496,8 @@ async function handleCreatePaymentLink(
     };
 
     if (!rzpResponse.ok || !data?.short_url) {
-      const errorMessage =
-        data?.error?.description ||
-        data?.error?.reason ||
-        data?.message ||
-        `Razorpay Payment Links API rejected the request (HTTP ${rzpResponse.status}).`;
-
       return jsonResponse(
-        { error: errorMessage },
+        buildRazorpayErrorPayload(data, rzpResponse.status, creds, 'Payment Links API'),
         rzpResponse.status >= 400 ? rzpResponse.status : 502,
         corsOrigin
       );
@@ -458,7 +510,10 @@ async function handleCreatePaymentLink(
         short_url: data.short_url,
         url: data.short_url,
         payment_link: data.short_url,
-        paymentUrl: data.short_url
+        paymentUrl: data.short_url,
+        amount: amountInPaise,
+        currency: 'INR',
+        key_id: creds.keyId
       },
       200,
       corsOrigin
@@ -525,14 +580,8 @@ async function handleCreateRazorpayOrder(
     };
 
     if (!rzpResponse.ok || !data?.id) {
-      const errorMessage =
-        data?.error?.description ||
-        data?.error?.reason ||
-        data?.message ||
-        `Razorpay Orders API rejected the request (HTTP ${rzpResponse.status}).`;
-
       return jsonResponse(
-        { error: errorMessage },
+        buildRazorpayErrorPayload(data, rzpResponse.status, creds, 'Orders API'),
         rzpResponse.status >= 400 ? rzpResponse.status : 502,
         corsOrigin
       );
@@ -540,9 +589,11 @@ async function handleCreateRazorpayOrder(
 
     return jsonResponse(
       {
+        order_id: data.id,
         orderId: data.id,
         amount: data.amount ?? amountInPaise,
-        currency: data.currency || 'INR'
+        currency: data.currency || 'INR',
+        key_id: creds.keyId
       },
       200,
       corsOrigin
@@ -677,12 +728,9 @@ async function handleVerifyPayment(
 
       if (!plinkRes.ok) {
         return jsonResponse(
-          {
-            verified: false,
-            error:
-              plinkData?.error?.description ||
-              `Unable to verify payment link with Razorpay (HTTP ${plinkRes.status}).`
-          },
+          buildRazorpayErrorPayload(plinkData, plinkRes.status, creds, 'Payment Links Verification', {
+            verified: false
+          }),
           plinkRes.status >= 400 ? plinkRes.status : 502,
           corsOrigin
         );
@@ -733,12 +781,9 @@ async function handleVerifyPayment(
 
       if (!payRes.ok) {
         return jsonResponse(
-          {
-            verified: false,
-            error:
-              payData?.error?.description ||
-              `Unable to verify Razorpay payment (HTTP ${payRes.status}).`
-          },
+          buildRazorpayErrorPayload(payData, payRes.status, creds, 'Payments Verification', {
+            verified: false
+          }),
           payRes.status >= 400 ? payRes.status : 502,
           corsOrigin
         );
@@ -874,7 +919,7 @@ export default {
         return await handleCreatePaymentLink(request, env || {}, corsOrigin);
       }
 
-      if (pathname === '/api/create-razorpay-order') {
+      if (pathname === '/api/create-razorpay-order' || pathname === '/api/create-order') {
         if (request.method === 'OPTIONS') {
           return new Response(null, { status: 204, headers: buildCorsHeaders(corsOrigin) });
         }
