@@ -35,7 +35,8 @@ import {
   isDefaultPlaceholderImageUrl,
   extractProductImagesStoragePath,
   appendImageCacheBuster,
-  getCustomUploadedImages
+  getCustomUploadedImages,
+  normalizeStoreWhatsAppNumber
 } from '../data/storeDefaults';
 import {
   supabase,
@@ -93,6 +94,8 @@ interface StoreContextType {
       paymentStatus?: PaymentStatus;
       orderStatus?: OrderStatus;
       skipClearCart?: boolean;
+      existingOrderId?: string;
+      existingOrderNumber?: string;
     }
   ) => Promise<ConfirmedOrder>;
   confirmRazorpayOrderPayment: (
@@ -222,6 +225,225 @@ const CART_STORAGE_KEY = 'al_azhar_royal_cart_v4';
 const ACTIVE_CUSTOMER_KEY = 'al_azhar_active_customer_v4';
 const SWR_STORE_CACHE_KEY = 'al_azhar_swr_store_v3';
 const LEGACY_SWR_CACHE_KEYS = ['al_azhar_swr_store_v1', 'al_azhar_swr_store_v2'];
+const DELETED_ORDER_IDS_KEY = 'al_azhar_deleted_order_ids_v1';
+const PENDING_ORDER_STORAGE_PREFIX = 'al_azhar_pending_order_';
+const USER_ORDERS_CACHE_PREFIX = 'al_azhar_user_orders_v1_';
+
+function readDeletedOrderIds(): Set<string> {
+  const result = new Set<string>();
+  const parseIntoSet = (raw: string | null) => {
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) {
+          const clean = String(id || '').trim();
+          if (clean) result.add(clean);
+        }
+      }
+    } catch {
+      // ignore malformed deleted IDs list
+    }
+  };
+  try {
+    parseIntoSet(localStorage.getItem(DELETED_ORDER_IDS_KEY));
+  } catch {
+    // ignore
+  }
+  try {
+    parseIntoSet(sessionStorage.getItem(DELETED_ORDER_IDS_KEY));
+  } catch {
+    // ignore
+  }
+  return result;
+}
+
+function addDeletedOrderIds(ids: Array<string | undefined | null>): Set<string> {
+  const next = readDeletedOrderIds();
+  for (const id of ids) {
+    const clean = String(id || '').trim();
+    if (clean) next.add(clean);
+  }
+  const serialized = JSON.stringify(Array.from(next).slice(-500));
+  try {
+    localStorage.setItem(DELETED_ORDER_IDS_KEY, serialized);
+  } catch {
+    // ignore
+  }
+  try {
+    sessionStorage.setItem(DELETED_ORDER_IDS_KEY, serialized);
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+function clearPendingOrderById(orderId: string): void {
+  const cleanId = String(orderId || '').trim();
+  if (!cleanId) return;
+  try {
+    sessionStorage.removeItem(`${PENDING_ORDER_STORAGE_PREFIX}${cleanId}`);
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.removeItem(`${PENDING_ORDER_STORAGE_PREFIX}${cleanId}`);
+  } catch {
+    // ignore
+  }
+}
+
+function clearAllUserOrderCaches(): void {
+  const purgePrefixFromStorage = (storage: Storage) => {
+    try {
+      const keysToDelete: string[] = [];
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i);
+        if (
+          key &&
+          (key.startsWith(PENDING_ORDER_STORAGE_PREFIX) ||
+            key.startsWith(USER_ORDERS_CACHE_PREFIX))
+        ) {
+          keysToDelete.push(key);
+        }
+      }
+      for (const k of keysToDelete) {
+        storage.removeItem(k);
+      }
+    } catch {
+      // ignore storage access errors
+    }
+  };
+  purgePrefixFromStorage(sessionStorage);
+  purgePrefixFromStorage(localStorage);
+}
+
+function isAuthorizedAdminSessionUser(user: any): boolean {
+  if (!user || !user.email) return false;
+  if (user.app_metadata?.role === 'admin') return true;
+  const allowlistRaw = String(import.meta.env?.VITE_ADMIN_EMAILS ?? '').trim();
+  if (allowlistRaw) {
+    const allowedEmails = allowlistRaw
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    return allowedEmails.includes(String(user.email).trim().toLowerCase());
+  }
+  return user.user_metadata?.account_type !== 'customer';
+}
+
+function mapOrderRowToConfirmedUnified(
+  orderRow: any,
+  overrides?: {
+    paymentMethod?: PaymentMethodType;
+    paymentStatus?: PaymentStatus;
+    orderStatus?: OrderStatus;
+    paymentId?: string;
+  }
+): ConfirmedOrder {
+  const rawItems = Array.isArray(orderRow?.items) ? orderRow.items : [];
+  const mappedItems = rawItems.map((item: any) => {
+    const rawItemImg =
+      typeof (item?.imageUrl || item?.image_url || item?.image) === 'string'
+        ? String(item.imageUrl || item.image_url || item.image).trim()
+        : '';
+    const cleanItemImg =
+      rawItemImg && !isDataImageUri(rawItemImg) && !isDefaultPlaceholderImageUrl(rawItemImg)
+        ? rawItemImg
+        : '';
+    return {
+      id: item?.id,
+      productId: item?.productId || item?.product_id || '',
+      variantId: item?.variantId || item?.variant_id || '',
+      productTitle: item?.productTitle || item?.product_title || 'Luxury Perfume',
+      sizeMl: Number(item?.sizeMl || item?.size_ml || 50),
+      price: Number(item?.price || 0),
+      quantity: Number(item?.quantity || 1),
+      sku: item?.sku || '',
+      imageUrl: cleanItemImg || undefined
+    };
+  });
+
+  const cleanPaymentId =
+    overrides?.paymentId ||
+    (orderRow?.payment_id ? String(orderRow.payment_id).trim() || undefined : undefined);
+  const rawMethod = String(orderRow?.payment_method || '').toLowerCase();
+  const resolvedMethod: PaymentMethodType =
+    overrides?.paymentMethod ||
+    (rawMethod === 'razorpay' || rawMethod.includes('razorpay') ? 'Razorpay' : 'COD');
+  const resolvedPaymentStatus: PaymentStatus =
+    overrides?.paymentStatus ||
+    (String(orderRow?.payment_status || '').toLowerCase() === 'paid' ? 'Paid' : 'Pending');
+  const resolvedOrderStatus = (overrides?.orderStatus ||
+    orderRow?.status ||
+    orderRow?.order_status ||
+    'Confirmed') as OrderStatus;
+
+  return {
+    id: String(orderRow?.id || ''),
+    userId: orderRow?.user_id ? String(orderRow.user_id) : undefined,
+    orderNumber:
+      orderRow?.order_number ||
+      `AZ-${String(orderRow?.id || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+    createdAt: new Date(orderRow?.created_at || Date.now()).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    }),
+    customerName: String(orderRow?.customer_name || 'Patron'),
+    email: String(orderRow?.customer_email || orderRow?.email || '')
+      .trim()
+      .toLowerCase(),
+    phone: String(orderRow?.customer_phone || orderRow?.phone || ''),
+    shippingAddress: String(orderRow?.shipping_address || ''),
+    city: String(orderRow?.city || ''),
+    state: String(orderRow?.state || ''),
+    pincode: String(orderRow?.pincode || ''),
+    items: [],
+    orderItems: mappedItems,
+    subtotal: Number(
+      orderRow?.subtotal ??
+        Number(orderRow?.total_amount || 0) + Number(orderRow?.discount_amount || 0)
+    ),
+    discountAmount: Number(orderRow?.discount_amount || 0),
+    couponCode: orderRow?.coupon_code || null,
+    shippingFee: Number(orderRow?.shipping_fee || 0),
+    totalAmount: Number(orderRow?.total_amount || 0),
+    paymentMethod: resolvedMethod,
+    paymentStatus: resolvedPaymentStatus,
+    paymentId: cleanPaymentId,
+    orderStatus: resolvedOrderStatus
+  };
+}
+
+function mergeOrdersWithoutDuplicates(
+  primaryOrders: ConfirmedOrder[],
+  secondaryOrders: ConfirmedOrder[],
+  deletedIds: Set<string>
+): ConfirmedOrder[] {
+  const result: ConfirmedOrder[] = [];
+  const seenIds = new Set<string>();
+  const seenPaymentIds = new Set<string>();
+
+  const appendIfUnique = (order: ConfirmedOrder) => {
+    const id = String(order?.id || '').trim();
+    const orderNum = String(order?.orderNumber || '').trim();
+    const payId = String(order?.paymentId || '').trim();
+    if (!id) return;
+    if (deletedIds.has(id) || (orderNum && deletedIds.has(orderNum))) return;
+    if (seenIds.has(id)) return;
+    if (payId && seenPaymentIds.has(payId)) return;
+    seenIds.add(id);
+    if (payId) seenPaymentIds.add(payId);
+    result.push(order);
+  };
+
+  for (const order of primaryOrders) appendIfUnique(order);
+  for (const order of secondaryOrders) appendIfUnique(order);
+  return result;
+}
 
 interface SwrStoreSnapshot {
   ts: number;
@@ -477,7 +699,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
   const [storeSettings, setStoreSettings] = useState<StoreSettings>(() =>
     initialSwr?.storeSettings
-      ? { ...DEFAULT_STORE_SETTINGS, ...initialSwr.storeSettings }
+      ? {
+          ...DEFAULT_STORE_SETTINGS,
+          ...initialSwr.storeSettings,
+          whatsapp_number: normalizeStoreWhatsAppNumber(
+            initialSwr.storeSettings.whatsapp_number
+          )
+        }
       : DEFAULT_STORE_SETTINGS
   );
   const [paymentSettings, setPaymentSettings] = useState<PaymentSettings>(() =>
@@ -1353,7 +1581,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             setStoreSettings({
               id: Number(gsVal.id || 1),
               store_name: gsVal.store_name || DEFAULT_STORE_SETTINGS.store_name,
-              whatsapp_number: gsVal.whatsapp_number || DEFAULT_STORE_SETTINGS.whatsapp_number,
+              whatsapp_number: normalizeStoreWhatsAppNumber(gsVal.whatsapp_number),
               contact_email: gsVal.contact_email || DEFAULT_STORE_SETTINGS.contact_email,
               instagram_url: gsVal.instagram_url || DEFAULT_STORE_SETTINGS.instagram_url,
               free_shipping_threshold: Number(
@@ -1536,6 +1764,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           setCurrentCustomer(null);
           setOrders([]);
           setCustomers([]);
+          setLastOrder(null);
+          clearAllUserOrderCaches();
           try {
             localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
           } catch {
@@ -1546,14 +1776,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         const [ordersSettled, profilesSettled] = await Promise.allSettled([
           withAbortTimeout(
-            (signal) =>
-              supabase
-                .from('orders')
-                .select(
-                  'id,user_id,order_number,created_at,customer_name,customer_email,customer_phone,shipping_address,city,state,pincode,items,subtotal,discount_amount,coupon_code,shipping_fee,total_amount,payment_method,payment_status,payment_id,status'
-                )
-                .order('created_at', { ascending: false })
-                .abortSignal(signal),
+            (signal) => fetchOrdersForSessionUser(sessionUser, signal),
             QUERY_TIMEOUT_MS,
             'Fetch orders'
           ),
@@ -1569,76 +1792,27 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           )
         ]);
 
-        if (
-          ordersSettled.status === 'fulfilled' &&
-          !ordersSettled.value.error &&
-          Array.isArray(ordersSettled.value.data)
-        ) {
-          const mappedCloudOrders: ConfirmedOrder[] = ordersSettled.value.data.map(
-            (o: any): ConfirmedOrder => {
-              const rawItems = Array.isArray(o.items) ? o.items : [];
-              const mappedItems = rawItems.map((item: any) => {
-                const rawItemImg = typeof (item.imageUrl || item.image_url || item.image) === 'string'
-                  ? String(item.imageUrl || item.image_url || item.image).trim()
-                  : '';
-                const cleanItemImg =
-                  rawItemImg && !isDataImageUri(rawItemImg) && !isDefaultPlaceholderImageUrl(rawItemImg)
-                    ? rawItemImg
-                    : '';
-                return {
-                  id: item.id,
-                  productId: item.productId || item.product_id || '',
-                  variantId: item.variantId || item.variant_id || '',
-                  productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
-                  sizeMl: Number(item.sizeMl || item.size_ml || 50),
-                  price: Number(item.price || 0),
-                  quantity: Number(item.quantity || 1),
-                  sku: item.sku || '',
-                  imageUrl: cleanItemImg || undefined
-                };
-              });
+        if (ordersSettled.status === 'fulfilled' && Array.isArray(ordersSettled.value)) {
+          const cloudOrders = ordersSettled.value;
+          const deletedIds = readDeletedOrderIds();
+          const sessionUid = String(sessionUser.id || '').trim();
+          const sessionEmail = String(sessionUser.email || '').trim().toLowerCase();
+          const isAdminUser = isAuthorizedAdminSessionUser(sessionUser);
 
-              return {
-                id: String(o.id),
-                userId: o.user_id ? String(o.user_id) : undefined,
-                orderNumber:
-                  o.order_number ||
-                  `AZ-${String(o.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
-                createdAt: new Date(o.created_at || Date.now()).toLocaleDateString('en-IN', {
-                  day: 'numeric',
-                  month: 'short',
-                  year: 'numeric',
-                  hour: '2-digit',
-                  minute: '2-digit'
-                }),
-                customerName: String(o.customer_name || 'Patron'),
-                email: String(o.customer_email || o.email || ''),
-                phone: String(o.customer_phone || o.phone || ''),
-                shippingAddress: String(o.shipping_address || ''),
-                city: String(o.city || ''),
-                state: String(o.state || ''),
-                pincode: String(o.pincode || ''),
-                items: [],
-                orderItems: mappedItems,
-                subtotal: Number(
-                  o.subtotal ?? Number(o.total_amount || 0) + Number(o.discount_amount || 0)
-                ),
-                discountAmount: Number(o.discount_amount || 0),
-                couponCode: o.coupon_code || null,
-                shippingFee: Number(o.shipping_fee || 0),
-                totalAmount: Number(o.total_amount || 0),
-                paymentMethod:
-                  o.payment_method === 'Razorpay' ||
-                  String(o.payment_method || '').toLowerCase().includes('razorpay')
-                    ? 'Razorpay'
-                    : 'COD',
-                paymentStatus: o.payment_status === 'Paid' ? 'Paid' : 'Pending',
-                paymentId: o.payment_id ? String(o.payment_id).trim() || undefined : undefined,
-                orderStatus: (o.status || o.order_status || 'Confirmed') as OrderStatus
-              };
-            }
-          );
-          setOrders(mappedCloudOrders);
+          setOrders((prev) => {
+            const scopedLocal = prev.filter((localOrd) => {
+              if (deletedIds.has(localOrd.id) || deletedIds.has(localOrd.orderNumber)) {
+                return false;
+              }
+              if (isAdminUser) return true;
+              const ordEmail = String(localOrd.email || '').trim().toLowerCase();
+              return (
+                (sessionUid && localOrd.userId === sessionUid) ||
+                (sessionEmail && ordEmail === sessionEmail)
+              );
+            });
+            return mergeOrdersWithoutDuplicates(cloudOrders, scopedLocal, deletedIds);
+          });
         }
 
         if (
@@ -1781,13 +1955,18 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .on('postgres_changes', { event: '*', schema: 'public', table: 'coupons' }, scheduleRefresh)
       .subscribe();
 
-    const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+    const { data: authSub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+        if (session?.user) {
+          void syncOrdersForSessionUser(session.user);
+        }
         scheduleRefresh();
       } else if (event === 'SIGNED_OUT') {
         setCurrentCustomer(null);
         setOrders([]);
         setCustomers([]);
+        setLastOrder(null);
+        clearAllUserOrderCaches();
         try {
           localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
         } catch {
@@ -1831,9 +2010,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const getFormattedWhatsAppNumber = (): string => {
-    const digits = (storeSettings.whatsapp_number || '7017652090').replace(/\D/g, '');
+    const digits = normalizeStoreWhatsAppNumber(storeSettings.whatsapp_number).replace(/\D/g, '');
     if (digits.length === 10) return `91${digits}`;
-    return digits || '917017652090';
+    return digits || '918171540259';
   };
 
   const addToCart = (
@@ -2026,6 +2205,111 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCouponError(null);
   };
 
+  const fetchOrdersForSessionUser = useCallback(
+    async (sessionUser: any, signal?: AbortSignal): Promise<ConfirmedOrder[] | null> => {
+      if (!sessionUser?.id || !isSupabaseConfigured) return null;
+
+      const ORDER_COLS =
+        'id,user_id,order_number,created_at,customer_name,customer_email,customer_phone,shipping_address,city,state,pincode,items,subtotal,discount_amount,coupon_code,shipping_fee,total_amount,payment_method,payment_status,payment_id,status';
+      const isAdminUser = isAuthorizedAdminSessionUser(sessionUser);
+      const cleanUid = String(sessionUser.id || '').trim();
+      const cleanEmail = String(sessionUser.email || '').trim().toLowerCase();
+      const safeUidForOr = /^[a-zA-Z0-9_-]+$/.test(cleanUid) ? cleanUid : '';
+      const safeEmailForOr = /^[^\s,()]+@[^\s,()]+\.[^\s,()]+$/.test(cleanEmail)
+        ? cleanEmail
+        : '';
+
+      const buildScopedQuery = (useEmailOnlyFallback = false) => {
+        let q = supabase
+          .from('orders')
+          .select(ORDER_COLS)
+          .order('created_at', { ascending: false });
+
+        if (!isAdminUser) {
+          if (useEmailOnlyFallback && safeEmailForOr) {
+            q = q.ilike('customer_email', safeEmailForOr);
+          } else if (safeUidForOr && safeEmailForOr) {
+            q = q.or(`user_id.eq.${safeUidForOr},customer_email.ilike.${safeEmailForOr}`);
+          } else if (safeUidForOr) {
+            q = q.eq('user_id', safeUidForOr);
+          } else if (safeEmailForOr) {
+            q = q.ilike('customer_email', safeEmailForOr);
+          }
+        }
+
+        if (signal) {
+          q = q.abortSignal(signal);
+        }
+        return q;
+      };
+
+      let { data, error } = await buildScopedQuery(false);
+      if (
+        error &&
+        /user_id|column|schema cache|42703|PGRST204/i.test(`${error.code || ''} ${error.message || ''}`)
+      ) {
+        const retry = await buildScopedQuery(true);
+        data = retry.data;
+        error = retry.error;
+      }
+
+      if (error || !Array.isArray(data)) {
+        return null;
+      }
+
+      const deletedIds = readDeletedOrderIds();
+      const mapped = data
+        .filter((row: any) => row && row.id)
+        .map((row: any) => mapOrderRowToConfirmedUnified(row))
+        .filter((ord) => !deletedIds.has(ord.id) && !deletedIds.has(ord.orderNumber));
+
+      for (const ord of mapped) {
+        if (ord.paymentStatus === 'Paid') {
+          clearPendingOrderById(ord.id);
+        }
+      }
+      return mapped;
+    },
+    []
+  );
+
+  const syncOrdersForSessionUser = useCallback(
+    async (sessionUser: any): Promise<ConfirmedOrder[] | null> => {
+      try {
+        const fetched = await withAbortTimeout(
+          (signal) => fetchOrdersForSessionUser(sessionUser, signal),
+          10000,
+          'Fetch user orders'
+        );
+        if (!Array.isArray(fetched)) return null;
+
+        const deletedIds = readDeletedOrderIds();
+        const sessionUid = String(sessionUser?.id || '').trim();
+        const sessionEmail = String(sessionUser?.email || '').trim().toLowerCase();
+        const isAdminUser = isAuthorizedAdminSessionUser(sessionUser);
+
+        setOrders((prev) => {
+          const scopedLocal = prev.filter((localOrd) => {
+            if (deletedIds.has(localOrd.id) || deletedIds.has(localOrd.orderNumber)) {
+              return false;
+            }
+            if (isAdminUser) return true;
+            const ordEmail = String(localOrd.email || '').trim().toLowerCase();
+            return (
+              (sessionUid && localOrd.userId === sessionUid) ||
+              (sessionEmail && ordEmail === sessionEmail)
+            );
+          });
+          return mergeOrdersWithoutDuplicates(fetched, scopedLocal, deletedIds);
+        });
+        return fetched;
+      } catch {
+        return null;
+      }
+    },
+    [fetchOrdersForSessionUser]
+  );
+
   const placeOrder = async (
     address: ShippingAddress,
     paymentMethod: PaymentMethodType,
@@ -2034,10 +2318,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       paymentStatus?: PaymentStatus;
       orderStatus?: OrderStatus;
       skipClearCart?: boolean;
+      existingOrderId?: string;
+      existingOrderNumber?: string;
     }
   ): Promise<ConfirmedOrder> => {
     const { data: sessionRes } = await supabase.auth.getSession();
-    const sessionUser = sessionRes?.session?.user;
+    let sessionUser = sessionRes?.session?.user;
+    if (!sessionUser?.id) {
+      const { data: userRes } = await supabase.auth.getUser();
+      sessionUser = userRes?.user || undefined;
+    }
     if (!sessionUser?.id) {
       throw new Error('Please sign in or create an account before placing your order.');
     }
@@ -2049,8 +2339,25 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       .filter(Boolean)
       .join(', ');
 
-    const insertedOrderId = `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-    const orderNumber = `AZ-${Math.floor(100000 + Math.random() * 900000)}`;
+    const requestedExistingId = String(paymentMeta?.existingOrderId || '').trim();
+    const deletedIds = readDeletedOrderIds();
+    const existingPendingOrder =
+      requestedExistingId && !deletedIds.has(requestedExistingId)
+        ? ordersRef.current.find(
+            (o) =>
+              o.id === requestedExistingId &&
+              o.userId === sessionUser!.id &&
+              o.paymentStatus === 'Pending'
+          )
+        : undefined;
+
+    const insertedOrderId =
+      existingPendingOrder?.id ||
+      `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    const orderNumber =
+      existingPendingOrder?.orderNumber ||
+      String(paymentMeta?.existingOrderNumber || '').trim() ||
+      `AZ-${Math.floor(100000 + Math.random() * 900000)}`;
 
     const orderItemsPayload = cart.map((item) => {
       const liveProduct = allPerfumesAdminRef.current.find(
@@ -2090,6 +2397,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     const coreOrderPayload = {
       id: insertedOrderId,
+      user_id: sessionUser.id,
       order_number: orderNumber,
       customer_name: address.fullName.trim(),
       customer_email: cleanEmail,
@@ -2109,41 +2417,36 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       status: resolvedOrderStatus
     };
 
-    try {
-      let { error: orderErr } = await supabase
-        .from('orders')
-        .upsert(
-          {
-            ...coreOrderPayload,
-            user_id: sessionUser.id,
-            payment_id: cleanPaymentId || ''
-          },
-          { onConflict: 'id' }
-        );
+    if (!existingPendingOrder) {
+      const fullInsertPayload = {
+        ...coreOrderPayload,
+        payment_id: cleanPaymentId || ''
+      };
+
+      let { error: orderErr } = await supabase.from('orders').insert(fullInsertPayload);
 
       if (
         orderErr &&
         /column|schema cache|42703|PGRST204/i.test(`${orderErr.code || ''} ${orderErr.message || ''}`)
       ) {
-        const retryRes = await supabase
-          .from('orders')
-          .upsert(coreOrderPayload, { onConflict: 'id' });
+        const missingUserIdCol = /\buser_id\b/i.test(orderErr.message || '');
+        const fallbackPayload = missingUserIdCol
+          ? (({ user_id: _omit, ...rest }) => rest)(coreOrderPayload)
+          : coreOrderPayload;
+        const retryRes = await supabase.from('orders').insert(fallbackPayload);
         orderErr = retryRes.error;
       }
 
-      if (orderErr) {
+      if (orderErr && !/duplicate key|23505/i.test(`${orderErr.code || ''} ${orderErr.message || ''}`)) {
         if (/row-level security|permission denied|42501/i.test(`${orderErr.code || ''} ${orderErr.message || ''}`)) {
-          throw new Error('Your session expired. Please sign in again to place your order.');
+          throw new Error(
+            'Your session expired or lacks permission to save the order. Please sign in again and retry.'
+          );
         }
         setCloudSyncError(`Order Sync Error: ${orderErr.message}`);
-      } else {
-        setCloudSyncError(null);
+        throw new Error(`Unable to save your order in database: ${orderErr.message}`);
       }
-    } catch (err: any) {
-      if (err instanceof Error && /sign in|session/i.test(err.message)) {
-        throw err;
-      }
-      setCloudSyncError(err?.message || 'Unable to sync order to Supabase');
+      setCloudSyncError(null);
     }
 
     const confirmed: ConfirmedOrder = {
@@ -2177,7 +2480,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       orderStatus: resolvedOrderStatus
     };
 
-    setOrders((prev) => [confirmed, ...prev]);
+    setOrders((prev) =>
+      mergeOrdersWithoutDuplicates([confirmed], prev, readDeletedOrderIds())
+    );
     setLastOrder(confirmed);
 
     // Save/update customer profile & latest shipping address in Supabase `profiles`
@@ -2262,73 +2567,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return confirmed;
   };
 
-  const mapOrderRowToConfirmed = (
-    orderRow: any,
-    overridePaymentId?: string
-  ): ConfirmedOrder => {
-    const rawItems = Array.isArray(orderRow.items) ? orderRow.items : [];
-    const mappedItems = rawItems.map((item: any) => {
-      const rawItemImg = typeof (item.imageUrl || item.image_url || item.image) === 'string'
-        ? String(item.imageUrl || item.image_url || item.image).trim()
-        : '';
-      const cleanItemImg =
-        rawItemImg && !isDataImageUri(rawItemImg) && !isDefaultPlaceholderImageUrl(rawItemImg)
-          ? rawItemImg
-          : '';
-      return {
-        id: item.id,
-        productId: item.productId || item.product_id || '',
-        variantId: item.variantId || item.variant_id || '',
-        productTitle: item.productTitle || item.product_title || 'Luxury Perfume',
-        sizeMl: Number(item.sizeMl || item.size_ml || 50),
-        price: Number(item.price || 0),
-        quantity: Number(item.quantity || 1),
-        sku: item.sku || '',
-        imageUrl: cleanItemImg || undefined
-      };
-    });
-
-    return {
-      id: String(orderRow.id),
-      userId: orderRow.user_id ? String(orderRow.user_id) : undefined,
-      orderNumber:
-        orderRow.order_number ||
-        `AZ-${String(orderRow.id).replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
-      createdAt: new Date(orderRow.created_at || Date.now()).toLocaleDateString('en-IN', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      }),
-      customerName: String(orderRow.customer_name || 'Patron'),
-      email: String(orderRow.customer_email || orderRow.email || ''),
-      phone: String(orderRow.customer_phone || orderRow.phone || ''),
-      shippingAddress: String(orderRow.shipping_address || ''),
-      city: String(orderRow.city || ''),
-      state: String(orderRow.state || ''),
-      pincode: String(orderRow.pincode || ''),
-      items: [],
-      orderItems: mappedItems,
-      subtotal: Number(
-        orderRow.subtotal ??
-          Number(orderRow.total_amount || 0) + Number(orderRow.discount_amount || 0)
-      ),
-      discountAmount: Number(orderRow.discount_amount || 0),
-      couponCode: orderRow.coupon_code || null,
-      shippingFee: Number(orderRow.shipping_fee || 0),
-      totalAmount: Number(orderRow.total_amount || 0),
-      paymentMethod: 'Razorpay',
-      paymentStatus: 'Paid',
-      paymentId:
-        overridePaymentId ||
-        (orderRow.payment_id ? String(orderRow.payment_id).trim() || undefined : undefined),
-      orderStatus: (orderRow.status === 'Confirmed' || !orderRow.status
-        ? 'Confirmed'
-        : orderRow.status) as OrderStatus
-    };
-  };
-
   const confirmRazorpayOrderPayment = useCallback(
     async (
       orderId: string,
@@ -2344,6 +2582,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         (o) => o.paymentId && o.paymentId === cleanPaymentId && o.id !== cleanOrderId
       );
       if (conflictingOrder) {
+        return null;
+      }
+
+      const deletedIds = readDeletedOrderIds();
+      if (deletedIds.has(cleanOrderId)) {
         return null;
       }
 
@@ -2397,20 +2640,21 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         );
 
         if (!fetchErr && orderRow) {
-          const confirmed = mapOrderRowToConfirmed(orderRow, cleanPaymentId);
-          setOrders((prev) => {
-            const exists = prev.some((o) => o.id === confirmed.id);
-            return exists
-              ? prev.map((o) => (o.id === confirmed.id ? confirmed : o))
-              : [confirmed, ...prev];
+          const confirmed = mapOrderRowToConfirmedUnified(orderRow, {
+            paymentMethod: 'Razorpay',
+            paymentStatus: 'Paid',
+            orderStatus:
+              orderRow.status === 'Pending' || !orderRow.status
+                ? 'Confirmed'
+                : (orderRow.status as OrderStatus),
+            paymentId: cleanPaymentId
           });
+          setOrders((prev) =>
+            mergeOrdersWithoutDuplicates([confirmed], prev, readDeletedOrderIds())
+          );
           setLastOrder(confirmed);
           clearCart();
-          try {
-            sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
-          } catch {
-            // ignore
-          }
+          clearPendingOrderById(cleanOrderId);
           return confirmed;
         }
       } catch (err: any) {
@@ -2420,7 +2664,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       let existingLocal = ordersRef.current.find((o) => o.id === cleanOrderId);
       if (!existingLocal) {
         try {
-          const cachedRaw = sessionStorage.getItem(`al_azhar_pending_order_${cleanOrderId}`);
+          const cachedRaw = sessionStorage.getItem(`${PENDING_ORDER_STORAGE_PREFIX}${cleanOrderId}`);
           if (cachedRaw) {
             existingLocal = JSON.parse(cachedRaw) as ConfirmedOrder;
           }
@@ -2437,19 +2681,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           orderStatus: 'Confirmed',
           paymentId: cleanPaymentId || existingLocal.paymentId
         };
-        setOrders((prev) => {
-          const exists = prev.some((o) => o.id === cleanOrderId);
-          return exists
-            ? prev.map((o) => (o.id === cleanOrderId ? updatedLocal : o))
-            : [updatedLocal, ...prev];
-        });
+        setOrders((prev) =>
+          mergeOrdersWithoutDuplicates([updatedLocal], prev, readDeletedOrderIds())
+        );
         setLastOrder(updatedLocal);
         clearCart();
-        try {
-          sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
-        } catch {
-          // ignore
-        }
+        clearPendingOrderById(cleanOrderId);
         return updatedLocal;
       }
 
@@ -2462,6 +2699,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     async (orderId: string): Promise<ConfirmedOrder | null> => {
       const cleanOrderId = String(orderId || '').trim();
       if (!cleanOrderId || !isSupabaseConfigured) return null;
+      if (readDeletedOrderIds().has(cleanOrderId)) return null;
 
       try {
         const { data: orderRow, error } = await withTimeout(
@@ -2471,20 +2709,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         );
 
         if (!error && orderRow && String(orderRow.payment_status || '').toLowerCase() === 'paid') {
-          const confirmed = mapOrderRowToConfirmed(orderRow);
-          setOrders((prev) => {
-            const exists = prev.some((o) => o.id === confirmed.id);
-            return exists
-              ? prev.map((o) => (o.id === confirmed.id ? confirmed : o))
-              : [confirmed, ...prev];
+          const confirmed = mapOrderRowToConfirmedUnified(orderRow, {
+            paymentMethod: 'Razorpay',
+            paymentStatus: 'Paid'
           });
+          setOrders((prev) =>
+            mergeOrdersWithoutDuplicates([confirmed], prev, readDeletedOrderIds())
+          );
           setLastOrder(confirmed);
           clearCart();
-          try {
-            sessionStorage.removeItem(`al_azhar_pending_order_${cleanOrderId}`);
-          } catch {
-            // ignore
-          }
+          clearPendingOrderById(cleanOrderId);
           return confirmed;
         }
       } catch {
@@ -3406,15 +3640,94 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const deleteOrderAdmin = async (
     orderId: string
   ): Promise<{ ok: boolean; dbError?: string; message: string }> => {
+    const cleanInputId = String(orderId || '').trim();
+    if (!cleanInputId) {
+      return { ok: false, message: 'Invalid order ID.' };
+    }
+
+    const matchedOrder = ordersRef.current.find(
+      (o) => o.id === cleanInputId || o.orderNumber === cleanInputId
+    );
+    const targetDbId = matchedOrder?.id || cleanInputId;
+
     try {
-      const { error } = await supabase.from('orders').delete().eq('id', orderId);
-      if (error) {
-        setCloudSyncError(error.message);
-        return { ok: false, dbError: error.message, message: `Database Sync Error: ${error.message}` };
+      const { data: deletedRows, error } = await supabase
+        .from('orders')
+        .delete()
+        .eq('id', targetDbId)
+        .select('id');
+
+      let verifiedRemoved = !error && Array.isArray(deletedRows) && deletedRows.length > 0;
+      let deleteFailureReason = error?.message || '';
+
+      if (!verifiedRemoved) {
+        // Check whether row still exists in Supabase (distinguishes RLS denial from already-absent row)
+        const { data: stillPresent, error: lookupErr } = await supabase
+          .from('orders')
+          .select('id')
+          .eq('id', targetDbId)
+          .maybeSingle();
+
+        if (!lookupErr && !stillPresent?.id) {
+          verifiedRemoved = true;
+        } else {
+          // Try authenticated admin worker delete fallback if SUPABASE_SERVICE_ROLE_KEY is configured
+          const { data: sessData } = await supabase.auth.getSession();
+          const token = sessData?.session?.access_token || '';
+          if (token) {
+            try {
+              const apiRes = await fetch('/api/admin/delete-order', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json',
+                  Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ orderId: targetDbId })
+              });
+              const apiJson = (await apiRes.json().catch(() => ({}))) as {
+                ok?: boolean;
+                error?: string;
+              };
+              if (apiRes.ok && apiJson?.ok) {
+                verifiedRemoved = true;
+              } else if (apiJson?.error && !deleteFailureReason) {
+                deleteFailureReason = apiJson.error;
+              }
+            } catch {
+              // ignore network fallback errors; final verification below catches failure
+            }
+          }
+        }
       }
+
+      if (!verifiedRemoved) {
+        const finalMsg =
+          deleteFailureReason ||
+          'Supabase blocked permanent deletion (administrator role app_metadata.role="admin" or SUPABASE_SERVICE_ROLE_KEY required).';
+        setCloudSyncError(finalMsg);
+        return {
+          ok: false,
+          dbError: finalMsg,
+          message: `Database Sync Error: ${finalMsg}`
+        };
+      }
+
+      addDeletedOrderIds([targetDbId, cleanInputId, matchedOrder?.orderNumber]);
+      clearPendingOrderById(targetDbId);
       setCloudSyncError(null);
-      setOrders((prev) => prev.filter((o) => o.id !== orderId && o.orderNumber !== orderId));
-      return { ok: true, message: '✓ Order deleted & synced across all devices.' };
+      setOrders((prev) =>
+        prev.filter(
+          (o) =>
+            o.id !== targetDbId &&
+            o.id !== cleanInputId &&
+            o.orderNumber !== cleanInputId
+        )
+      );
+      setLastOrder((prev) =>
+        prev && (prev.id === targetDbId || prev.id === cleanInputId) ? null : prev
+      );
+      return { ok: true, message: '✓ Order permanently deleted & synced across all devices.' };
     } catch (err: any) {
       const msg = err?.message || 'Unable to delete order from Supabase';
       setCloudSyncError(msg);
@@ -3649,7 +3962,12 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
           return [newCustomer, ...filtered];
         });
         setCurrentCustomer(newCustomer);
-        void refreshStoreData();
+        await syncOrdersForSessionUser({
+          id: userId,
+          email: cleanEmail,
+          user_metadata: { account_type: 'customer' }
+        });
+        void refreshStoreData({ silent: true, force: true });
 
         return { ok: true, message: `Welcome to ${storeSettings.store_name}, ${newCustomer.fullName}!` };
       } catch (err: any) {
@@ -3772,7 +4090,8 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         ? prev.map((c) => (c.email.toLowerCase() === cleanEmail ? matchedProfile! : c))
         : [matchedProfile!, ...prev];
     });
-    void refreshStoreData();
+    await syncOrdersForSessionUser(authUser);
+    void refreshStoreData({ silent: true, force: true });
 
     return { ok: true, message: `Signed in as ${matchedProfile.fullName}` };
   };
@@ -3914,6 +4233,9 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const logoutCustomer = async () => {
     setCurrentCustomer(null);
     setOrders([]);
+    setCustomers([]);
+    setLastOrder(null);
+    clearAllUserOrderCaches();
     try {
       localStorage.removeItem(ACTIVE_CUSTOMER_KEY);
       await supabase.auth.signOut();

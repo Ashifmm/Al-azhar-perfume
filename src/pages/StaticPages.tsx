@@ -215,9 +215,12 @@ export const ContactPage: React.FC = () => {
                   <p className="text-[#1A1513] font-semibold text-sm">
                     Direct Telephone & WhatsApp Concierge
                   </p>
-                  <p className="font-mono-tabular font-semibold text-[#9A752C]">
-                    +91 {storeSettings.whatsapp_number}
-                  </p>
+                  <a
+                    href={`tel:${(storeSettings.whatsapp_number || '8171540259').replace(/\D/g, '').slice(-10) || '8171540259'}`}
+                    className="inline-block font-mono-tabular font-semibold text-[#9A752C] hover:underline"
+                  >
+                    {(storeSettings.whatsapp_number || '8171540259').replace(/\D/g, '').slice(-10) || '8171540259'}
+                  </a>
                 </div>
               </div>
 
@@ -334,7 +337,10 @@ export const ContactPage: React.FC = () => {
                       required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder={`+91 ${storeSettings.whatsapp_number}`}
+                      placeholder={
+                        (storeSettings.whatsapp_number || '8171540259').replace(/\D/g, '').slice(-10) ||
+                        '8171540259'
+                      }
                       className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] focus:outline-none focus:border-[#C5A059]"
                     />
                   </div>
@@ -408,7 +414,7 @@ export const PolicyPage: React.FC<{ forcedPolicy?: 'privacy' | 'terms' | 'shippi
         },
         {
           heading: '4. Privacy Officer & Contact Details',
-          body: `For any privacy inquiries, account updates, or data deletion requests, please contact ${storeSettings.store_name} Concierge at ${storeSettings.contact_email} or via WhatsApp/Phone at +91 ${storeSettings.whatsapp_number}.`
+          body: `For any privacy inquiries, account updates, or data deletion requests, please contact ${storeSettings.store_name} Concierge at ${storeSettings.contact_email} or via WhatsApp/Phone at ${storeSettings.whatsapp_number}.`
         }
       ]
     },
@@ -454,7 +460,7 @@ export const PolicyPage: React.FC<{ forcedPolicy?: 'privacy' | 'terms' | 'shippi
         },
         {
           heading: '4. Live Order Tracking',
-          body: `Patrons can view real-time order status inside the "My Orders" portal (/orders) or request instant courier tracking updates on WhatsApp at +91 ${storeSettings.whatsapp_number}.`
+          body: `Patrons can view real-time order status inside the "My Orders" portal (/orders) or request instant courier tracking updates on WhatsApp at ${storeSettings.whatsapp_number}.`
         }
       ]
     },
@@ -465,7 +471,7 @@ export const PolicyPage: React.FC<{ forcedPolicy?: 'privacy' | 'terms' | 'shippi
       sections: [
         {
           heading: '1. Order Cancellation Before Dispatch',
-          body: `You may cancel your order for a full 100% refund at any time before the parcel has been dispatched from our warehouse by contacting us on WhatsApp (+91 ${storeSettings.whatsapp_number}) or emailing ${storeSettings.contact_email}.`
+          body: `You may cancel your order for a full 100% refund at any time before the parcel has been dispatched from our warehouse by contacting us on WhatsApp (${storeSettings.whatsapp_number}) or emailing ${storeSettings.contact_email}.`
         },
         {
           heading: '2. Strict Hygiene Policy: Opened Perfume Bottles Cannot Be Returned',
@@ -473,7 +479,7 @@ export const PolicyPage: React.FC<{ forcedPolicy?: 'privacy' | 'terms' | 'shippi
         },
         {
           heading: '3. 48-Hour Unboxing Video Replacement Guarantee (Damaged / Leaked Bottles)',
-          body: `In the rare event that your perfume bottle arrives damaged, broken, or leaked in transit, ${storeSettings.store_name} provides a 100% free replacement or full refund. Please share a continuous, unedited unboxing video showing the shipping label and seal within 48 hours of delivery via WhatsApp (+91 ${storeSettings.whatsapp_number}).`
+          body: `In the rare event that your perfume bottle arrives damaged, broken, or leaked in transit, ${storeSettings.store_name} provides a 100% free replacement or full refund. Please share a continuous, unedited unboxing video showing the shipping label and seal within 48 hours of delivery via WhatsApp (${storeSettings.whatsapp_number}).`
         },
         {
           heading: '4. Refund Processing Timeline',

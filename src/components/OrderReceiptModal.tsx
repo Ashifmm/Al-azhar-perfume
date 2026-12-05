@@ -260,7 +260,7 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({ order, onC
         <p style="font-family:'Georgia',serif; font-size:15px; color:#000000; font-style:italic; margin: 0 0 6px 0;">
           “Thank you for your patronage of ${storeSettings.store_name}. Every flacon is hand-blended to leave a lasting royal trail.”
         </p>
-        <p style="margin:0;">Concierge Support: +91 ${storeSettings.whatsapp_number} · ${storeSettings.contact_email}</p>
+        <p style="margin:0;">Concierge Support: ${storeSettings.whatsapp_number} · ${storeSettings.contact_email}</p>
       </div>
     </div>
   </div>
@@ -462,7 +462,7 @@ export const OrderReceiptModal: React.FC<OrderReceiptModalProps> = ({ order, onC
           “Thank you for your patronage of {storeSettings.store_name}. Every flacon is hand-blended to leave a lasting royal trail.”
         </p>
         <p className="text-[11px] text-[#524E48]">
-          Concierge Support: +91 {storeSettings.whatsapp_number} · {storeSettings.contact_email}
+          Concierge Support: {storeSettings.whatsapp_number} · {storeSettings.contact_email}
         </p>
       </div>
     </div>

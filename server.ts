@@ -33,6 +33,12 @@ async function startServer() {
       if (typeof req.headers.origin === 'string') {
         forwardHeaders['Origin'] = req.headers.origin;
       }
+      if (typeof req.headers.authorization === 'string') {
+        forwardHeaders['Authorization'] = req.headers.authorization;
+      }
+      if (typeof req.headers.accept === 'string') {
+        forwardHeaders['Accept'] = req.headers.accept;
+      }
 
       const init: RequestInit = {
         method: req.method,

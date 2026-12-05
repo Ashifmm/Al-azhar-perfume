@@ -246,7 +246,7 @@ create table if not exists public.coupons (
 insert into public.store_settings (key, value)
 values (
   'global_settings',
-  '{"id":1,"store_name":"AL AZHAR PERFUMES","whatsapp_number":"7017652090","contact_email":"alazharperfumes.in@gmail.com","instagram_url":"https://www.instagram.com/alazharperfumes.official/","free_shipping_threshold":999,"shipping_charge":79}'::jsonb
+  '{"id":1,"store_name":"AL AZHAR PERFUMES","whatsapp_number":"8171540259","contact_email":"alazharperfumes.in@gmail.com","instagram_url":"https://www.instagram.com/alazharperfumes.official/","free_shipping_threshold":999,"shipping_charge":79}'::jsonb
 )
 on conflict (key) do nothing;
 

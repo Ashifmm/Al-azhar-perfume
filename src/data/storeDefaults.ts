@@ -30,10 +30,23 @@ export const DEFAULT_SHIPPING_PAYMENT_SETTINGS: ShippingPaymentSettings = {
   cod_free_shipping_above: 1499
 };
 
+export const DEFAULT_CONTACT_PHONE = '8171540259';
+
+export function normalizeStoreWhatsAppNumber(raw?: string | null): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits || digits === '7017652090' || digits === '917017652090') {
+    return DEFAULT_CONTACT_PHONE;
+  }
+  if (digits.length === 12 && digits.startsWith('91')) {
+    return digits.slice(2);
+  }
+  return digits.length >= 10 ? digits.slice(-10) : digits;
+}
+
 export const DEFAULT_STORE_SETTINGS: StoreSettings = {
   id: 1,
   store_name: 'AL AZHAR PERFUMES',
-  whatsapp_number: '7017652090',
+  whatsapp_number: DEFAULT_CONTACT_PHONE,
   contact_email: 'alazharperfumes.in@gmail.com',
   instagram_url: 'https://www.instagram.com/alazharperfumes.official/',
   free_shipping_threshold: 999,
@@ -394,6 +407,6 @@ export const FAQ_ITEMS = [
   {
     question: 'Can I place a bespoke or gifting order directly via WhatsApp?',
     answer:
-      'Certainly. Every product page and cart drawer features a 1-Click "Order via WhatsApp" concierge button that pre-fills your selected fragrance, bottle size (20ml, 50ml, or 100ml), SKU, and price directly to our Senior Fragrance Concierge (+91 7017652090).'
+      'Certainly. Every product page and cart drawer features a 1-Click "Order via WhatsApp" concierge button that pre-fills your selected fragrance, bottle size (20ml, 50ml, or 100ml), SKU, and price directly to our Senior Fragrance Concierge (8171540259).'
   }
 ];

@@ -1,11 +1,15 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { MessageCircle, Mail, MapPin, Phone, Instagram, Lock, User } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
 import { BrandCrest } from './BrandCrest';
 
 export const Footer: React.FC = () => {
+  const { pathname } = useLocation();
   const { storeSettings, getFormattedWhatsAppNumber, currentCustomer } = useStore();
+  const isHomePage = pathname === '/' || pathname === '';
+  const displayPhone =
+    (storeSettings.whatsapp_number || '8171540259').replace(/\D/g, '').slice(-10) || '8171540259';
 
   const whatsappUrl = `https://wa.me/${getFormattedWhatsAppNumber()}?text=${encodeURIComponent(
     `Salam & Greetings ${storeSettings.store_name}, I would like assistance choosing a signature fragrance.`
@@ -139,9 +143,12 @@ export const Footer: React.FC = () => {
               </p>
               <p className="flex items-center gap-2.5">
                 <Phone className="w-4 h-4 text-[#C5A059] shrink-0" />
-                <span className="font-mono-tabular font-medium text-[#1A1513]">
-                  +91 {storeSettings.whatsapp_number}
-                </span>
+                <a
+                  href={`tel:${displayPhone}`}
+                  className="font-mono-tabular font-medium text-[#1A1513] hover:text-[#9A752C] transition-colors"
+                >
+                  {displayPhone}
+                </a>
               </p>
               <p className="flex items-center gap-2.5">
                 <Mail className="w-4 h-4 text-[#C5A059] shrink-0" />
@@ -182,15 +189,19 @@ export const Footer: React.FC = () => {
             <Link to="/refund-policy" className="hover:text-[#9A752C]">
               Refunds
             </Link>
-            <span>·</span>
-            <Link
-              to="/admin"
-              className="inline-flex items-center gap-1 text-[#524E48]/75 hover:text-[#9A752C] transition-colors"
-              title="Management Portal"
-            >
-              <Lock className="w-3 h-3" />
-              <span>Management</span>
-            </Link>
+            {isHomePage && (
+              <>
+                <span>·</span>
+                <Link
+                  to="/admin"
+                  className="inline-flex items-center gap-1 text-[11px] text-[#524E48]/65 hover:text-[#9A752C] transition-colors"
+                  title="Management Portal"
+                >
+                  <Lock className="w-2.5 h-2.5" />
+                  <span>Management</span>
+                </Link>
+              </>
+            )}
           </div>
         </div>
       </div>

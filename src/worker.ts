@@ -34,6 +34,40 @@ interface OrderRequestBody {
   receipt?: unknown;
 }
 
+interface FallbackOrderItemPayload {
+  id?: unknown;
+  productId?: unknown;
+  variantId?: unknown;
+  productTitle?: unknown;
+  sizeMl?: unknown;
+  price?: unknown;
+  quantity?: unknown;
+  sku?: unknown;
+  imageUrl?: unknown;
+}
+
+interface FallbackOrderPayload {
+  id?: unknown;
+  userId?: unknown;
+  orderNumber?: unknown;
+  customerName?: unknown;
+  email?: unknown;
+  customerEmail?: unknown;
+  phone?: unknown;
+  customerPhone?: unknown;
+  shippingAddress?: unknown;
+  city?: unknown;
+  state?: unknown;
+  pincode?: unknown;
+  orderItems?: FallbackOrderItemPayload[];
+  items?: FallbackOrderItemPayload[];
+  subtotal?: unknown;
+  discountAmount?: unknown;
+  couponCode?: unknown;
+  shippingFee?: unknown;
+  totalAmount?: unknown;
+}
+
 interface VerifyPaymentRequestBody {
   paymentId?: unknown;
   razorpay_payment_id?: unknown;
@@ -49,6 +83,7 @@ interface VerifyPaymentRequestBody {
   razorpay_signature?: unknown;
   orderId?: unknown;
   expectedAmount?: unknown;
+  orderPayload?: FallbackOrderPayload;
 }
 
 function sanitizeEnvValue(value: unknown): string {
@@ -113,7 +148,7 @@ function isOriginAllowed(request: Request, env: WorkerEnv): {
 function buildCorsHeaders(corsOrigin: string | null): Record<string, string> {
   const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Accept',
+    'Access-Control-Allow-Headers': 'Content-Type, Accept, Authorization',
     Vary: 'Origin'
   };
   if (corsOrigin) {
@@ -300,18 +335,93 @@ async function fetchWithTimeout(
   }
 }
 
+interface VerifiedSupabaseUser {
+  id: string;
+  email: string;
+  app_metadata?: { role?: string };
+  user_metadata?: { account_type?: string };
+}
+
+async function resolveVerifiedSupabaseUser(
+  request: Request,
+  env: WorkerEnv
+): Promise<VerifiedSupabaseUser | null> {
+  const authHeader = request.headers.get('Authorization') || '';
+  const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+  const accessToken = tokenMatch ? tokenMatch[1].trim() : '';
+  if (!accessToken) return null;
+
+  const supabaseUrl = sanitizeEnvValue(env?.SUPABASE_URL || env?.VITE_SUPABASE_URL).replace(
+    /\/+$/,
+    ''
+  );
+  const apiKey = sanitizeEnvValue(
+    env?.SUPABASE_SERVICE_ROLE_KEY || env?.VITE_SUPABASE_ANON_KEY
+  );
+  if (!supabaseUrl || !apiKey) return null;
+
+  try {
+    const userRes = await fetchWithTimeout(
+      `${supabaseUrl}/auth/v1/user`,
+      {
+        method: 'GET',
+        headers: {
+          apikey: apiKey,
+          Authorization: `Bearer ${accessToken}`
+        }
+      },
+      3500
+    );
+    if (!userRes.ok) return null;
+    const data = (await userRes.json().catch(() => null)) as VerifiedSupabaseUser | null;
+    if (!data?.id) return null;
+    return {
+      id: String(data.id),
+      email: String(data.email || '').trim().toLowerCase(),
+      app_metadata: data.app_metadata,
+      user_metadata: data.user_metadata
+    };
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeFallbackOrderItems(rawItems: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems.slice(0, 50).map((item: any) => {
+    const rawImg = typeof item?.imageUrl === 'string' ? item.imageUrl.trim() : '';
+    const safeImg =
+      rawImg && (rawImg.startsWith('https://') || rawImg.startsWith('http://'))
+        ? rawImg.slice(0, 500)
+        : undefined;
+    return {
+      productId: String(item?.productId || '').slice(0, 80),
+      variantId: String(item?.variantId || '').slice(0, 80),
+      productTitle: String(item?.productTitle || 'Luxury Perfume').slice(0, 140),
+      sizeMl: Math.max(1, Math.round(Number(item?.sizeMl || 50) || 50)),
+      price: Math.max(0, Number(item?.price || 0) || 0),
+      quantity: Math.max(1, Math.round(Number(item?.quantity || 1) || 1)),
+      sku: String(item?.sku || '').slice(0, 64),
+      ...(safeImg ? { imageUrl: safeImg } : {})
+    };
+  });
+}
+
 async function syncVerifiedOrderToSupabase(
   env: WorkerEnv,
   orderId: string,
-  paymentId: string
-): Promise<{ attempted: boolean; duplicatePayment?: boolean; error?: string }> {
+  paymentId: string,
+  fallbackOrderPayload?: FallbackOrderPayload,
+  verifiedUser?: VerifiedSupabaseUser | null,
+  paidAmountPaise?: number
+): Promise<{ attempted: boolean; duplicatePayment?: boolean; synced?: boolean; error?: string }> {
   const supabaseUrl = sanitizeEnvValue(env?.SUPABASE_URL || env?.VITE_SUPABASE_URL).replace(
     /\/+$/,
     ''
   );
   const serviceRoleKey = sanitizeEnvValue(env?.SUPABASE_SERVICE_ROLE_KEY);
   if (!supabaseUrl || !serviceRoleKey || !orderId || !paymentId) {
-    return { attempted: false };
+    return { attempted: false, synced: false };
   }
 
   try {
@@ -333,6 +443,7 @@ async function syncVerifiedOrderToSupabase(
         return {
           attempted: true,
           duplicatePayment: true,
+          synced: false,
           error: 'This Razorpay payment ID has already been used for another order.'
         };
       }
@@ -346,7 +457,7 @@ async function syncVerifiedOrderToSupabase(
           'Content-Type': 'application/json',
           apikey: serviceRoleKey,
           Authorization: `Bearer ${serviceRoleKey}`,
-          Prefer: 'return=minimal'
+          Prefer: 'return=representation'
         },
         body: JSON.stringify({
           payment_status: 'Paid',
@@ -354,20 +465,109 @@ async function syncVerifiedOrderToSupabase(
           payment_id: paymentId
         })
       },
-      4000
+      4500
     );
 
     if (!updateRes.ok) {
       return {
         attempted: true,
+        synced: false,
         error: `Supabase order sync returned HTTP ${updateRes.status}`
       };
     }
 
-    return { attempted: true };
+    const patchedRows = (await updateRes.json().catch(() => [])) as Array<{ id?: string }>;
+    if (Array.isArray(patchedRows) && patchedRows.length > 0) {
+      return { attempted: true, synced: true };
+    }
+
+    // Row was missing (e.g., transient pre-insert drop before Razorpay redirect) — create confirmed row cleanly
+    if (fallbackOrderPayload) {
+      const rawUserId = verifiedUser?.id || String(fallbackOrderPayload.userId || '').trim();
+      const validUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        rawUserId
+      )
+        ? rawUserId
+        : undefined;
+      const normalizedEmail = String(
+        fallbackOrderPayload.email ||
+          fallbackOrderPayload.customerEmail ||
+          verifiedUser?.email ||
+          ''
+      )
+        .trim()
+        .toLowerCase();
+      const rawPhone = String(
+        fallbackOrderPayload.phone || fallbackOrderPayload.customerPhone || ''
+      )
+        .replace(/\D/g, '')
+        .slice(-10);
+      const fallbackTotal =
+        Number(fallbackOrderPayload.totalAmount) > 0
+          ? Number(fallbackOrderPayload.totalAmount)
+          : paidAmountPaise && paidAmountPaise > 0
+          ? Math.round(paidAmountPaise / 100)
+          : 0;
+
+      const insertPayload: Record<string, unknown> = {
+        id: orderId,
+        ...(validUuid ? { user_id: validUuid } : {}),
+        order_number:
+          String(fallbackOrderPayload.orderNumber || '').slice(0, 40) ||
+          `AZ-${orderId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 6).toUpperCase()}`,
+        customer_name: String(fallbackOrderPayload.customerName || 'Valued Patron').slice(0, 100),
+        customer_email: normalizedEmail,
+        customer_phone: rawPhone,
+        shipping_address: String(fallbackOrderPayload.shippingAddress || '').slice(0, 300),
+        city: String(fallbackOrderPayload.city || '').slice(0, 80),
+        state: String(fallbackOrderPayload.state || '').slice(0, 80),
+        pincode: String(fallbackOrderPayload.pincode || '').replace(/\D/g, '').slice(0, 6),
+        items: sanitizeFallbackOrderItems(
+          fallbackOrderPayload.orderItems || fallbackOrderPayload.items
+        ),
+        subtotal: Math.max(0, Number(fallbackOrderPayload.subtotal || fallbackTotal) || 0),
+        discount_amount: Math.max(0, Number(fallbackOrderPayload.discountAmount || 0) || 0),
+        coupon_code: fallbackOrderPayload.couponCode
+          ? String(fallbackOrderPayload.couponCode).slice(0, 40)
+          : null,
+        shipping_fee: Math.max(0, Number(fallbackOrderPayload.shippingFee || 0) || 0),
+        total_amount: fallbackTotal,
+        payment_method: 'Razorpay',
+        payment_status: 'Paid',
+        payment_id: paymentId,
+        status: 'Confirmed'
+      };
+
+      const insertRes = await fetchWithTimeout(
+        `${supabaseUrl}/rest/v1/orders?on_conflict=id`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: serviceRoleKey,
+            Authorization: `Bearer ${serviceRoleKey}`,
+            Prefer: 'resolution=merge-duplicates,return=representation'
+          },
+          body: JSON.stringify(insertPayload)
+        },
+        4500
+      );
+
+      if (insertRes.ok) {
+        return { attempted: true, synced: true };
+      }
+      return {
+        attempted: true,
+        synced: false,
+        error: `Supabase order insert returned HTTP ${insertRes.status}`
+      };
+    }
+
+    return { attempted: true, synced: false, error: 'Order record was not found to update.' };
   } catch (err: unknown) {
     return {
       attempted: true,
+      synced: false,
       error: err instanceof Error ? err.message : 'Unable to update order in Supabase'
     };
   }
@@ -839,7 +1039,15 @@ async function handleVerifyPayment(
       }
     }
 
-    const dbSync = await syncVerifiedOrderToSupabase(env, orderId, verifiedPaymentId);
+    const verifiedUser = await resolveVerifiedSupabaseUser(request, env);
+    const dbSync = await syncVerifiedOrderToSupabase(
+      env,
+      orderId,
+      verifiedPaymentId,
+      rawBody.orderPayload,
+      verifiedUser,
+      paidAmountPaise
+    );
     if (dbSync.duplicatePayment) {
       return jsonResponse(
         {
@@ -860,7 +1068,7 @@ async function handleVerifyPayment(
         amount: paidAmountPaise,
         currency: verifiedCurrency,
         status: verifiedStatus || 'paid',
-        serverSynced: dbSync.attempted && !dbSync.error
+        serverSynced: Boolean(dbSync.attempted && dbSync.synced)
       },
       200,
       corsOrigin
@@ -869,6 +1077,105 @@ async function handleVerifyPayment(
     const message =
       err instanceof Error ? err.message : 'Unable to reach Razorpay verification API.';
     return jsonResponse({ verified: false, error: message }, 502, corsOrigin);
+  }
+}
+
+function isVerifiedAdminForWorker(user: VerifiedSupabaseUser, env: WorkerEnv): boolean {
+  if (!user?.id || !user.email) return false;
+  if (user.app_metadata?.role === 'admin') return true;
+  const allowlistRaw = sanitizeEnvValue(env?.ADMIN_EMAILS || env?.VITE_ADMIN_EMAILS);
+  if (allowlistRaw) {
+    const allowedEmails = allowlistRaw
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    return allowedEmails.includes(user.email.trim().toLowerCase());
+  }
+  return user.user_metadata?.account_type !== 'customer';
+}
+
+async function handleAdminDeleteOrder(
+  request: Request,
+  env: WorkerEnv,
+  corsOrigin: string | null
+): Promise<Response> {
+  const verifiedUser = await resolveVerifiedSupabaseUser(request, env);
+  if (!verifiedUser || !isVerifiedAdminForWorker(verifiedUser, env)) {
+    return jsonResponse(
+      { ok: false, error: 'Unauthorized: Valid administrator session is required.' },
+      403,
+      corsOrigin
+    );
+  }
+
+  let body: { orderId?: unknown; orderNumber?: unknown } = {};
+  try {
+    body = (await request.json()) as { orderId?: unknown; orderNumber?: unknown };
+  } catch {
+    return jsonResponse({ ok: false, error: 'Invalid JSON request body.' }, 400, corsOrigin);
+  }
+
+  const cleanOrderId = sanitizeEnvValue(body.orderId).replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!cleanOrderId) {
+    return jsonResponse({ ok: false, error: 'Missing orderId.' }, 400, corsOrigin);
+  }
+
+  const supabaseUrl = sanitizeEnvValue(env?.SUPABASE_URL || env?.VITE_SUPABASE_URL).replace(
+    /\/+$/,
+    ''
+  );
+  const serviceRoleKey = sanitizeEnvValue(env?.SUPABASE_SERVICE_ROLE_KEY);
+  if (!supabaseUrl || !serviceRoleKey) {
+    return jsonResponse(
+      {
+        ok: false,
+        error:
+          'Server delete requires SUPABASE_SERVICE_ROLE_KEY or admin role permissions (app_metadata.role = "admin") on Supabase orders.'
+      },
+      501,
+      corsOrigin
+    );
+  }
+
+  try {
+    const delRes = await fetchWithTimeout(
+      `${supabaseUrl}/rest/v1/orders?id=eq.${encodeURIComponent(cleanOrderId)}`,
+      {
+        method: 'DELETE',
+        headers: {
+          apikey: serviceRoleKey,
+          Authorization: `Bearer ${serviceRoleKey}`,
+          Prefer: 'return=representation'
+        }
+      },
+      5000
+    );
+
+    if (!delRes.ok) {
+      const errText = await delRes.text().catch(() => '');
+      return jsonResponse(
+        {
+          ok: false,
+          error: `Supabase order deletion failed (HTTP ${delRes.status})${errText ? `: ${errText.slice(0, 120)}` : ''}`
+        },
+        delRes.status,
+        corsOrigin
+      );
+    }
+
+    const deletedRows = (await delRes.json().catch(() => [])) as Array<{ id?: string }>;
+    return jsonResponse(
+      {
+        ok: true,
+        deletedCount: Array.isArray(deletedRows) ? deletedRows.length : 0,
+        orderId: cleanOrderId
+      },
+      200,
+      corsOrigin
+    );
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : 'Unable to delete order from Supabase.';
+    return jsonResponse({ ok: false, error: message }, 502, corsOrigin);
   }
 }
 
@@ -954,6 +1261,23 @@ export default {
           );
         }
         return await handleVerifyPayment(request, env || {}, corsOrigin);
+      }
+
+      if (pathname === '/api/admin/delete-order') {
+        if (request.method === 'OPTIONS') {
+          return new Response(null, { status: 204, headers: buildCorsHeaders(corsOrigin) });
+        }
+        if (request.method !== 'POST') {
+          return jsonResponse(
+            {
+              error: `Method ${request.method} is not supported on ${pathname}. Send a POST request with JSON body.`
+            },
+            405,
+            corsOrigin,
+            { Allow: 'POST, OPTIONS' }
+          );
+        }
+        return await handleAdminDeleteOrder(request, env || {}, corsOrigin);
       }
 
       return jsonResponse(

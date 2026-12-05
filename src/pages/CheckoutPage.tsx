@@ -15,6 +15,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext';
+import { supabase } from '../lib/supabase';
 import {
   INDIAN_STATES,
   getCustomUploadedImages,
@@ -30,6 +31,11 @@ export const CheckoutPage: React.FC = () => {
   const navigate = useNavigate();
   const processedReturnRef = useRef<string | null>(null);
   const submitLockRef = useRef<boolean>(false);
+  const pendingRazorpayOrderRef = useRef<{
+    id: string;
+    orderNumber: string;
+    fingerprint: string;
+  } | null>(null);
 
   const {
     perfumes,
@@ -173,11 +179,23 @@ export const CheckoutPage: React.FC = () => {
 
     (async () => {
       try {
+        let accessToken = '';
+        try {
+          const sessRes = await Promise.race([
+            supabase.auth.getSession(),
+            new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 800))
+          ]);
+          accessToken = sessRes?.data?.session?.access_token || '';
+        } catch {
+          accessToken = '';
+        }
+
         const verifyRes = await fetch('/api/verify-payment', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Accept: 'application/json'
+            Accept: 'application/json',
+            ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {})
           },
           signal: verifyController.signal,
           body: JSON.stringify({
@@ -187,7 +205,8 @@ export const CheckoutPage: React.FC = () => {
             paymentLinkReferenceId: paymentLinkRefId,
             paymentLinkStatus: linkStatus,
             signature: razorpaySignature,
-            expectedAmount
+            expectedAmount,
+            ...(cachedPendingOrder ? { orderPayload: cachedPendingOrder } : {})
           })
         });
 
@@ -479,12 +498,29 @@ export const CheckoutPage: React.FC = () => {
     const cleanName = String(normalizedAddress.fullName || 'Customer').trim() || 'Customer';
 
     try {
+      const cartFingerprint = `${dynamicTotalAmount}:${cleanPhone}:${cart
+        .map((c) => `${c.perfume.id}:${c.selectedSize}:${c.quantity}`)
+        .join('|')}`;
+      const reusable =
+        pendingRazorpayOrderRef.current?.fingerprint === cartFingerprint
+          ? pendingRazorpayOrderRef.current
+          : null;
+
       // 1. Record order in Supabase with payment_status: 'Pending' (preserving cart until paid)
       const pendingOrder = await placeOrder(normalizedAddress, 'Razorpay', {
         paymentStatus: 'Pending',
         orderStatus: 'Pending',
-        skipClearCart: true
+        skipClearCart: true,
+        ...(reusable
+          ? { existingOrderId: reusable.id, existingOrderNumber: reusable.orderNumber }
+          : {})
       });
+
+      pendingRazorpayOrderRef.current = {
+        id: pendingOrder.id,
+        orderNumber: pendingOrder.orderNumber,
+        fingerprint: cartFingerprint
+      };
 
       try {
         sessionStorage.setItem(
@@ -1018,7 +1054,7 @@ export const CheckoutPage: React.FC = () => {
                       maxLength={10}
                       value={address.phone}
                       onChange={handleInputChange}
-                      placeholder="7017652090"
+                      placeholder="8171540259"
                       className="w-full bg-[#FAF9F6] border border-[#E6DCB8] rounded-r px-3.5 py-2.5 text-sm font-mono-tabular text-[#1A1513] placeholder-[#524E48]/50 focus:outline-none focus:border-[#C5A059]"
                     />
                   </div>
